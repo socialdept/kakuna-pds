@@ -1,0 +1,399 @@
+# Known results for this PDS, read by ditto.
+# status: fail (known failure, to be fixed), differs (deliberate difference), skip (not run).
+# A fail entry whose scenario passes again fails the run until the entry is removed.
+
+oauth:
+  # The server-rendered sign-in and consent forms.
+  sign-in:
+    steps:
+      # Not signed in, so the authorize page sends the browser to the sign-in form, keeping the request in the query.
+      - get: '{oauth.authorize_url}'
+      - post: '{response.location}'
+        form: { username: '{account.handle}', password: '{account.password}', query_params: '{response.location.query}' }
+      # Signing in sends it back to the consent page.
+      - get: '{response.location}'
+      - post: /oauth/authorize
+        form: { request_uri: '{oauth.request_uri}', accept_or_reject: '{oauth.consent}' }
+
+expectations:
+  - scenario: admin.accounts.delete-account-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.delete-account-removes-the-account-and-its-repo
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.get-account-info-of-an-unknown-did-fails
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.get-account-info-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.get-account-info-refuses-a-user-s-own-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.get-account-info-refuses-a-wrong-admin-password
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.get-account-info-returns-the-account
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.get-account-infos-returns-every-account-asked-for
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.send-email-is-answered-for-an-account
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.update-account-email-changes-the-email
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.update-account-handle-changes-the-handle
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.update-account-handle-refuses-a-handle-that-is-taken
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.accounts.update-account-password-replaces-the-password
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.create-account-refuses-a-disabled-invite-code
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.create-invite-code-makes-a-code-get-invite-codes-lists
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.create-invite-code-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.create-invite-codes-makes-the-number-of-codes-asked-for
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.disable-account-invites-and-enable-account-invites-flip-invites-disabled
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.disable-invite-codes-disables-a-code
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.invites.get-invite-codes-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.moderation.a-blob-takedown-stops-get-blob
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.moderation.a-record-takedown-hides-the-record
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.moderation.a-repo-takedown-stops-sign-in-and-sync-until-it-is-lifted
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.moderation.update-subject-status-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.moderation.update-subject-status-refuses-a-subject-of-an-unknown-type
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: admin.moderation.update-subject-status-refuses-a-user-s-own-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.a-deactivated-account-still-serves-its-blobs-to-its-owner
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.an-account-moves-back-to-a-pds-it-left
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.an-account-moves-in-from-another-pds
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.an-account-moves-out-to-another-pds
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.an-interrupted-move-resumes-and-catches-the-repo-up
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.create-account-with-an-existing-did-refuses-a-call-without-service-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-method
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-service
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.describe-repo-of-a-taken-down-repo-answers-repo-takendown
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: migration.account.list-missing-blobs-pages-through-every-missing-blob
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: oauth.flow.a-session-with-only-the-atproto-scope-cannot-write-or-read-the-email
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: oauth.flow.dpop-proof-works-once
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: oauth.flow.dpop-token-refused-with-another-key
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: oauth.flow.par-refuses-a-request-without-pkce
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: oauth.flow.par-refuses-the-plain-pkce-method
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.blobs.a-record-cannot-use-a-blob-that-was-never-uploaded
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.blobs.get-blob-of-an-unknown-cid-fails
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.blobs.list-blobs-lists-the-blobs-a-repo-uses
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.blobs.upload-blob-returns-a-blob-ref-and-a-record-that-uses-it-makes-it-fetchable
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-refuses-a-call-without-a-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-refuses-a-post-that-fails-its-lexicon
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-refuses-a-type-that-is-not-the-collection
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-refuses-a-write-to-another-account-s-repo
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-refuses-an-invalid-rkey
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-refuses-an-rkey-that-is-taken
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-stores-an-unknown-collection-without-validating-it
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-with-an-explicit-rkey-uses-it
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-with-validate-false-skips-validation
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.create-record-with-validate-true-refuses-an-unknown-collection
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.delete-record-removes-a-record
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.describe-repo-lists-the-collections
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.get-record-accepts-the-handle-as-the-repo
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.get-record-of-an-unknown-repo-fails
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.list-records-pages-through-a-collection-in-both-directions
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.records.list-records-refuses-a-limit-above-100
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-creates-updates-and-deletes-in-one-commit
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-creates-without-an-rkey
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-refuses-an-unknown-write-type
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-refuses-an-update-of-a-record-that-does-not-exist
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-refuses-more-than-200-writes
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-with-a-stale-swap-commit-is-invalid-swap-and-writes-nothing
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.apply-writes-with-one-invalid-write-writes-nothing
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.create-record-with-a-stale-swap-commit-is-invalid-swap
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.create-record-with-the-current-swap-commit-succeeds
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.delete-record-with-a-stale-swap-record-is-invalid-swap
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.put-record-with-a-stale-swap-record-is-invalid-swap
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.put-record-with-swap-record-null-creates-only-when-missing
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: repo.writes.put-record-with-the-current-swap-record-succeeds
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.an-unknown-method-is-not-implemented
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-normalizes-the-handle-to-lowercase
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-body-that-is-not-json
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-body-without-a-handle
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-get
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-handle-label-that-is-too-short
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-handle-outside-the-handle-domains
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-handle-that-is-taken
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-a-handle-with-invalid-syntax
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-an-email-that-is-taken
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.accounts.create-account-refuses-an-invalid-email
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.email.delete-account-removes-the-account-with-the-emailed-code
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.email.email-sign-in-codes-are-asked-for-sent-and-accepted
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.email.request-password-reset-for-an-unknown-address-does-not-error
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.email.reset-password-sets-a-new-password-with-the-emailed-code
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.email.update-email-of-a-confirmed-address-refuses-a-call-without-the-code
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.get-service-auth-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.get-service-auth-refuses-an-expiry-in-the-past
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.get-service-auth-refuses-an-expiry-more-than-an-hour-out
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.resolve-handle-of-an-unknown-handle-fails
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.resolve-handle-refuses-a-malformed-handle
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.resolve-handle-resolves-a-local-handle
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.update-handle-moves-the-account-to-a-new-handle
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.identity.update-handle-refuses-a-handle-another-account-holds
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.an-app-password-session-cannot-make-app-passwords
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.create-app-password-makes-a-password-that-signs-in
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.create-app-password-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.create-app-password-refuses-a-name-already-in-use
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.deactivate-account-and-activate-account-switch-the-account-off-and-on
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.deactivate-account-refuses-a-call-without-auth
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.lifecycle.revoke-app-password-stops-the-password-signing-in
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.sessions.create-session-refuses-a-wrong-password
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.sessions.create-session-refuses-an-unknown-identifier
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.sessions.delete-session-revokes-the-refresh-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.sessions.get-session-refuses-a-call-without-a-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.sessions.refresh-session-refuses-a-call-without-a-token
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: server.sessions.refresh-session-rotates-both-tokens
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.firehose.a-new-account-sends-its-identity-account-and-first-commit
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.firehose.a-takedown-sends-an-inactive-account-event
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.firehose.each-write-sends-a-signed-commit-with-its-ops
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-blocks-of-a-cid-the-repo-does-not-have-does-not-return-it
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-latest-commit-moves-forward-with-every-write
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-latest-commit-of-an-unknown-did-is-repo-not-found
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-repo-of-an-unknown-did-is-repo-not-found
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-repo-refuses-a-malformed-did
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-repo-status-of-an-unknown-did-is-repo-not-found
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.get-repo-with-since-returns-a-car-of-the-later-commits
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.list-repos-refuses-a-limit-above-1000
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.sync-get-record-of-a-deleted-record-does-not-prove-it-exists
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
+  - scenario: sync.repo.sync-get-record-of-an-unknown-did-fails
+    status: fail
+    reason: "Fails as of 2026-11-29. Replace this with the reason."
