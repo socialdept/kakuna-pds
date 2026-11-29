@@ -288,7 +288,9 @@ func (s *Server) handleOauthSessionMiddleware(next echo.HandlerFunc) echo.Handle
 				})
 			}
 			logger.Error("invalid dpop proof", "error", err)
-			return helpers.InputError(e, nil)
+			e.Response().Header().Set("WWW-Authenticate", `DPoP error="invalid_dpop_proof"`)             // kakuna
+			e.Response().Header().Add("access-control-expose-headers", "WWW-Authenticate")               // kakuna
+			return e.JSON(401, map[string]string{"error": "invalid_dpop_proof", "message": err.Error()}) // kakuna
 		}
 
 		if proof == nil {

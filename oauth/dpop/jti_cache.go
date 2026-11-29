@@ -24,5 +24,9 @@ func newJTICache(size int) *jtiCache {
 func (c *jtiCache) add(jti string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.cache.Add(jti, true)
+	if c.cache.Contains(jti) { // kakuna: Add reports an eviction, not a repeat
+		return true
+	}
+	c.cache.Add(jti, true)
+	return false
 }

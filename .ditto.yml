@@ -130,9 +130,6 @@ expectations:
   - scenario: oauth.flow.a-session-with-only-the-atproto-scope-cannot-write-or-read-the-email
     status: fail
     reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
-  - scenario: oauth.flow.dpop-proof-works-once
-    status: fail
-    reason: "A replayed DPoP proof is accepted."
   - scenario: oauth.flow.dpop-token-refused-with-another-key
     status: fail
     reason: "A proof from another key answers 400 dpop jkt mismatch, the reference 401 invalid_token."
