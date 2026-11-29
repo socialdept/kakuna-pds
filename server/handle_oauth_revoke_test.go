@@ -235,3 +235,45 @@ func TestOauthSessionMiddlewareUnknownTokenReturns401(t *testing.T) {
 		t.Fatalf("expected error invalid_token, got %q", body["error"])
 	}
 }
+
+func TestOauthSessionMiddlewareInvalidDpopProofReturns401(t *testing.T) {
+	s := newTestServer(t)
+	attachOauthProvider(t, s)
+
+	accessToken := "some-access-token"
+	// A proof signed for another method fails the htm check.
+	proof := newTestDpopProof(t, s, http.MethodPost, "https://"+testHostname+"/xrpc/com.atproto.server.getSession", &accessToken)
+
+	c, rec := newRequestContext(http.MethodGet, "/xrpc/com.atproto.server.getSession", "", map[string]string{
+		"Authorization": "DPoP " + accessToken,
+		"DPoP":          proof,
+	})
+
+	called := false
+	next := func(e echo.Context) error {
+		called = true
+		return nil
+	}
+
+	if err := s.handleOauthSessionMiddleware(next)(c); err != nil {
+		c.Error(err)
+	}
+
+	if called {
+		t.Fatal("next should not be called for an invalid proof")
+	}
+	if rec.Code != 401 {
+		t.Fatalf("expected 401, got %d (body %s)", rec.Code, rec.Body.String())
+	}
+
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body["error"] != "invalid_dpop_proof" {
+		t.Fatalf("expected error invalid_dpop_proof, got %q", body["error"])
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != `DPoP error="invalid_dpop_proof"` {
+		t.Fatalf("unexpected WWW-Authenticate %q", got)
+	}
+}
