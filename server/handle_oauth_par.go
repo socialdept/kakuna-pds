@@ -33,6 +33,10 @@ func (s *Server) handleOauthPar(e echo.Context) error {
 		return helpers.InputError(e, nil)
 	}
 
+	if err := kakunaCheckPkceMethod(parRequest.CodeChallengeMethod); err != nil { // kakuna
+		return e.JSON(400, map[string]string{"error": "invalid_request", "error_description": err.Error()})
+	}
+
 	// TODO: this seems wrong. should be a way to get the entire request url i believe, but this will work for now
 	dpopProof, err := s.oauthProvider.DpopManager.CheckProof(e.Request().Method, "https://"+s.config.Hostname+e.Request().URL.String(), e.Request().Header, nil)
 	if err != nil {

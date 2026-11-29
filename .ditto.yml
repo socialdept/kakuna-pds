@@ -136,9 +136,6 @@ expectations:
   - scenario: oauth.flow.par-refuses-a-request-without-pkce
     status: fail
     reason: "PAR without PKCE answers InvalidRequest, the reference invalid_request."
-  - scenario: oauth.flow.par-refuses-the-plain-pkce-method
-    status: fail
-    reason: "PAR accepts the plain PKCE method."
   - scenario: repo.blobs.a-record-cannot-use-a-blob-that-was-never-uploaded
     status: fail
     reason: "putRecord accepts a record that references a blob that was never uploaded."
