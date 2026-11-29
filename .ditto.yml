@@ -18,382 +18,382 @@ oauth:
 expectations:
   - scenario: admin.accounts.delete-account-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
   - scenario: admin.accounts.delete-account-removes-the-account-and-its-repo
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.get-account-info-of-an-unknown-did-fails
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken. The reference answers NotFound."
   - scenario: admin.accounts.get-account-info-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
   - scenario: admin.accounts.get-account-info-refuses-a-user-s-own-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A user's own token on an admin method answers 500, the reference 401 UntrustedIss."
   - scenario: admin.accounts.get-account-info-refuses-a-wrong-admin-password
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A wrong admin password answers 400 InvalidToken, the reference 401 AuthenticationRequired."
   - scenario: admin.accounts.get-account-info-returns-the-account
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.get-account-infos-returns-every-account-asked-for
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.send-email-is-answered-for-an-account
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.update-account-email-changes-the-email
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.update-account-handle-changes-the-handle
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.update-account-handle-refuses-a-handle-that-is-taken
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken. The reference answers HandleNotAvailable."
   - scenario: admin.accounts.update-account-password-replaces-the-password
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.invites.create-account-refuses-a-disabled-invite-code
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken. The code cannot be disabled first."
   - scenario: admin.invites.create-invite-code-makes-a-code-get-invite-codes-lists
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.invites.create-invite-code-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers 400 Unauthorized, the reference 401 AuthenticationRequired."
   - scenario: admin.invites.create-invite-codes-makes-the-number-of-codes-asked-for
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createInviteCodes answers without the codes property its lexicon requires."
   - scenario: admin.invites.disable-account-invites-and-enable-account-invites-flip-invites-disabled
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.invites.disable-invite-codes-disables-a-code
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.invites.get-invite-codes-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
   - scenario: admin.moderation.a-blob-takedown-stops-get-blob
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "updateSubjectStatus refuses blob subjects with UnsupportedSubject."
   - scenario: admin.moderation.a-record-takedown-hides-the-record
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "updateSubjectStatus refuses record subjects with UnsupportedSubject."
   - scenario: admin.moderation.a-repo-takedown-stops-sign-in-and-sync-until-it-is-lifted
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A repo takedown leaves getRepoStatus active."
   - scenario: admin.moderation.update-subject-status-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers 400 Unauthorized, the reference 401 AuthenticationRequired."
   - scenario: admin.moderation.update-subject-status-refuses-a-subject-of-an-unknown-type
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown subject type answers UnsupportedSubject, the reference InvalidRequest."
   - scenario: admin.moderation.update-subject-status-refuses-a-user-s-own-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A user's own token answers 400 Unauthorized, the reference 401 UntrustedIss."
   - scenario: migration.account.a-deactivated-account-still-serves-its-blobs-to-its-owner
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "listBlobs returns no cursor, and getBlob serves application/octet-stream instead of the blob's type."
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: migration.account.an-account-moves-back-to-a-pds-it-left
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "listBlobs returns no cursor, and getBlob serves application/octet-stream instead of the blob's type."
   - scenario: migration.account.an-account-moves-in-from-another-pds
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "describeServer lacks blobUploadLimit, and createAccount with an existing DID returns no didDoc."
   - scenario: migration.account.an-account-moves-out-to-another-pds
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "listBlobs returns no cursor, and getBlob serves application/octet-stream instead of the blob's type."
   - scenario: migration.account.an-interrupted-move-resumes-and-catches-the-repo-up
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAccount accepts the existing DID a second time, and importRepo then refuses the diff."
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-call-without-service-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without service auth answers Unauthorized, the reference AuthenticationRequired."
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-method
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A service token for another method answers Unauthorized, the reference BadJwtLexiconMethod."
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-service
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A service token for another audience answers Unauthorized, the reference BadJwtAudience."
   - scenario: migration.account.describe-repo-of-a-taken-down-repo-answers-repo-takendown
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "describeRepo answers RepoTakedown, where the lexicon and the reference say RepoTakendown."
   - scenario: migration.account.list-missing-blobs-pages-through-every-missing-blob
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "describeServer lacks blobUploadLimit, and createAccount with an existing DID returns no didDoc."
   - scenario: oauth.flow.a-session-with-only-the-atproto-scope-cannot-write-or-read-the-email
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
   - scenario: oauth.flow.dpop-proof-works-once
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A replayed DPoP proof is accepted."
   - scenario: oauth.flow.dpop-token-refused-with-another-key
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A proof from another key answers 400 dpop jkt mismatch, the reference 401 invalid_token."
   - scenario: oauth.flow.par-refuses-a-request-without-pkce
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "PAR without PKCE answers InvalidRequest, the reference invalid_request."
   - scenario: oauth.flow.par-refuses-the-plain-pkce-method
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "PAR accepts the plain PKCE method."
   - scenario: repo.blobs.a-record-cannot-use-a-blob-that-was-never-uploaded
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "putRecord accepts a record that references a blob that was never uploaded."
   - scenario: repo.blobs.get-blob-of-an-unknown-cid-fails
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown CID answers BlobNotFound, the reference InvalidRequest."
   - scenario: repo.blobs.list-blobs-lists-the-blobs-a-repo-uses
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "listBlobs returns no cursor."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without a token answers Unauthorized, the reference AuthMissing."
   - scenario: repo.blobs.upload-blob-returns-a-blob-ref-and-a-record-that-uses-it-makes-it-fetchable
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "getBlob serves application/octet-stream instead of the blob's type."
   - scenario: repo.records.create-record-refuses-a-call-without-a-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without a token answers Unauthorized, the reference AuthMissing."
   - scenario: repo.records.create-record-refuses-a-post-that-fails-its-lexicon
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Records are not validated against their lexicon."
   - scenario: repo.records.create-record-refuses-a-type-that-is-not-the-collection
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A record whose $type is not its collection is accepted."
   - scenario: repo.records.create-record-refuses-a-write-to-another-account-s-repo
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A write to another account's repo answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: repo.records.create-record-refuses-an-invalid-rkey
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An invalid rkey answers 500, the reference 400 InvalidRequest."
   - scenario: repo.records.create-record-refuses-an-rkey-that-is-taken
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createRecord with a taken rkey replaces the record."
   - scenario: repo.records.create-record-stores-an-unknown-collection-without-validating-it
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.create-record-with-an-explicit-rkey-uses-it
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.create-record-with-validate-false-skips-validation
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "validate false still answers validationStatus valid. The reference leaves it out."
   - scenario: repo.records.create-record-with-validate-true-refuses-an-unknown-collection
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "validate true accepts a collection with no known lexicon."
   - scenario: repo.records.delete-record-removes-a-record
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.describe-repo-lists-the-collections
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "describeRepo answers handleIsCorrect false for a handle that resolves."
   - scenario: repo.records.get-record-accepts-the-handle-as-the-repo
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "getRecord does not resolve a handle given as the repo."
   - scenario: repo.records.get-record-of-an-unknown-repo-fails
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown repo answers 400 RecordNotFound, the reference 502 UpstreamFailure."
   - scenario: repo.records.list-records-pages-through-a-collection-in-both-directions
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.list-records-refuses-a-limit-above-100
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "listRecords accepts a limit above 100."
   - scenario: repo.writes.apply-writes-creates-updates-and-deletes-in-one-commit
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An applyWrites delete in the same call as other writes is not applied."
   - scenario: repo.writes.apply-writes-creates-without-an-rkey
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "applyWrites create without an rkey answers 500."
   - scenario: repo.writes.apply-writes-refuses-an-unknown-write-type
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown applyWrites type closes the connection."
   - scenario: repo.writes.apply-writes-refuses-an-update-of-a-record-that-does-not-exist
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "applyWrites updates a record that does not exist."
   - scenario: repo.writes.apply-writes-refuses-more-than-200-writes
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "applyWrites accepts more than 200 writes."
   - scenario: repo.writes.apply-writes-with-a-stale-swap-commit-is-invalid-swap-and-writes-nothing
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.apply-writes-with-one-invalid-write-writes-nothing
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "applyWrites with one invalid write answers 200."
   - scenario: repo.writes.create-record-with-a-stale-swap-commit-is-invalid-swap
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.create-record-with-the-current-swap-commit-succeeds
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.delete-record-with-a-stale-swap-record-is-invalid-swap
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.put-record-with-a-stale-swap-record-is-invalid-swap
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.put-record-with-swap-record-null-creates-only-when-missing
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.put-record-with-the-current-swap-record-succeeds
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: server.accounts.an-unknown-method-is-not-implemented
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown method answers Unauthorized, the reference AuthMissing."
   - scenario: server.accounts.create-account-normalizes-the-handle-to-lowercase
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAccount returns no didDoc."
   - scenario: server.accounts.create-account-refuses-a-body-that-is-not-json
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A body that is not JSON answers 500, the reference 400."
   - scenario: server.accounts.create-account-refuses-a-body-without-a-handle
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A body without a handle answers InvalidHandle, the reference InvalidRequest."
   - scenario: server.accounts.create-account-refuses-a-get
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "GET on a procedure answers 401 Unauthorized, the reference 400 InvalidRequest."
   - scenario: server.accounts.create-account-refuses-a-handle-label-that-is-too-short
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAccount accepts a handle whose first label is too short."
   - scenario: server.accounts.create-account-refuses-a-handle-outside-the-handle-domains
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAccount accepts a handle outside the server's handle domains."
   - scenario: server.accounts.create-account-refuses-a-handle-that-is-taken
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A taken handle answers HandleNotAvailable, the reference InvalidRequest."
   - scenario: server.accounts.create-account-refuses-a-handle-with-invalid-syntax
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An invalid handle answers InvalidHandle, the reference InvalidRequest."
   - scenario: server.accounts.create-account-refuses-an-email-that-is-taken
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A taken email answers EmailNotAvailable, the reference InvalidRequest."
   - scenario: server.accounts.create-account-refuses-an-invalid-email
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An invalid email answers InvalidEmail, the reference InvalidRequest."
   - scenario: server.email.delete-account-removes-the-account-with-the-emailed-code
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "getRepoStatus of a deleted account answers 500, the reference 400 RepoNotFound."
   - scenario: server.email.email-sign-in-codes-are-asked-for-sent-and-accepted
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createSession without the sign-in code answers 400, the reference 401 AuthFactorTokenRequired."
   - scenario: server.email.request-password-reset-for-an-unknown-address-does-not-error
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "requestPasswordReset for an unknown address answers 500, the reference 400."
   - scenario: server.email.reset-password-sets-a-new-password-with-the-emailed-code
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: server.email.update-email-of-a-confirmed-address-refuses-a-call-without-the-code
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "updateEmail without the code answers InvalidToken, the reference TokenRequired."
   - scenario: server.identity.get-service-auth-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers Unauthorized, the reference AuthMissing."
   - scenario: server.identity.get-service-auth-refuses-an-expiry-in-the-past
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "getServiceAuth accepts an expiry in the past."
   - scenario: server.identity.get-service-auth-refuses-an-expiry-more-than-an-hour-out
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An expiry over an hour out answers an unnamed error, the reference BadExpiration."
   - scenario: server.identity.resolve-handle-of-an-unknown-handle-fails
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "resolveHandle of an unknown handle answers 500, the reference 400 HandleNotFound."
   - scenario: server.identity.resolve-handle-refuses-a-malformed-handle
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A malformed handle answers an unnamed error, the reference InvalidRequest."
   - scenario: server.identity.resolve-handle-resolves-a-local-handle
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "resolveHandle of a local handle answers 500."
   - scenario: server.identity.update-handle-moves-the-account-to-a-new-handle
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "resolveHandle of a local handle answers 500."
   - scenario: server.identity.update-handle-refuses-a-handle-another-account-holds
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A handle another account holds answers 500, the reference 400 HandleNotAvailable."
   - scenario: server.lifecycle.an-app-password-session-cannot-make-app-passwords
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAppPassword answers 500."
   - scenario: server.lifecycle.create-app-password-makes-a-password-that-signs-in
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAppPassword answers 500."
   - scenario: server.lifecycle.create-app-password-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers Unauthorized, the reference AuthMissing."
   - scenario: server.lifecycle.create-app-password-refuses-a-name-already-in-use
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAppPassword answers 500."
   - scenario: server.lifecycle.deactivate-account-and-activate-account-switch-the-account-off-and-on
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A deactivated account can still write."
   - scenario: server.lifecycle.deactivate-account-refuses-a-call-without-auth
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without auth answers Unauthorized, the reference AuthMissing."
   - scenario: server.lifecycle.revoke-app-password-stops-the-password-signing-in
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "createAppPassword answers 500."
   - scenario: server.sessions.create-session-refuses-a-wrong-password
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: server.sessions.create-session-refuses-an-unknown-identifier
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown identifier answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: server.sessions.delete-session-revokes-the-refresh-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "deleteSession with the refresh token answers 400 InvalidToken."
   - scenario: server.sessions.get-session-refuses-a-call-without-a-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without a token answers Unauthorized, the reference AuthMissing."
   - scenario: server.sessions.refresh-session-refuses-a-call-without-a-token
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A call without a token answers Unauthorized, the reference AuthMissing."
   - scenario: server.sessions.refresh-session-rotates-both-tokens
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "refreshSession leaves out email, emailConfirmed and emailAuthFactor."
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A cursor ahead of the server gets no FutureCursor error frame."
   - scenario: sync.firehose.a-new-account-sends-its-identity-account-and-first-commit
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "The #account event for a new account has no active field."
   - scenario: sync.firehose.a-takedown-sends-an-inactive-account-event
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A takedown sends an #account event without active and status."
   - scenario: sync.firehose.each-write-sends-a-signed-commit-with-its-ops
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A #commit carries one more block than the reference's."
   - scenario: sync.repo.get-blocks-of-a-cid-the-repo-does-not-have-does-not-return-it
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "getBlocks of a CID the repo lacks answers 500, the reference 400 InvalidRequest."
   - scenario: sync.repo.get-latest-commit-moves-forward-with-every-write
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: sync.repo.get-latest-commit-of-an-unknown-did-is-repo-not-found
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
   - scenario: sync.repo.get-repo-of-an-unknown-did-is-repo-not-found
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
   - scenario: sync.repo.get-repo-refuses-a-malformed-did
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "A malformed DID answers 500, the reference 400 InvalidRequest."
   - scenario: sync.repo.get-repo-status-of-an-unknown-did-is-repo-not-found
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
   - scenario: sync.repo.get-repo-with-since-returns-a-car-of-the-later-commits
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "getRepo ignores since and returns the full CAR."
   - scenario: sync.repo.list-repos-refuses-a-limit-above-1000
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "listRepos accepts a limit above 1000."
   - scenario: sync.repo.sync-get-record-of-a-deleted-record-does-not-prove-it-exists
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "sync.getRecord of a deleted record answers 500. The reference answers 200 with a proof of absence."
   - scenario: sync.repo.sync-get-record-of-an-unknown-did-fails
     status: fail
-    reason: "Fails as of 2026-11-29. Replace this with the reason."
+    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
