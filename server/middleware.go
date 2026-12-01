@@ -191,6 +191,12 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 
 		scope, _ := claims["scope"].(string)
 
+		// deleteSession takes the refresh token, as in the reference PDS, and
+		// still takes the access token.
+		if e.Request().URL.Path == "/xrpc/com.atproto.server.deleteSession" && !hasLxm && scope == "com.atproto.refresh" {
+			isRefresh = true
+		}
+
 		if isRefresh && (hasLxm || scope != "com.atproto.refresh") {
 			return helpers.InvalidTokenError(e)
 		} else if !hasLxm && !isRefresh && scope != "com.atproto.access" {
