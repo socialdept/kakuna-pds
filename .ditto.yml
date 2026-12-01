@@ -104,9 +104,6 @@ expectations:
     status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
-  - scenario: server.lifecycle.deactivate-account-and-activate-account-switch-the-account-off-and-on
-    status: fail
-    reason: "A deactivated account can still write."
   - scenario: server.lifecycle.deactivate-account-refuses-a-call-without-auth
     status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
