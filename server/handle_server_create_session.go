@@ -81,7 +81,7 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return helpers.InputError(e, to.StringPtr("InvalidRequest"))
+			return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
 		}
 
 		logger.Error("erorr looking up repo", "endpoint", "com.atproto.server.createSession", "error", err)
@@ -92,7 +92,8 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 		if err != bcrypt.ErrMismatchedHashAndPassword {
 			logger.Error("erorr comparing hash and password", "error", err)
 		}
-		return helpers.InputError(e, to.StringPtr("InvalidRequest"))
+		// An unknown identifier reaches this with an empty hash and gets the same answer.
+		return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
 	}
 
 	// The Bluesky app shows its "check your email" code box for any
