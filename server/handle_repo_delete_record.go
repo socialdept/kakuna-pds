@@ -75,6 +75,9 @@ func (s *Server) handleDeleteRecord(e echo.Context) error {
 		if errors.As(err, &writeErr) {
 			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": writeErr.Error()})
 		}
+		if errors.As(err, &errAccountDeactivated{}) {
+			return e.JSON(401, map[string]string{"error": "AccountDeactivated", "message": "Account is deactivated"})
+		}
 		if errors.Is(err, errInvalidSwap) {
 			return e.JSON(400, map[string]string{"error": "InvalidSwap"})
 		}

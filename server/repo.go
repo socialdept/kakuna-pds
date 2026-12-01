@@ -353,6 +353,12 @@ type errAccountTakenDown struct{}
 
 func (errAccountTakenDown) Error() string { return "account taken down" }
 
+// errAccountDeactivated marks a write refused because the account is
+// deactivated, which includes an account that is still migrating in.
+type errAccountDeactivated struct{}
+
+func (errAccountDeactivated) Error() string { return "account deactivated" }
+
 // Serializes repository mutations within this server process.
 func (s *Server) lockRepoWrite(did string) func() {
 	value, _ := s.repoWriteLocks.LoadOrStore(did, &sync.Mutex{})
@@ -364,14 +370,17 @@ func (s *Server) lockRepoWrite(did string) func() {
 func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []Op, swapCommit *cid.Cid, authorize func(collection, action string) error) ([]ApplyWriteResult, error) {
 	unlock := rm.s.lockRepoWrite(urepo.Did)
 	defer unlock()
-	// A taken-down account cannot write, and writes within this process are
-	// serialized by the write lock.
+	// A taken-down or deactivated account cannot write, and writes within this
+	// process are serialized by the write lock.
 	current, err := rm.s.getRepoActorByDid(ctx, urepo.Did)
 	if err != nil {
 		return nil, err
 	}
 	if current.Repo.TakenDown() {
 		return nil, errAccountTakenDown{}
+	}
+	if current.Repo.Deactivated {
+		return nil, errAccountDeactivated{}
 	}
 	urepo = current.Repo
 	rootcid, err := cid.Cast(urepo.Root)

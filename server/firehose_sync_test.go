@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,7 +194,7 @@ func TestActivateAccountEmitsRepoSync(t *testing.T) {
 	}
 }
 
-func TestInactiveWritesStayLocalUntilActivation(t *testing.T) {
+func TestInactiveWritesWaitForActivation(t *testing.T) {
 	s, account := endpointTestServer(t)
 	s.repoman = NewRepoMan(s)
 	manager, persister := s.newTestEvtmanPersister(t)
@@ -207,7 +208,7 @@ func TestInactiveWritesStayLocalUntilActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(nsid string, body any) *httptest.ResponseRecorder {
+	send := func(nsid string, body any) *httptest.ResponseRecorder {
 		t.Helper()
 		data, err := json.Marshal(body)
 		if err != nil {
@@ -218,10 +219,21 @@ func TestInactiveWritesStayLocalUntilActivation(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+session.AccessToken)
 		w := httptest.NewRecorder()
 		s.echo.ServeHTTP(w, r)
+		return w
+	}
+	request := func(nsid string, body any) *httptest.ResponseRecorder {
+		t.Helper()
+		w := send(nsid, body)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", nsid, w.Code, w.Body.String())
 		}
 		return w
+	}
+	refused := func(nsid string, body any) {
+		t.Helper()
+		if w := send(nsid, body); w.Code != 401 || !strings.Contains(w.Body.String(), "AccountDeactivated") {
+			t.Fatalf("%s while deactivated: %d %s", nsid, w.Code, w.Body.String())
+		}
 	}
 	readEvents := func() []*events.XRPCStreamEvent {
 		t.Helper()
@@ -234,25 +246,21 @@ func TestInactiveWritesStayLocalUntilActivation(t *testing.T) {
 		}
 		return got
 	}
+	// A deactivated account cannot write, as in the reference PDS. A
+	// migrating account brings its records in through importRepo.
 	write := ComAtprotoRepoPutRecordInput{Repo: account.Did, Collection: "app.bsky.feed.post", Rkey: "kept", Record: postRecord("draft")}
-	request("repo.createRecord", write)
-	write.Record = postRecord("staged")
-	w := request("repo.putRecord", write)
-	var saved ApplyWriteResult
-	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
-		t.Fatal(err)
-	}
-	request("repo.applyWrites", ComAtprotoRepoApplyWritesInput{Repo: account.Did, Writes: []ComAtprotoRepoApplyWritesItem{
+	refused("repo.createRecord", write)
+	refused("repo.putRecord", write)
+	refused("repo.applyWrites", ComAtprotoRepoApplyWritesInput{Repo: account.Did, Writes: []ComAtprotoRepoApplyWritesItem{
 		{Type: OpTypeCreate.String(), Collection: write.Collection, Rkey: "removed", Value: rmPostRecord("temporary")},
 	}})
-	request("repo.deleteRecord", ComAtprotoRepoDeleteRecordInput{Repo: account.Did, Collection: write.Collection, Rkey: "removed"})
+	refused("repo.deleteRecord", ComAtprotoRepoDeleteRecordInput{Repo: account.Did, Collection: write.Collection, Rkey: "removed"})
 	staged := mustRepoActor(t, s, account.Did)
-	leaves := walkMstLeaves(t, s, account.Did)
-	if staged.Active() || saved.Cid == nil || len(leaves) != 1 || leaves[write.Collection+"/kept"].String() != *saved.Cid {
-		t.Fatal("inactive writes did not preserve the staged repository")
+	if staged.Active() || len(walkMstLeaves(t, s, account.Did)) != 0 {
+		t.Fatal("refused writes changed the repository")
 	}
 	if got := readEvents(); len(got) != 0 {
-		t.Fatalf("inactive writes published %d events", len(got))
+		t.Fatalf("refused writes published %d events", len(got))
 	}
 	request("server.activateAccount", map[string]any{})
 	got := readEvents()
@@ -278,7 +286,7 @@ func TestInactiveWritesStayLocalUntilActivation(t *testing.T) {
 	}
 	request("server.deactivateAccount", map[string]any{})
 	write.Record = postRecord("private again")
-	request("repo.putRecord", write)
+	refused("repo.putRecord", write)
 	got = readEvents()
 	if len(got) != 5 || got[4].RepoAccount == nil || got[4].RepoAccount.Active {
 		t.Fatal("writes after deactivation published an event")
