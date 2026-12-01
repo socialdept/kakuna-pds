@@ -22,9 +22,6 @@ expectations:
   - scenario: admin.accounts.delete-account-removes-the-account-and-its-repo
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.get-account-info-of-an-unknown-did-fails
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken. The reference answers NotFound."
   - scenario: admin.accounts.get-account-info-refuses-a-call-without-auth
     status: fail
     reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
@@ -40,18 +37,12 @@ expectations:
   - scenario: admin.accounts.get-account-infos-returns-every-account-asked-for
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.send-email-is-answered-for-an-account
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.update-account-email-changes-the-email
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.update-account-handle-changes-the-handle
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.update-account-handle-refuses-a-handle-that-is-taken
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken. The reference answers HandleNotAvailable."
   - scenario: admin.accounts.update-account-password-replaces-the-password
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
@@ -94,9 +85,6 @@ expectations:
   - scenario: admin.moderation.update-subject-status-refuses-a-user-s-own-token
     status: fail
     reason: "A user's own token answers 400 Unauthorized, the reference 401 UntrustedIss."
-  - scenario: migration.account.a-deactivated-account-still-serves-its-blobs-to-its-owner
-    status: fail
-    reason: "listBlobs returns no cursor, and getBlob serves application/octet-stream instead of the blob's type."
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
     status: fail
     reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
@@ -133,24 +121,12 @@ expectations:
   - scenario: oauth.flow.dpop-token-refused-with-another-key
     status: fail
     reason: "A proof from another key answers 400 dpop jkt mismatch, the reference 401 invalid_token."
-  - scenario: oauth.flow.par-refuses-a-request-without-pkce
-    status: fail
-    reason: "PAR without PKCE answers InvalidRequest, the reference invalid_request."
   - scenario: repo.blobs.a-record-cannot-use-a-blob-that-was-never-uploaded
     status: fail
     reason: "putRecord accepts a record that references a blob that was never uploaded."
-  - scenario: repo.blobs.get-blob-of-an-unknown-cid-fails
-    status: fail
-    reason: "An unknown CID answers BlobNotFound, the reference InvalidRequest."
-  - scenario: repo.blobs.list-blobs-lists-the-blobs-a-repo-uses
-    status: fail
-    reason: "listBlobs returns no cursor."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
     status: fail
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
-  - scenario: repo.blobs.upload-blob-returns-a-blob-ref-and-a-record-that-uses-it-makes-it-fetchable
-    status: fail
-    reason: "getBlob serves application/octet-stream instead of the blob's type."
   - scenario: repo.records.create-record-refuses-a-call-without-a-token
     status: fail
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
@@ -160,9 +136,6 @@ expectations:
   - scenario: repo.records.create-record-refuses-a-type-that-is-not-the-collection
     status: fail
     reason: "A record whose $type is not its collection is accepted."
-  - scenario: repo.records.create-record-refuses-a-write-to-another-account-s-repo
-    status: fail
-    reason: "A write to another account's repo answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: repo.records.create-record-refuses-an-invalid-rkey
     status: fail
     reason: "An invalid rkey answers 500, the reference 400 InvalidRequest."
@@ -172,30 +145,18 @@ expectations:
   - scenario: repo.records.create-record-stores-an-unknown-collection-without-validating-it
     status: fail
     reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.records.create-record-with-an-explicit-rkey-uses-it
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.create-record-with-validate-false-skips-validation
     status: fail
     reason: "validate false still answers validationStatus valid. The reference leaves it out."
   - scenario: repo.records.create-record-with-validate-true-refuses-an-unknown-collection
     status: fail
     reason: "validate true accepts a collection with no known lexicon."
-  - scenario: repo.records.delete-record-removes-a-record
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.describe-repo-lists-the-collections
     status: fail
     reason: "describeRepo answers handleIsCorrect false for a handle that resolves."
   - scenario: repo.records.get-record-accepts-the-handle-as-the-repo
     status: fail
     reason: "getRecord does not resolve a handle given as the repo."
-  - scenario: repo.records.get-record-of-an-unknown-repo-fails
-    status: fail
-    reason: "An unknown repo answers 400 RecordNotFound, the reference 502 UpstreamFailure."
-  - scenario: repo.records.list-records-pages-through-a-collection-in-both-directions
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.records.list-records-refuses-a-limit-above-100
     status: fail
     reason: "listRecords accepts a limit above 100."
@@ -214,36 +175,9 @@ expectations:
   - scenario: repo.writes.apply-writes-refuses-more-than-200-writes
     status: fail
     reason: "applyWrites accepts more than 200 writes."
-  - scenario: repo.writes.apply-writes-with-a-stale-swap-commit-is-invalid-swap-and-writes-nothing
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: repo.writes.apply-writes-with-one-invalid-write-writes-nothing
     status: fail
     reason: "applyWrites with one invalid write answers 200."
-  - scenario: repo.writes.create-record-with-a-stale-swap-commit-is-invalid-swap
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.writes.create-record-with-the-current-swap-commit-succeeds
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.writes.delete-record-with-a-stale-swap-record-is-invalid-swap
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.writes.put-record-with-a-stale-swap-record-is-invalid-swap
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.writes.put-record-with-swap-record-null-creates-only-when-missing
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.writes.put-record-with-the-current-swap-record-succeeds
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: server.accounts.an-unknown-method-is-not-implemented
-    status: fail
-    reason: "An unknown method answers Unauthorized, the reference AuthMissing."
-  - scenario: server.accounts.create-account-normalizes-the-handle-to-lowercase
-    status: fail
-    reason: "createAccount returns no didDoc."
   - scenario: server.accounts.create-account-refuses-a-body-that-is-not-json
     status: fail
     reason: "A body that is not JSON answers 500, the reference 400."
@@ -259,12 +193,6 @@ expectations:
   - scenario: server.accounts.create-account-refuses-a-handle-outside-the-handle-domains
     status: fail
     reason: "createAccount accepts a handle outside the server's handle domains."
-  - scenario: server.accounts.create-account-refuses-a-handle-that-is-taken
-    status: fail
-    reason: "A taken handle answers HandleNotAvailable, the reference InvalidRequest."
-  - scenario: server.accounts.create-account-refuses-a-handle-with-invalid-syntax
-    status: fail
-    reason: "An invalid handle answers InvalidHandle, the reference InvalidRequest."
   - scenario: server.accounts.create-account-refuses-an-email-that-is-taken
     status: fail
     reason: "A taken email answers EmailNotAvailable, the reference InvalidRequest."
@@ -346,9 +274,6 @@ expectations:
   - scenario: server.sessions.refresh-session-refuses-a-call-without-a-token
     status: fail
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
-  - scenario: server.sessions.refresh-session-rotates-both-tokens
-    status: fail
-    reason: "refreshSession leaves out email, emailConfirmed and emailAuthFactor."
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
     reason: "A cursor ahead of the server gets no FutureCursor error frame."
@@ -358,15 +283,6 @@ expectations:
   - scenario: sync.firehose.a-takedown-sends-an-inactive-account-event
     status: fail
     reason: "A takedown sends an #account event without active and status."
-  - scenario: sync.firehose.each-write-sends-a-signed-commit-with-its-ops
-    status: fail
-    reason: "A #commit carries one more block than the reference's."
-  - scenario: sync.repo.get-blocks-of-a-cid-the-repo-does-not-have-does-not-return-it
-    status: fail
-    reason: "getBlocks of a CID the repo lacks answers 500, the reference 400 InvalidRequest."
-  - scenario: sync.repo.get-latest-commit-moves-forward-with-every-write
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
   - scenario: sync.repo.get-latest-commit-of-an-unknown-did-is-repo-not-found
     status: fail
     reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
@@ -388,6 +304,3 @@ expectations:
   - scenario: sync.repo.sync-get-record-of-a-deleted-record-does-not-prove-it-exists
     status: fail
     reason: "sync.getRecord of a deleted record answers 500. The reference answers 200 with a proof of absence."
-  - scenario: sync.repo.sync-get-record-of-an-unknown-did-fails
-    status: fail
-    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
