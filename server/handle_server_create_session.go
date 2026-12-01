@@ -96,6 +96,10 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 		return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
 	}
 
+	if repo.Repo.TakenDown() {
+		return e.JSON(401, map[string]string{"error": "AccountTakedown"})
+	}
+
 	// The Bluesky app shows its "check your email" code box for any
 	// AuthFactorTokenRequired, so authenticator codes, YubiKey OTPs, and
 	// backup codes all arrive through authFactorToken.

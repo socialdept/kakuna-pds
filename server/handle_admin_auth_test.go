@@ -10,6 +10,7 @@ import (
 
 func TestAdminAuth(t *testing.T) {
 	s, account := endpointTestServer(t)
+	s.evtman = s.newTestEvtman(t)
 	s.config.AdminPassword = "correct"
 
 	call := func(method, nsid, body string, auth func(r *http.Request)) (int, string) {

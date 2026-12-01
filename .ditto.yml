@@ -30,13 +30,6 @@ expectations:
   - scenario: admin.moderation.a-record-takedown-hides-the-record
     status: fail
     reason: "updateSubjectStatus refuses record subjects with UnsupportedSubject."
-  - scenario: admin.moderation.a-repo-takedown-stops-sign-in-and-sync-until-it-is-lifted
-    status: fail
-    reason: "A repo takedown leaves getRepoStatus active."
-  - scenario: admin.moderation.update-subject-status-refuses-a-subject-of-an-unknown-type
-    status: differs
-    reason: "An unknown subject type answers UnsupportedSubject, the reference InvalidRequest."
-    match: { detail: "Lexicon: UnsupportedSubject is not declared*" }
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
     status: differs
     reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
@@ -71,8 +64,9 @@ expectations:
     reason: "A service token for another audience answers Unauthorized, the reference BadJwtAudience."
     match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
   - scenario: migration.account.describe-repo-of-a-taken-down-repo-answers-repo-takendown
-    status: fail
-    reason: "describeRepo answers RepoTakedown, where the lexicon and the reference say RepoTakendown."
+    status: differs
+    reason: "describeRepo declares no error names, so RepoTakendown drifts on every PDS."
+    match: { detail: "Lexicon: RepoTakendown is not declared*" }
   - scenario: migration.account.list-missing-blobs-pages-through-every-missing-blob
     status: differs
     reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
@@ -227,9 +221,6 @@ expectations:
   - scenario: sync.firehose.a-new-account-sends-its-identity-account-and-first-commit
     status: fail
     reason: "The #account event for a new account has no active field."
-  - scenario: sync.firehose.a-takedown-sends-an-inactive-account-event
-    status: fail
-    reason: "A takedown sends an #account event without active and status."
   - scenario: sync.repo.get-repo-with-since-returns-a-car-of-the-later-commits
     status: fail
     reason: "getRepo ignores since and returns the full CAR."

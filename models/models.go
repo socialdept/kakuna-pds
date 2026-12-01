@@ -117,6 +117,9 @@ func (r *Repo) SignFor(ctx context.Context, did string, msg []byte) ([]byte, err
 
 func (r *Repo) Status() *string {
 	var status *string
+	if r.TakedownRef != nil {
+		return to.StringPtr("takendown")
+	}
 	if r.Deactivated {
 		status = to.StringPtr("deactivated")
 	}
