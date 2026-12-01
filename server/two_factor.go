@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Azure/go-autorest/autorest/to"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/internal/totp"
 	"github.com/haileyok/cocoon/internal/yubicloud"
@@ -355,7 +354,7 @@ func (s *Server) regenerateBackupCodes(ctx context.Context, did string) ([]strin
 func secondFactorXrpcError(e echo.Context, res secondFactorResult) error {
 	switch res {
 	case secondFactorRequired:
-		return helpers.InputError(e, to.StringPtr("AuthFactorTokenRequired"))
+		return e.JSON(401, map[string]string{"error": "AuthFactorTokenRequired", "message": "A sign in code has been sent to your email address"})
 	case secondFactorExpired:
 		return helpers.ExpiredTokenError(e)
 	case secondFactorLocked:
