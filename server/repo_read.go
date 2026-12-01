@@ -55,7 +55,7 @@ func (s *Server) handleRepoReadMiddleware(next echo.HandlerFunc) echo.HandlerFun
 			if s.isAdminBasicAuth(e) {
 				return allow(e)
 			}
-			return helpers.InputError(e, to.StringPtr("RepoTakedown"))
+			return helpers.InputError(e, to.StringPtr("RepoTakendown"))
 		}
 		if repo.Active() {
 			return next(e)

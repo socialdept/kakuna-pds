@@ -11,6 +11,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/indigo/events"
 	"github.com/bluesky-social/indigo/util"
+	"github.com/haileyok/cocoon/internal/db"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
@@ -59,7 +60,7 @@ func (s *Server) handleAdminUpdateSubjectStatus(e echo.Context) error {
 
 	did, err := adminRepoSubjectDid(req.Subject)
 	if err != nil {
-		return helpers.InputError(e, to.StringPtr("UnsupportedSubject"))
+		return helpers.InputError(e, to.StringPtr(adminSubjectErrorName(req.Subject)))
 	}
 
 	if req.Takedown != nil {
@@ -124,6 +125,19 @@ func (s *Server) handleAdminGetSubjectStatus(e echo.Context) error {
 
 // adminRepoSubjectDid returns the DID of a #repoRef subject. Record and blob
 // subjects are not supported and return an error.
+// adminSubjectErrorName names the error for a subject that is not a repo: a
+// record or blob subject is valid but unsupported here, anything else is an
+// invalid request.
+func adminSubjectErrorName(subject any) string {
+	if sv, ok := subject.(map[string]any); ok {
+		switch sv["$type"] {
+		case "com.atproto.repo.strongRef", "com.atproto.admin.defs#repoBlobRef":
+			return "UnsupportedSubject"
+		}
+	}
+	return "InvalidRequest"
+}
+
 func adminRepoSubjectDid(subject any) (string, error) {
 	switch sv := subject.(type) {
 	case AdminRepoRef:
@@ -158,7 +172,8 @@ func adminTakedownStatus(ref *string) *AdminStatusAttr {
 }
 
 // setRepoTakedown applies or clears a takedown: applied sets takedown_ref to
-// ref (or a placeholder), clearing sets it to NULL.
+// ref (or a placeholder) and ends the account's sessions, clearing sets it to
+// NULL. Either way the firehose gets an #account event with the new status.
 func (s *Server) setRepoTakedown(ctx context.Context, did string, applied bool, ref *string) error {
 	unlock := s.lockRepoWrite(did)
 	defer unlock()
@@ -168,7 +183,22 @@ func (s *Server) setRepoTakedown(ctx context.Context, did string, applied bool, 
 		if ref != nil && *ref != "" {
 			r = *ref
 		}
-		if err := s.db.Exec(ctx, "UPDATE repos SET takedown_ref = ? WHERE did = ?", nil, r, did).Error; err != nil {
+		err := s.db.Transaction(ctx, func(tx *db.DB) error {
+			if err := tx.Exec(ctx, "UPDATE repos SET takedown_ref = ?, session_version = session_version + 1 WHERE did = ?", nil, r, did).Error; err != nil {
+				return err
+			}
+			for _, query := range []string{
+				"DELETE FROM tokens WHERE did = ?",
+				"DELETE FROM refresh_tokens WHERE did = ?",
+				"DELETE FROM oauth_tokens WHERE sub = ?",
+			} {
+				if err := tx.Exec(ctx, query, nil, did).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			return err
 		}
 	} else {
@@ -176,6 +206,20 @@ func (s *Server) setRepoTakedown(ctx context.Context, did string, applied bool, 
 			return err
 		}
 	}
+
+	urepo, err := s.getRepoActorByDid(ctx, did)
+	if err != nil {
+		return err
+	}
+	s.evtman.AddEvent(context.TODO(), &events.XRPCStreamEvent{
+		RepoAccount: &atproto.SyncSubscribeRepos_Account{
+			Active: urepo.Active(),
+			Did:    did,
+			Status: urepo.Status(),
+			Seq:    time.Now().UnixMicro(),
+			Time:   time.Now().Format(util.ISO8601),
+		},
+	})
 	return nil
 }
 
