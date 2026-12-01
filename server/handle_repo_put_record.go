@@ -69,6 +69,7 @@ func (s *Server) handlePutRecord(e echo.Context) error {
 	results, err := s.repoman.applyWrites(ctx, repo.Repo, []Op{
 		{
 			Type:       optype,
+			Upsert:     true,
 			Collection: req.Collection,
 			Rkey:       &req.Rkey,
 			Validate:   req.Validate,
@@ -84,6 +85,10 @@ func (s *Server) handlePutRecord(e echo.Context) error {
 		var downErr errAccountTakenDown
 		if errors.As(err, &downErr) {
 			return helpers.InputError(e, to.StringPtr("AccountTakedown"))
+		}
+		var writeErr invalidWriteError
+		if errors.As(err, &writeErr) {
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": writeErr.Error()})
 		}
 		if errors.Is(err, errInvalidSwap) {
 			return e.JSON(400, map[string]string{"error": "InvalidSwap"})

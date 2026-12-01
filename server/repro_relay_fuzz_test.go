@@ -55,6 +55,7 @@ func TestReproRelayDeleteFuzz(t *testing.T) {
 					Rkey:       &kr.rkey,
 					Record:     rmPostRecord(fmt.Sprintf("post %d", i)),
 				})
+				(*ops[len(ops)-1].Record)["$type"] = kr.collection // a record's $type is its collection
 			}
 			mustApply(t, s, did, ops...)
 
