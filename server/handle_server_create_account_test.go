@@ -88,6 +88,9 @@ func TestCreateAccountStaging(t *testing.T) {
 			if response.AccessJwt == "" || response.RefreshJwt == "" {
 				t.Fatal("missing migration credentials")
 			}
+			if existingDID && (response.DidDoc == nil || response.DidDoc.Id != did) {
+				t.Fatalf("response has no did doc for %s: %+v", did, response.DidDoc)
+			}
 
 			urepo, err := s.getRepoActorByDid(context.Background(), did)
 			if err != nil {
