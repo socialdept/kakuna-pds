@@ -262,18 +262,6 @@ expectations:
   - scenario: sync.firehose.a-takedown-sends-an-inactive-account-event
     status: fail
     reason: "A takedown sends an #account event without active and status."
-  - scenario: sync.repo.get-latest-commit-of-an-unknown-did-is-repo-not-found
-    status: fail
-    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
-  - scenario: sync.repo.get-repo-of-an-unknown-did-is-repo-not-found
-    status: fail
-    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
-  - scenario: sync.repo.get-repo-refuses-a-malformed-did
-    status: fail
-    reason: "A malformed DID answers 500, the reference 400 InvalidRequest."
-  - scenario: sync.repo.get-repo-status-of-an-unknown-did-is-repo-not-found
-    status: fail
-    reason: "An unknown DID answers 500, the reference 400 RepoNotFound."
   - scenario: sync.repo.get-repo-with-since-returns-a-car-of-the-later-commits
     status: fail
     reason: "getRepo ignores since and returns the full CAR."
