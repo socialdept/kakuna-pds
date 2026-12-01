@@ -66,6 +66,11 @@ func main() {
 				Name:    "hostname",
 				EnvVars: []string{"COCOON_HOSTNAME"},
 			},
+			&cli.StringSliceFlag{
+				Name:    "handle-domains",
+				Usage:   "domains that handles on this PDS live under, each starting with a dot (default: .<hostname>)",
+				EnvVars: []string{"COCOON_HANDLE_DOMAINS"},
+			},
 			&cli.StringFlag{
 				Name:    "rotation-key-path",
 				EnvVars: []string{"COCOON_ROTATION_KEY_PATH"},
@@ -254,6 +259,7 @@ var runServe = &cli.Command{
 			DatabaseURL:     cmd.String("database-url"),
 			Did:             cmd.String("did"),
 			Hostname:        cmd.String("hostname"),
+			HandleDomains:   cmd.StringSlice("handle-domains"),
 			RotationKeyPath: cmd.String("rotation-key-path"),
 			JwkPath:         cmd.String("jwk-path"),
 			ContactEmail:    cmd.String("contact-email"),
@@ -705,6 +711,7 @@ func newAgentServer(cmd *cli.Context) (*server.Server, error) {
 		DatabaseURL:       cmd.String("database-url"),
 		Did:               cmd.String("did"),
 		Hostname:          cmd.String("hostname"),
+		HandleDomains:     cmd.StringSlice("handle-domains"),
 		RotationKeyPath:   cmd.String("rotation-key-path"),
 		JwkPath:           cmd.String("jwk-path"),
 		ContactEmail:      cmd.String("contact-email"),
