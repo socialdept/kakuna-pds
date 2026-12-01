@@ -235,9 +235,6 @@ expectations:
   - scenario: server.identity.update-handle-moves-the-account-to-a-new-handle
     status: fail
     reason: "resolveHandle of a local handle answers 500."
-  - scenario: server.identity.update-handle-refuses-a-handle-another-account-holds
-    status: fail
-    reason: "A handle another account holds answers 500, the reference 400 HandleNotAvailable."
   - scenario: server.lifecycle.an-app-password-session-cannot-make-app-passwords
     status: fail
     reason: "createAppPassword answers 500."
