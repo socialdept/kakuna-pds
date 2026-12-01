@@ -33,6 +33,10 @@ func (s *Server) handleServerRequestAccountDelete(e echo.Context) error {
 }
 
 func (s *Server) sendAccountDeleteEmail(email, handle, token string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailAccountDelete, email, handle, token); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}

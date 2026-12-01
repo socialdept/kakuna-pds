@@ -3,6 +3,10 @@ package server
 import "fmt"
 
 func (s *Server) sendWelcomeMail(email, handle string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailWelcome, email, handle, ""); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}
@@ -22,6 +26,10 @@ func (s *Server) sendWelcomeMail(email, handle string) error {
 }
 
 func (s *Server) sendPasswordReset(email, handle, code string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailPasswordReset, email, handle, code); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}
@@ -41,6 +49,10 @@ func (s *Server) sendPasswordReset(email, handle, code string) error {
 }
 
 func (s *Server) sendPlcTokenReset(email, handle, code string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailPlcOperation, email, handle, code); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}
@@ -60,6 +72,10 @@ func (s *Server) sendPlcTokenReset(email, handle, code string) error {
 }
 
 func (s *Server) sendEmailUpdate(email, handle, code string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailEmailUpdate, email, handle, code); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}
@@ -79,6 +95,10 @@ func (s *Server) sendEmailUpdate(email, handle, code string) error {
 }
 
 func (s *Server) sendEmailVerification(email, handle, code string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailEmailVerification, email, handle, code); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}
@@ -98,6 +118,10 @@ func (s *Server) sendEmailVerification(email, handle, code string) error {
 }
 
 func (s *Server) sendTwoFactorCode(email, handle, code string) error {
+	if handled, err := s.kakunaSendMail(kakunaMailTwoFactor, email, handle, code); handled { // kakuna
+		return err
+	}
+
 	if s.mail == nil {
 		return nil
 	}
