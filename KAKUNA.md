@@ -31,8 +31,8 @@ it. These rules keep the fork small enough to carry.
    never collides with a `COCOON_` one and it is clear which settings upstream does not know. Our code reads them
    itself, so `cmd/cocoon/main.go` and the server's config stay upstream's. Each one is listed under Configuration.
 10. **Our data can move to the reference PDS.** Every table or column the fork adds follows the reference PDS's schema
-   for the same data (its table, its columns, the same meaning), and its comment names the reference table. An account
-   on kakuna can then be moved to the reference PDS, or exported in the reference's shape, with nothing lost.
+   for the same data (its table, its columns, the same meaning), and its comment names the reference table. A whole
+   kakuna PDS can then be moved to the reference PDS, or exported in the reference's shape, with nothing lost.
 10. **Clear bug fixes are offered upstream.** The fix's commit is cherry-picked onto a branch from `upstream/main`.
    Once Cocoon merges it, the next sync brings in their version: keep theirs where the two conflict, and drop any
    leftover `// kakuna` marks for it. Opening a pull request on Cocoon is Miguel's call each time.
