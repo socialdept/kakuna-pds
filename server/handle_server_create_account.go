@@ -57,7 +57,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 
 	if err := e.Bind(&request); err != nil {
 		logger.Error("error receiving request", "endpoint", "com.atproto.server.createAccount", "error", err)
-		return helpers.ServerError(e, nil)
+		return helpers.InputError(e, nil)
 	}
 
 	request.Handle = strings.ToLower(request.Handle)
@@ -67,6 +67,9 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 
 		var verr ValidationError
 		if errors.As(err, &verr) {
+			if verr.Tag == "required" {
+				return helpers.InputError(e, nil)
+			}
 			if verr.Field == "Email" {
 				// TODO: what is this supposed to be? `InvalidEmail` isn't listed in doc
 				return helpers.InputError(e, to.StringPtr("InvalidEmail"))
