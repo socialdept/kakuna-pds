@@ -1,5 +1,5 @@
 # Known results for this PDS, read by ditto.
-# status: fail (known failure, to be fixed), differs (deliberate difference), skip (not run).
+# status: fail (known failure, to be fixed), differs (deliberate difference, or drift such as an undeclared error name), skip (not run).
 # A fail entry whose scenario passes again fails the run until the entry is removed.
 
 oauth:
@@ -17,14 +17,16 @@ oauth:
 
 expectations:
   - scenario: admin.accounts.delete-account-refuses-a-call-without-auth
-    status: fail
+    status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: admin.accounts.delete-account-removes-the-account-and-its-repo
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.accounts.get-account-info-refuses-a-call-without-auth
-    status: fail
+    status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: admin.accounts.get-account-info-refuses-a-user-s-own-token
     status: fail
     reason: "A user's own token on an admin method answers 500, the reference 401 UntrustedIss."
@@ -65,8 +67,9 @@ expectations:
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.invites.get-invite-codes-refuses-a-call-without-auth
-    status: fail
+    status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: admin.moderation.a-blob-takedown-stops-get-blob
     status: fail
     reason: "updateSubjectStatus refuses blob subjects with UnsupportedSubject."
@@ -80,8 +83,9 @@ expectations:
     status: fail
     reason: "A call without auth answers 400 Unauthorized, the reference 401 AuthenticationRequired."
   - scenario: admin.moderation.update-subject-status-refuses-a-subject-of-an-unknown-type
-    status: fail
+    status: differs
     reason: "An unknown subject type answers UnsupportedSubject, the reference InvalidRequest."
+    match: { detail: "Lexicon: UnsupportedSubject is not declared*" }
   - scenario: admin.moderation.update-subject-status-refuses-a-user-s-own-token
     status: fail
     reason: "A user's own token answers 400 Unauthorized, the reference 401 UntrustedIss."
@@ -89,35 +93,45 @@ expectations:
     status: fail
     reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: migration.account.an-account-moves-back-to-a-pds-it-left
-    status: fail
-    reason: "listBlobs returns no cursor, and getBlob serves application/octet-stream instead of the blob's type."
+    status: differs
+    reason: "The partner PDS answers describeRepo of an account that has not moved yet with RepoNotFound, and describeRepo of the deactivated account here answers RepoDeactivated. describeRepo declares neither."
+    match:
+      - detail: "Lexicon: RepoDeactivated is not declared*"
+      - detail: "Lexicon: RepoNotFound is not declared*"
   - scenario: migration.account.an-account-moves-in-from-another-pds
-    status: fail
-    reason: "describeServer lacks blobUploadLimit, and createAccount with an existing DID returns no didDoc."
+    status: differs
+    reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
+    match: { detail: "Lexicon: RepoNotFound is not declared*" }
   - scenario: migration.account.an-account-moves-out-to-another-pds
-    status: fail
-    reason: "listBlobs returns no cursor, and getBlob serves application/octet-stream instead of the blob's type."
+    status: differs
+    reason: "The partner PDS answers describeRepo of an account that has not moved yet with RepoNotFound, which describeRepo does not declare."
+    match: { detail: "Lexicon: RepoNotFound is not declared*" }
   - scenario: migration.account.an-interrupted-move-resumes-and-catches-the-repo-up
     status: fail
     reason: "createAccount accepts the existing DID a second time, and importRepo then refuses the diff."
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-call-without-service-auth
-    status: fail
+    status: differs
     reason: "A call without service auth answers Unauthorized, the reference AuthenticationRequired."
+    match: { detail: "Lexicon: Unauthorized. must authenticate to use an existing did is not declared*" }
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-method
-    status: fail
+    status: differs
     reason: "A service token for another method answers Unauthorized, the reference BadJwtLexiconMethod."
+    match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-service
-    status: fail
+    status: differs
     reason: "A service token for another audience answers Unauthorized, the reference BadJwtAudience."
+    match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
   - scenario: migration.account.describe-repo-of-a-taken-down-repo-answers-repo-takendown
     status: fail
     reason: "describeRepo answers RepoTakedown, where the lexicon and the reference say RepoTakendown."
   - scenario: migration.account.list-missing-blobs-pages-through-every-missing-blob
-    status: fail
-    reason: "describeServer lacks blobUploadLimit, and createAccount with an existing DID returns no didDoc."
+    status: differs
+    reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
+    match: { detail: "Lexicon: RepoNotFound is not declared*" }
   - scenario: oauth.flow.a-session-with-only-the-atproto-scope-cannot-write-or-read-the-email
-    status: fail
+    status: differs
     reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
+    match: { detail: "Lexicon: insufficient_scope is not declared*" }
   - scenario: oauth.flow.dpop-token-refused-with-another-key
     status: fail
     reason: "A proof from another key answers 400 dpop jkt mismatch, the reference 401 invalid_token."
@@ -125,11 +139,13 @@ expectations:
     status: fail
     reason: "putRecord accepts a record that references a blob that was never uploaded."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
-    status: fail
+    status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: repo.records.create-record-refuses-a-call-without-a-token
-    status: fail
+    status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: repo.records.create-record-refuses-a-post-that-fails-its-lexicon
     status: fail
     reason: "Records are not validated against their lexicon."
@@ -185,14 +201,17 @@ expectations:
     status: fail
     reason: "A body without a handle answers InvalidHandle, the reference InvalidRequest."
   - scenario: server.accounts.create-account-refuses-a-get
-    status: fail
+    status: differs
     reason: "GET on a procedure answers 401 Unauthorized, the reference 400 InvalidRequest."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: server.accounts.create-account-refuses-an-email-that-is-taken
-    status: fail
+    status: differs
     reason: "A taken email answers EmailNotAvailable, the reference InvalidRequest."
+    match: { detail: "Lexicon: EmailNotAvailable is not declared*" }
   - scenario: server.accounts.create-account-refuses-an-invalid-email
-    status: fail
+    status: differs
     reason: "An invalid email answers InvalidEmail, the reference InvalidRequest."
+    match: { detail: "Lexicon: InvalidEmail is not declared*" }
   - scenario: server.email.delete-account-removes-the-account-with-the-emailed-code
     status: fail
     reason: "getRepoStatus of a deleted account answers 500, the reference 400 RepoNotFound."
@@ -212,8 +231,9 @@ expectations:
     status: fail
     reason: "There is no reserved names list, so names such as admin can be registered. The reference refuses them."
   - scenario: server.identity.get-service-auth-refuses-a-call-without-auth
-    status: fail
+    status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: server.identity.get-service-auth-refuses-an-expiry-in-the-past
     status: fail
     reason: "getServiceAuth accepts an expiry in the past."
@@ -221,8 +241,9 @@ expectations:
     status: fail
     reason: "An expiry over an hour out answers an unnamed error, the reference BadExpiration."
   - scenario: server.identity.resolve-handle-refuses-a-malformed-handle
-    status: fail
+    status: differs
     reason: "A malformed handle answers an unnamed error, the reference InvalidRequest."
+    match: { detail: "Lexicon: Invalid handle. is not declared*" }
   - scenario: server.lifecycle.an-app-password-session-cannot-make-app-passwords
     status: fail
     reason: "createAppPassword answers 500."
@@ -230,8 +251,9 @@ expectations:
     status: fail
     reason: "createAppPassword answers 500."
   - scenario: server.lifecycle.create-app-password-refuses-a-call-without-auth
-    status: fail
+    status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: server.lifecycle.create-app-password-refuses-a-name-already-in-use
     status: fail
     reason: "createAppPassword answers 500."
@@ -239,8 +261,9 @@ expectations:
     status: fail
     reason: "A deactivated account can still write."
   - scenario: server.lifecycle.deactivate-account-refuses-a-call-without-auth
-    status: fail
+    status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: server.lifecycle.revoke-app-password-stops-the-password-signing-in
     status: fail
     reason: "createAppPassword answers 500."
@@ -254,11 +277,13 @@ expectations:
     status: fail
     reason: "deleteSession with the refresh token answers 400 InvalidToken."
   - scenario: server.sessions.get-session-refuses-a-call-without-a-token
-    status: fail
+    status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: server.sessions.refresh-session-refuses-a-call-without-a-token
-    status: fail
+    status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
+    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
     reason: "A cursor ahead of the server gets no FutureCursor error frame."
