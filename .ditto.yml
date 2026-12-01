@@ -83,15 +83,6 @@ expectations:
   - scenario: repo.records.create-record-refuses-a-post-that-fails-its-lexicon
     status: fail
     reason: "Records are not validated against their lexicon."
-  - scenario: repo.records.create-record-refuses-a-type-that-is-not-the-collection
-    status: fail
-    reason: "A record whose $type is not its collection is accepted."
-  - scenario: repo.records.create-record-refuses-an-invalid-rkey
-    status: fail
-    reason: "An invalid rkey answers 500, the reference 400 InvalidRequest."
-  - scenario: repo.records.create-record-refuses-an-rkey-that-is-taken
-    status: fail
-    reason: "createRecord with a taken rkey replaces the record."
   - scenario: repo.records.create-record-stores-an-unknown-collection-without-validating-it
     status: fail
     reason: "Writes answer validationStatus valid without validating, the reference unknown."
@@ -101,30 +92,6 @@ expectations:
   - scenario: repo.records.create-record-with-validate-true-refuses-an-unknown-collection
     status: fail
     reason: "validate true accepts a collection with no known lexicon."
-  - scenario: repo.records.describe-repo-lists-the-collections
-    status: fail
-    reason: "describeRepo answers handleIsCorrect false for a handle that resolves."
-  - scenario: repo.records.get-record-accepts-the-handle-as-the-repo
-    status: fail
-    reason: "getRecord does not resolve a handle given as the repo."
-  - scenario: repo.records.list-records-refuses-a-limit-above-100
-    status: fail
-    reason: "listRecords accepts a limit above 100."
-  - scenario: repo.writes.apply-writes-creates-updates-and-deletes-in-one-commit
-    status: fail
-    reason: "An applyWrites delete in the same call as other writes is not applied."
-  - scenario: repo.writes.apply-writes-creates-without-an-rkey
-    status: fail
-    reason: "applyWrites create without an rkey answers 500."
-  - scenario: repo.writes.apply-writes-refuses-an-unknown-write-type
-    status: fail
-    reason: "An unknown applyWrites type closes the connection."
-  - scenario: repo.writes.apply-writes-refuses-an-update-of-a-record-that-does-not-exist
-    status: fail
-    reason: "applyWrites updates a record that does not exist."
-  - scenario: repo.writes.apply-writes-refuses-more-than-200-writes
-    status: fail
-    reason: "applyWrites accepts more than 200 writes."
   - scenario: repo.writes.apply-writes-with-one-invalid-write-writes-nothing
     status: fail
     reason: "applyWrites with one invalid write answers 200."
