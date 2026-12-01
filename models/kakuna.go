@@ -2,7 +2,8 @@ package models
 
 import "time"
 
-// kakuna's own tables. Each one follows the reference PDS's schema, so the data can be exported to it.
+// kakuna's own tables. Each comment names the reference PDS table and column the data maps to, so a whole kakuna PDS
+// can be exported in the reference's shape (KAKUNA.md rule 10).
 
 // KakunaInviteCode adds to an invite code what the reference's invite_code table keeps and Cocoon's does not.
 type KakunaInviteCode struct {
