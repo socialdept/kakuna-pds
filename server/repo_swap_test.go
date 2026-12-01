@@ -108,6 +108,10 @@ func TestRepoSwapPreconditions(t *testing.T) {
 					case "wrong-type":
 						body[field], wantError = 7, "InvalidRequest"
 					}
+					if endpoint == "createRecord" && field == "swapRecord" && mode == "omitted" {
+						// createRecord without swapRecord does not replace an existing record.
+						wantError = "InvalidRequest"
+					}
 					before := importState(t, s, account.Did)
 					w := httptest.NewRecorder()
 					s.echo.ServeHTTP(w, repoSwapRequest(t, account.Did, session.AccessToken, endpoint, body))

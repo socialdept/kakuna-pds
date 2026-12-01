@@ -80,14 +80,27 @@ func (s *Server) handleApplyWrites(e echo.Context) error {
 		return helpers.InputError(e, nil)
 	}
 
+	if len(req.Writes) > 200 {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Too many writes. Max: 200"})
+	}
+
 	ops := make([]Op, 0, len(req.Writes))
 	for _, item := range req.Writes {
-		ops = append(ops, Op{
+		op := Op{
 			Type:       OpType(item.Type),
 			Collection: item.Collection,
-			Rkey:       &item.Rkey,
 			Record:     item.Value,
-		})
+		}
+		switch op.Type {
+		case OpTypeCreate, OpTypeUpdate, OpTypeDelete:
+		default:
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Unknown write type: " + item.Type})
+		}
+		// A create may leave the rkey out, and the PDS picks one.
+		if item.Rkey != "" {
+			op.Rkey = &item.Rkey
+		}
+		ops = append(ops, op)
 	}
 
 	for _, op := range ops {
@@ -110,6 +123,10 @@ func (s *Server) handleApplyWrites(e echo.Context) error {
 		var downErr errAccountTakenDown
 		if errors.As(err, &downErr) {
 			return helpers.InputError(e, to.StringPtr("AccountTakedown"))
+		}
+		var writeErr invalidWriteError
+		if errors.As(err, &writeErr) {
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": writeErr.Error()})
 		}
 		if errors.Is(err, errInvalidSwap) {
 			return e.JSON(400, map[string]string{"error": "InvalidSwap"})

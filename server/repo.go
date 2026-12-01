@@ -113,9 +113,18 @@ type Op struct {
 	Validate   *bool           `json:"validate,omitempty"`
 	SwapRecord *cid.Cid        `json:"-"` // nil: unchecked; undefined CID: must not exist
 	Record     *MarshalableMap `json:"record,omitempty"`
+	// Upsert lets a create replace an existing record and an update create a
+	// missing one, as putRecord does. Without it, both are refused.
+	Upsert bool `json:"-"`
 }
 
 var errInvalidSwap = errors.New("InvalidSwap")
+
+// invalidWriteError is a write the request itself got wrong, answered with
+// 400 InvalidRequest and its message.
+type invalidWriteError string
+
+func (e invalidWriteError) Error() string { return string(e) }
 
 type MarshalableMap map[string]any
 
@@ -401,9 +410,17 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 			op := &writes[i]
 			if op.Rkey == nil {
 				if op.Type != OpTypeCreate {
-					return cid.Undef, fmt.Errorf("invalid rkey")
+					return cid.Undef, invalidWriteError("A record key is required")
 				}
 				op.Rkey = to.StringPtr(rm.clock.Next().String())
+			}
+			if _, err := syntax.ParseRecordKey(*op.Rkey); err != nil {
+				return cid.Undef, invalidWriteError("Invalid record key: " + *op.Rkey)
+			}
+			if op.Record != nil {
+				if typ, _ := (*op.Record)["$type"].(string); typ != "" && typ != op.Collection {
+					return cid.Undef, invalidWriteError(fmt.Sprintf("Invalid $type: expected %s, got %s", op.Collection, typ))
+				}
 			}
 			path := fmt.Sprintf("%s/%s", op.Collection, *op.Rkey)
 			exists, seen := present[path]
@@ -414,6 +431,7 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 				}
 				exists = existing != nil
 			}
+			requested := op.Type
 			action := actionForOpType(op.Type)
 			if op.Type == OpTypeCreate || op.Type == OpTypeUpdate {
 				action = "create"
@@ -435,6 +453,12 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 				if (existing == nil && op.SwapRecord.Defined()) || (existing != nil && !op.SwapRecord.Equals(*existing)) {
 					return cid.Undef, errInvalidSwap
 				}
+			}
+			if !op.Upsert && requested == OpTypeCreate && exists {
+				return cid.Undef, invalidWriteError("Record already exists: " + path)
+			}
+			if !op.Upsert && requested == OpTypeUpdate && !exists {
+				return cid.Undef, invalidWriteError("Could not find record: " + path)
 			}
 			present[path] = op.Type != OpTypeDelete
 		}

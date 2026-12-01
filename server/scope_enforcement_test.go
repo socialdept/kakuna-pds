@@ -226,6 +226,15 @@ func TestRepoWriteActualAction(t *testing.T) {
 					}
 					return
 				}
+				// Only putRecord replaces a record without a swapRecord. A create of an
+				// existing record is refused, as in the reference PDS.
+				if endpoint != "putRecord" && tc.key == "existing" && !tc.swap {
+					assertRefusedWrite(t, w.Code, w.Body.Bytes())
+					if !reflect.DeepEqual(before, importState(t, s, account.Did)) {
+						t.Fatal("refused write changed repository or blob state")
+					}
+					return
+				}
 				if w.Code != 200 {
 					t.Fatalf("write: %d %s", w.Code, w.Body.String())
 				}
@@ -302,6 +311,15 @@ func TestRepoWriteBatchAuthorization(t *testing.T) {
 				}
 				return
 			}
+			// A create of a record that exists, or that the batch already created, is
+			// refused, as in the reference PDS.
+			if tc.first == OpTypeCreate && (tc.secondKey == "existing" || tc.secondKey == tc.firstKey) {
+				assertRefusedWrite(t, w.Code, w.Body.Bytes())
+				if !reflect.DeepEqual(before, importState(t, s, account.Did)) {
+					t.Fatal("refused batch changed repository state")
+				}
+				return
+			}
 			if w.Code != 200 {
 				t.Fatalf("batch: %d %s", w.Code, w.Body.String())
 			}
@@ -315,5 +333,14 @@ func TestRepoWriteBatchAuthorization(t *testing.T) {
 				t.Fatalf("read after batch: %d %s", w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+func assertRefusedWrite(t *testing.T, code int, body []byte) {
+	t.Helper()
+	var res struct{ Error string }
+	json.Unmarshal(body, &res)
+	if code != 400 || res.Error != "InvalidRequest" {
+		t.Fatalf("got %d %s, want 400 InvalidRequest", code, body)
 	}
 }
