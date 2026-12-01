@@ -27,7 +27,10 @@ it. These rules keep the fork small enough to carry.
    fork's own material lives in new files: this one, `CLAUDE.md` and `.ditto.yml`. The Dockerfile's
    `COPY ./.ditto.yml /` line is the one exception.
 8. **Dependencies stay as they are.** A new Go module is added only when a fix needs one.
-9. **Clear bug fixes are offered upstream.** The fix's commit is cherry-picked onto a branch from `upstream/main`.
+9. **Our settings start with `KAKUNA_`.** Every environment variable the fork adds is named `KAKUNA_<NAME>`, so it
+   never collides with a `COCOON_` one and it is clear which settings upstream does not know. Our code reads them
+   itself, so `cmd/cocoon/main.go` and the server's config stay upstream's. Each one is listed under Configuration.
+10. **Clear bug fixes are offered upstream.** The fix's commit is cherry-picked onto a branch from `upstream/main`.
    Once Cocoon merges it, the next sync brings in their version: keep theirs where the two conflict, and drop any
    leftover `// kakuna` marks for it. Opening a pull request on Cocoon is Miguel's call each time.
 
@@ -53,6 +56,44 @@ bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev
 A run that exits 0 means the fork still holds, and the sync branch is merged into `main` without squashing, so the
 upstream history stays intact. An `xpass` means upstream fixed something we expected to fail: remove its
 `.ditto.yml` entry, and our code for it if there is any, on the sync branch.
+
+## Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `KAKUNA_MAIL_WEBHOOK_URL` | Sends every email to this URL as a webhook in place of SMTP. |
+| `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
+
+### Mail webhook
+
+With `KAKUNA_MAIL_WEBHOOK_URL` set, every email the PDS would send is POSTed there as JSON and SMTP is not used. The
+host app sends the email itself, in its own design and name. A response outside 2xx, or no response within 10
+seconds, is an error, handled the same way as a failed SMTP send. There are no retries, since the person can ask for
+a new code.
+
+```json
+{
+  "id": "0b0f6c1e-4f9a-4d8e-9c43-5d0e6f1a2b3c",
+  "type": "password_reset",
+  "to": "alice@example.com",
+  "did": "did:plc:...",
+  "handle": "alice.example.com",
+  "code": "ABCDE-12345",
+  "expires_at": "2026-11-30T23:10:00Z",
+  "hostname": "pds.example.com"
+}
+```
+
+`type` is one of `welcome`, `email_verification`, `password_reset`, `plc_operation`, `email_update`, `two_factor`
+or `account_delete`. `welcome` has no `code` and no `expires_at`. `did` is left out when no account has that address.
+`email_update` goes to the current address.
+
+`id` is a UUID unique to each email, also sent as the `Kakuna-Id` header. A request with an `id` the host app has
+already accepted is a duplicate and can be answered 2xx without sending again.
+
+Each request carries `Kakuna-Timestamp` (Unix seconds) and `Kakuna-Signature`, which is `sha256=` followed by the hex
+HMAC-SHA256 of `<timestamp>.<body>` keyed with `KAKUNA_MAIL_WEBHOOK_SECRET`. Check the signature against the raw body
+and refuse old timestamps.
 
 ## Known results
 
