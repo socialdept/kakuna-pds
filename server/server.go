@@ -560,6 +560,9 @@ func New(args *Args) (*Server, error) {
 	}
 
 	s.loadTemplates()
+	if err := s.kakunaSetup(); err != nil { // kakuna
+		return nil, err
+	}
 
 	s.repoman = NewRepoMan(s) // TODO: this is way too lazy, stop it
 	s.scopeResolver.(*scopes.IndigoResolver).SetLocalLexiconReader(s.readLocalLexicon)

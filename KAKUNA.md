@@ -15,8 +15,9 @@ it. These rules keep the fork small enough to carry.
 3. **A small fix may stay inline.** A fix of 5 lines or fewer in one place, inside one function, is edited in place and
    marked the same way. A hook around a two-line fix is harder to read than the fix.
 4. **Busy upstream files get at most one hook each.** `server/server.go`, `server/repo.go`,
-   `server/handle_oauth_token.go` and `models/models.go` change in most upstream releases. Routes are registered through
-   one `s.kakunaRoutes(e)` call, and our tables through one entry in the `AutoMigrate` list.
+   `server/handle_oauth_token.go` and `models/models.go` change in most upstream releases. `server.go`'s hook is the
+   `s.kakunaSetup()` call in `New`, so our routes, middleware and renderer changes go in there, and our tables go in
+   through one entry in the `AutoMigrate` list.
 5. **No drive-by changes to upstream code.** No reformatting, renaming, reordering, comment fixes or import cleanup.
    Every changed line is a line that can conflict.
 6. **`main` is ours, and one fix is one commit on it.** `main` is the default branch and releases are tagged from it.
@@ -63,6 +64,24 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | --- | --- |
 | `KAKUNA_MAIL_WEBHOOK_URL` | Sends every email to this URL as a webhook in place of SMTP. |
 | `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
+| `KAKUNA_THEME_DIR` | A theme directory for the account and OAuth pages. |
+
+### Theme
+
+The account pages (`/account/...`) and the OAuth sign-in and consent pages are Go templates in `server/templates`
+with one stylesheet in `server/static`. A theme directory replaces any of them without a rebuild:
+
+- `templates/*.html` is parsed after the built-in templates. A file named like a built-in page (`signin.html`,
+  `authorize.html`) replaces that page. A `{{ define "name" }}` block replaces the built-in block of the same name,
+  such as `meta`, `brand` or `logo` from `partials.html`, whatever file it is in.
+- `static/` is served at `/static/` ahead of the built-in files. `static/style.css` replaces the stylesheet, and any
+  other file (fonts, images) is served beside it.
+
+A theme that is missing, empty or does not parse stops the server from starting. Dev builds read the theme again on
+every render.
+
+A replaced page keeps the built-in page's data and form fields. Upstream changes them from time to time, so compare a
+theme's pages with `server/templates` after each sync.
 
 ### Mail webhook
 
