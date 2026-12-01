@@ -108,7 +108,7 @@ func TestKakunaInviteCodeUsesAreRecorded(t *testing.T) {
 	}
 	got := kakunaListedCode(t, s, "?limit=500", c)
 	uses, _ := got["uses"].([]any)
-	if got["available"] != float64(1) || len(uses) != 1 || uses[0].(map[string]any)["usedBy"] != a.Did {
+	if got["available"] != float64(2) || len(uses) != 1 || uses[0].(map[string]any)["usedBy"] != a.Did {
 		t.Fatalf("the code is %v", got)
 	}
 

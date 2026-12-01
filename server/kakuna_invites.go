@@ -83,16 +83,19 @@ type kakunaInviteCodeView struct {
 }
 
 type kakunaInviteCodeRow struct {
-	Code              string
-	Did               string
-	RemainingUseCount int
-	Disabled          bool
-	CreatedBy         *string
-	CreatedAt         *time.Time
+	Code      string
+	Did       string
+	Available int
+	Disabled  bool
+	CreatedBy *string
+	CreatedAt *time.Time
 }
 
-const kakunaInviteCodeSelect = `SELECT i.code, i.did, i.remaining_use_count, COALESCE(k.disabled, false) AS disabled,
-	k.created_by, k.created_at FROM invite_codes i LEFT JOIN kakuna_invite_codes k ON k.code = i.code`
+// available is the use count the code was made with, as the reference reports it. What is left is available minus the
+// uses.
+const kakunaInviteCodeSelect = `SELECT i.code, i.did, COALESCE(k.available_uses, i.remaining_use_count) AS available,
+	COALESCE(k.disabled, false) AS disabled, k.created_by, k.created_at
+	FROM invite_codes i LEFT JOIN kakuna_invite_codes k ON k.code = i.code`
 
 // kakunaInviteCodeViews adds each code's uses to the rows.
 func (s *Server) kakunaInviteCodeViews(ctx context.Context, rows []kakunaInviteCodeRow) ([]kakunaInviteCodeView, error) {
@@ -113,7 +116,7 @@ func (s *Server) kakunaInviteCodeViews(ctx context.Context, rows []kakunaInviteC
 		byCode[u.Code] = append(byCode[u.Code], kakunaInviteCodeUseView{UsedBy: u.UsedBy, UsedAt: u.UsedAt.UTC().Format(util.ISO8601)})
 	}
 	for _, r := range rows {
-		v := kakunaInviteCodeView{Code: r.Code, Available: r.RemainingUseCount, Disabled: r.Disabled, ForAccount: r.Did, CreatedBy: "admin", Uses: byCode[r.Code]}
+		v := kakunaInviteCodeView{Code: r.Code, Available: r.Available, Disabled: r.Disabled, ForAccount: r.Did, CreatedBy: "admin", Uses: byCode[r.Code]}
 		if r.CreatedBy != nil {
 			v.CreatedBy = *r.CreatedBy
 		}
