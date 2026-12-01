@@ -105,3 +105,21 @@ func TestHandleRepoGetRecordNotFound(t *testing.T) {
 		t.Fatalf("message = %q, want it to contain %q; body=%s", msg, "Could not locate record: "+wantURI, rec.Body.String())
 	}
 }
+
+// TestHandleRepoGetRecordByHandle accepts the account's handle as the repo, as
+// the lexicon allows.
+func TestHandleRepoGetRecordByHandle(t *testing.T) {
+	s := newTestServer(t)
+	acct := s.createTestAccount(t, "alice.pds.test")
+	insertTestRecord(t, s, acct.Did, "app.bsky.feed.post", "3laaaaaaaaa2x", map[string]any{"$type": "app.bsky.feed.post", "text": "hi"})
+
+	e, rec := newRequestContext(http.MethodGet, "/xrpc/com.atproto.repo.getRecord?repo=Alice.pds.test&collection=app.bsky.feed.post&rkey=3laaaaaaaaa2x", "", nil)
+	if err := s.handleRepoGetRecord(e); err != nil {
+		t.Fatalf("handleRepoGetRecord: %v", err)
+	}
+	var body map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &body)
+	if rec.Code != 200 || body["uri"] != "at://"+acct.Did+"/app.bsky.feed.post/3laaaaaaaaa2x" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+}

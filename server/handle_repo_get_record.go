@@ -1,6 +1,8 @@
 package server
 
 import (
+	"strings"
+
 	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/helpers"
@@ -21,6 +23,13 @@ func (s *Server) handleRepoGetRecord(e echo.Context) error {
 	collection := e.QueryParam("collection")
 	rkey := e.QueryParam("rkey")
 	cidstr := e.QueryParam("cid")
+
+	// repo may be a handle, as the lexicon allows.
+	if _, err := syntax.ParseDID(repo); err != nil {
+		if actor, err := s.getActorByHandle(ctx, strings.ToLower(repo)); err == nil {
+			repo = actor.Did
+		}
+	}
 
 	params := []any{repo, collection, rkey}
 	cidquery := ""
