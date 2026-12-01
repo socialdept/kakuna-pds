@@ -54,7 +54,7 @@ func (s *Server) handleSyncGetBlob(e echo.Context) error {
 		logger.Error("error looking up blob", "error", err)
 		return helpers.ServerError(e, nil)
 	}
-	if blob.ID == 0 {
+	if blob.ID == 0 || s.kakunaBlobTakenDown(ctx, did, c) { // kakuna: a taken-down blob is not found
 		return e.JSON(400, map[string]string{"error": "BlobNotFound", "message": "Blob not found"})
 	}
 

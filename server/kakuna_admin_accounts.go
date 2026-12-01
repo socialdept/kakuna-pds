@@ -168,7 +168,7 @@ func (s *Server) kakunaAdminUpdateAccountPassword(e echo.Context) error {
 
 // kakunaAdminDeleteAccountTables are the tables Cocoon's own deleteAccount clears, in its order. Keep them in step
 // with handle_server_delete_account.go when syncing.
-var kakunaAdminDeleteAccountTables = []string{"blocks", "records", "kakuna_record_takedowns", "blobs", "tokens", "refresh_tokens", "reserved_keys", "invite_codes", "two_factor_credentials", "two_factor_backup_codes", "actors", "repos"}
+var kakunaAdminDeleteAccountTables = []string{"blocks", "records", "kakuna_record_takedowns", "blobs", "kakuna_blob_takedowns", "tokens", "refresh_tokens", "reserved_keys", "invite_codes", "two_factor_credentials", "two_factor_backup_codes", "actors", "repos"}
 
 func (s *Server) kakunaAdminDeleteAccount(e echo.Context) error {
 	var req struct {

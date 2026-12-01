@@ -108,6 +108,9 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 		logger.Error("error creating cid prefix", "error", err)
 		return helpers.ServerError(e, nil)
 	}
+	if s.kakunaBlobTakenDown(ctx, urepo.Repo.Did, c) { // kakuna: a taken-down blob cannot be uploaded again
+		return s.kakunaRefuseBlobUpload(e, blob.ID)
+	}
 
 	if s3Upload {
 		config := &aws.Config{

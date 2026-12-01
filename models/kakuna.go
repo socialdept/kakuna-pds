@@ -37,3 +37,12 @@ type KakunaRecordTakedown struct {
 	Rkey        string `gorm:"primaryKey"`
 	TakedownRef string `gorm:"not null"`
 }
+
+// KakunaBlobTakedown is the reference's blob.takedownRef: a blob an admin has taken down. Cid holds the bytes, as
+// Cocoon's blobs table does, where the reference keeps the CID as a string. A row lives as long as the account still
+// holds the blob.
+type KakunaBlobTakedown struct {
+	Did         string `gorm:"primaryKey"`
+	Cid         []byte `gorm:"primaryKey"`
+	TakedownRef string `gorm:"not null"`
+}

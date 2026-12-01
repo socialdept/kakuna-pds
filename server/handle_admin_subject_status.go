@@ -60,7 +60,7 @@ func (s *Server) handleAdminUpdateSubjectStatus(e echo.Context) error {
 
 	did, err := adminRepoSubjectDid(req.Subject)
 	if err != nil {
-		if handled, err := s.kakunaAdminUpdateRecordStatus(e, req); handled { // kakuna
+		if handled, err := s.kakunaAdminUpdateSubjectStatus(e, req); handled { // kakuna
 			return err
 		}
 		return helpers.InputError(e, to.StringPtr(adminSubjectErrorName(req.Subject)))
@@ -99,6 +99,9 @@ func (s *Server) handleAdminGetSubjectStatus(e echo.Context) error {
 	logger := s.logger.With("name", "handleAdminGetSubjectStatus")
 
 	did := e.QueryParam("did")
+	if blob := e.QueryParam("blob"); blob != "" { // kakuna
+		return s.kakunaAdminGetBlobStatus(e, did, blob)
+	}
 	if did == "" {
 		uri := e.QueryParam("uri")
 		if uri != "" {

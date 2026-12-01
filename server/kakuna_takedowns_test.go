@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ipfs/go-cid"
 	"github.com/labstack/echo/v4"
+	"github.com/multiformats/go-multihash"
 )
 
 // A record takedown hides the record from getRecord and listRecords, keeps it in sync.getRecord, shows in
@@ -115,5 +118,89 @@ func TestKakunaRecordTakedown(t *testing.T) {
 	takedown("true")
 	if code, _ := call(http.MethodGet, "/xrpc/com.atproto.admin.getSubjectStatus?uri="+url.QueryEscape(uri), "", true); code != http.StatusBadRequest {
 		t.Fatalf("status of a record the PDS does not hold: %d", code)
+	}
+}
+
+// A blob takedown hides the blob from getBlob, refuses it on upload, shows in getSubjectStatus and lifts, as the
+// reference PDS does.
+func TestKakunaBlobTakedown(t *testing.T) {
+	s, acct := endpointTestServer(t)
+	s.evtman = s.newTestEvtman(t)
+	s.repoman = NewRepoMan(s)
+	s.seedGenesisRepo(t, acct.Did, acct.SigningKey)
+	s.config.AdminPassword = "correct"
+
+	const payload = "kakuna blob takedown bytes"
+	sum, _ := cid.NewPrefixV1(cid.Raw, multihash.SHA2_256).Sum([]byte(payload))
+	blob := sum.String()
+	call := func(method, target, body string, admin bool) (int, map[string]any) {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		if admin {
+			r.SetBasicAuth("admin", "correct")
+		}
+		w := httptest.NewRecorder()
+		s.echo.ServeHTTP(w, r)
+		var res map[string]any
+		json.Unmarshal(w.Body.Bytes(), &res)
+		return w.Code, res
+	}
+	upload := func() (int, string) {
+		repo := mustRepoActor(t, s, acct.Did)
+		c, w := newRequestContext("POST", "/xrpc/com.atproto.repo.uploadBlob", payload, map[string]string{"Content-Type": "text/plain"})
+		c.Set("repo", repo)
+		if err := s.handleRepoUploadBlob(c); err != nil {
+			t.Fatalf("upload: %v", err)
+		}
+		return w.Code, w.Body.String()
+	}
+	getBlob := func() int {
+		code, _ := call(http.MethodGet, "/xrpc/com.atproto.sync.getBlob?did="+url.QueryEscape(acct.Did)+"&cid="+blob, "", false)
+		return code
+	}
+	takedown := func(applied string) {
+		t.Helper()
+		code, res := call(http.MethodPost, "/xrpc/com.atproto.admin.updateSubjectStatus", `{"subject":{"$type":"com.atproto.admin.defs#repoBlobRef","did":"`+acct.Did+`","cid":"`+blob+`"},"takedown":{"applied":`+applied+`,"ref":"test"}}`, true)
+		if code != http.StatusOK {
+			t.Fatalf("takedown %s: %d %v", applied, code, res)
+		}
+	}
+	status := func() (int, map[string]any) {
+		return call(http.MethodGet, "/xrpc/com.atproto.admin.getSubjectStatus?did="+url.QueryEscape(acct.Did)+"&blob="+blob, "", true)
+	}
+
+	if code, res := status(); code != http.StatusBadRequest || res["error"] != "NotFound" {
+		t.Fatalf("status of a blob the account does not hold: %d %v", code, res)
+	}
+	if code, body := upload(); code != http.StatusOK {
+		t.Fatalf("upload: %d %s", code, body)
+	}
+	if code := getBlob(); code != http.StatusOK {
+		t.Fatalf("getBlob before the takedown: %d", code)
+	}
+
+	takedown("true")
+	if code := getBlob(); code != http.StatusBadRequest {
+		t.Fatalf("getBlob while taken down: %d", code)
+	}
+	code, res := status()
+	if td, _ := res["takedown"].(map[string]any); code != http.StatusOK || td["applied"] != true || td["ref"] != "test" {
+		t.Fatalf("status while taken down: %d %v", code, res)
+	}
+	if code, body := upload(); code != http.StatusBadRequest {
+		t.Fatalf("upload while taken down: %d %s", code, body)
+	}
+	var rows int64
+	s.db.Raw(context.Background(), "SELECT COUNT(*) FROM blobs WHERE did = ?", nil, acct.Did).Scan(&rows)
+	if rows != 1 {
+		t.Fatalf("a refused upload left %d blob rows", rows)
+	}
+
+	takedown("false")
+	if code := getBlob(); code != http.StatusOK {
+		t.Fatalf("getBlob after lifting: %d", code)
+	}
+	if code, body := upload(); code != http.StatusOK {
+		t.Fatalf("upload after lifting: %d %s", code, body)
 	}
 }
