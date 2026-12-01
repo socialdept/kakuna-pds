@@ -187,12 +187,6 @@ expectations:
   - scenario: server.accounts.create-account-refuses-a-get
     status: fail
     reason: "GET on a procedure answers 401 Unauthorized, the reference 400 InvalidRequest."
-  - scenario: server.accounts.create-account-refuses-a-handle-label-that-is-too-short
-    status: fail
-    reason: "createAccount accepts a handle whose first label is too short."
-  - scenario: server.accounts.create-account-refuses-a-handle-outside-the-handle-domains
-    status: fail
-    reason: "createAccount accepts a handle outside the server's handle domains."
   - scenario: server.accounts.create-account-refuses-an-email-that-is-taken
     status: fail
     reason: "A taken email answers EmailNotAvailable, the reference InvalidRequest."
@@ -214,6 +208,9 @@ expectations:
   - scenario: server.email.update-email-of-a-confirmed-address-refuses-a-call-without-the-code
     status: fail
     reason: "updateEmail without the code answers InvalidToken, the reference TokenRequired."
+  - scenario: server.handles.create-account-refuses-a-reserved-name
+    status: fail
+    reason: "There is no reserved names list, so names such as admin can be registered. The reference refuses them."
   - scenario: server.identity.get-service-auth-refuses-a-call-without-auth
     status: fail
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
@@ -223,18 +220,9 @@ expectations:
   - scenario: server.identity.get-service-auth-refuses-an-expiry-more-than-an-hour-out
     status: fail
     reason: "An expiry over an hour out answers an unnamed error, the reference BadExpiration."
-  - scenario: server.identity.resolve-handle-of-an-unknown-handle-fails
-    status: fail
-    reason: "resolveHandle of an unknown handle answers 500, the reference 400 HandleNotFound."
   - scenario: server.identity.resolve-handle-refuses-a-malformed-handle
     status: fail
     reason: "A malformed handle answers an unnamed error, the reference InvalidRequest."
-  - scenario: server.identity.resolve-handle-resolves-a-local-handle
-    status: fail
-    reason: "resolveHandle of a local handle answers 500."
-  - scenario: server.identity.update-handle-moves-the-account-to-a-new-handle
-    status: fail
-    reason: "resolveHandle of a local handle answers 500."
   - scenario: server.lifecycle.an-app-password-session-cannot-make-app-passwords
     status: fail
     reason: "createAppPassword answers 500."

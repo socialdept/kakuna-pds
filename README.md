@@ -123,6 +123,17 @@ COCOON_DB_NAME="/data/cocoon/cocoon.db"
 
 > **Note**: When using PostgreSQL, database backups to S3 are not handled by Cocoon. Use `pg_dump` or your database provider's backup solution instead.
 
+#### Handle Domains
+
+By default, handles live under the hostname (`alice.your-domain.com`). To use a separate domain for handles:
+
+```bash
+# Comma-separated, each starting with a dot (default: .<hostname>)
+COCOON_HANDLE_DOMAINS=".example.social"
+```
+
+> **Note**: The bundled Caddyfiles cover the hostname and `*.<hostname>`. For another handle domain, add it to the site address (`*.example.social`) and point a wildcard DNS record for it at the server.
+
 #### SMTP Email Settings
 ```bash
 COCOON_SMTP_USER="your-smtp-username"
