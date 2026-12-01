@@ -91,6 +91,12 @@ func main() {
 				Name:    "admin-password",
 				EnvVars: []string{"COCOON_ADMIN_PASSWORD"},
 			},
+			&cli.Int64Flag{
+				Name:    "blob-upload-limit",
+				Usage:   "largest blob uploadBlob accepts, in bytes, or 0 for no limit",
+				EnvVars: []string{"COCOON_BLOB_UPLOAD_LIMIT"},
+				Value:   300 * 1024 * 1024,
+			},
 			&cli.BoolFlag{
 				Name:    "require-invite",
 				EnvVars: []string{"COCOON_REQUIRE_INVITE"},
@@ -268,6 +274,7 @@ var runServe = &cli.Command{
 			Relays:          cmd.StringSlice("relays"),
 			AdminPassword:   cmd.String("admin-password"),
 			RequireInvite:   cmd.Bool("require-invite"),
+			BlobUploadLimit: cmd.Int64("blob-upload-limit"),
 			AgentPrincipals: cmd.StringSlice("agent-principals"),
 			AgentsPerHour:   cmd.Int("agents-per-hour"),
 			SmtpUser:        cmd.String("smtp-user"),
