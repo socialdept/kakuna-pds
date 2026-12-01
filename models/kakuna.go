@@ -46,3 +46,21 @@ type KakunaBlobTakedown struct {
 	Cid         []byte `gorm:"primaryKey"`
 	TakedownRef string `gorm:"not null"`
 }
+
+// KakunaAppPassword is the reference's app_password. PasswordScrypt has the reference's format, a salt made from the
+// DID and the scrypt hash, both hex, joined by a colon, so it can be exported as it is.
+type KakunaAppPassword struct {
+	Did            string `gorm:"primaryKey"`
+	Name           string `gorm:"primaryKey"`
+	PasswordScrypt string `gorm:"not null"`
+	CreatedAt      time.Time
+	Privileged     bool `gorm:"not null;default:false"`
+}
+
+// KakunaAppPasswordSession is the reference's refresh_token.appPasswordName: the app password a session was made
+// with. A row lives as long as its refresh token.
+type KakunaAppPasswordSession struct {
+	RefreshToken string `gorm:"primaryKey"`
+	Did          string `gorm:"index"`
+	Name         string `gorm:"not null"`
+}

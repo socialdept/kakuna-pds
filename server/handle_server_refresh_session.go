@@ -43,7 +43,10 @@ func (s *Server) handleRefreshSession(e echo.Context) error {
 		if err := tx.Exec(ctx, "DELETE FROM tokens WHERE refresh_token = ?", nil, token).Error; err != nil {
 			return err
 		}
-		var err error
+		ctx, err := kakunaCarryAppPassword(ctx, tx, token) // kakuna
+		if err != nil {
+			return err
+		}
 		sess, err = s.createSessionWithDB(ctx, tx, &repo.Repo)
 		return err
 	})

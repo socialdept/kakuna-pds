@@ -199,7 +199,7 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 
 		if isRefresh && (hasLxm || scope != "com.atproto.refresh") {
 			return helpers.InvalidTokenError(e)
-		} else if !hasLxm && !isRefresh && scope != "com.atproto.access" {
+		} else if !hasLxm && !isRefresh && scope != "com.atproto.access" && !kakunaAppPassScope(scope) { // kakuna
 			return helpers.InvalidTokenError(e)
 		}
 
@@ -261,6 +261,7 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 			kind = credentialService
 		}
 		e.Set("credentialKind", kind)
+		e.Set("kakunaScope", scope) // kakuna
 
 		// The credential is valid by now, so an error from here on is the
 		// handler's own. Return it as is so echo logs and reports it.

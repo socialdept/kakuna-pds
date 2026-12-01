@@ -1,5 +1,7 @@
 package server
 
+import "github.com/labstack/echo/v4"
+
 // kakunaRoutes registers the methods kakuna adds. It runs before the catch-all proxy route, which would otherwise
 // answer them.
 func (s *Server) kakunaRoutes() {
@@ -15,4 +17,8 @@ func (s *Server) kakunaRoutes() {
 	s.echo.POST("/xrpc/com.atproto.admin.disableInviteCodes", s.kakunaAdminDisableInviteCodes, moderator)
 	s.echo.POST("/xrpc/com.atproto.admin.disableAccountInvites", s.kakunaAdminSetAccountInvites(true), moderator)
 	s.echo.POST("/xrpc/com.atproto.admin.enableAccountInvites", s.kakunaAdminSetAccountInvites(false), moderator)
+	session := []echo.MiddlewareFunc{s.handleLegacySessionMiddleware, s.handleOauthSessionMiddleware}
+	s.echo.POST("/xrpc/com.atproto.server.createAppPassword", s.kakunaCreateAppPassword, session...)
+	s.echo.GET("/xrpc/com.atproto.server.listAppPasswords", s.kakunaListAppPasswords, session...)
+	s.echo.POST("/xrpc/com.atproto.server.revokeAppPassword", s.kakunaRevokeAppPassword, session...)
 }

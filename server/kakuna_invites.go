@@ -24,7 +24,7 @@ func (s *Server) kakunaMigrate() error {
 }
 
 func kakunaMigrateDB(d *db.DB) error {
-	if err := d.AutoMigrate(&models.KakunaInviteCode{}, &models.KakunaInviteCodeUse{}, &models.KakunaAccountInvites{}, &models.KakunaRecordTakedown{}, &models.KakunaBlobTakedown{}); err != nil {
+	if err := d.AutoMigrate(&models.KakunaInviteCode{}, &models.KakunaInviteCodeUse{}, &models.KakunaAccountInvites{}, &models.KakunaRecordTakedown{}, &models.KakunaBlobTakedown{}, &models.KakunaAppPassword{}, &models.KakunaAppPasswordSession{}); err != nil {
 		return err
 	}
 	return kakunaFillInviteCodes(context.Background(), d)

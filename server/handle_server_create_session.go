@@ -93,7 +93,11 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 			logger.Error("erorr comparing hash and password", "error", err)
 		}
 		// An unknown identifier reaches this with an empty hash and gets the same answer.
-		return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
+		ap := s.kakunaVerifyAppPassword(ctx, &repo.Repo, req.Password) // kakuna
+		if ap == nil {
+			return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
+		}
+		ctx = kakunaWithAppPassword(ctx, ap)
 	}
 
 	if repo.Repo.TakenDown() {
@@ -107,7 +111,7 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 	if req.AuthFactorToken != nil {
 		token = *req.AuthFactorToken
 	}
-	res, err := s.checkSecondFactor(ctx, &repo, token)
+	res, err := s.kakunaCheckSecondFactor(ctx, &repo, token) // kakuna
 	if errors.Is(err, errYubiCloudUnavailable) {
 		return e.JSON(http.StatusServiceUnavailable, map[string]string{
 			"error":   "YubiKeyCheckUnavailable",
