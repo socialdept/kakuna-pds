@@ -42,9 +42,6 @@ expectations:
     status: differs
     reason: "The partner PDS answers describeRepo of an account that has not moved yet with RepoNotFound, which describeRepo does not declare."
     match: { detail: "Lexicon: RepoNotFound is not declared*" }
-  - scenario: migration.account.an-interrupted-move-resumes-and-catches-the-repo-up
-    status: fail
-    reason: "createAccount accepts the existing DID a second time, and importRepo then refuses the diff."
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-call-without-service-auth
     status: differs
     reason: "A call without service auth answers Unauthorized, the reference AuthenticationRequired."
