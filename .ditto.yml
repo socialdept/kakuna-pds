@@ -54,9 +54,6 @@ expectations:
   - scenario: admin.invites.create-invite-code-makes-a-code-get-invite-codes-lists
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.invites.create-invite-code-refuses-a-call-without-auth
-    status: fail
-    reason: "A call without auth answers 400 Unauthorized, the reference 401 AuthenticationRequired."
   - scenario: admin.invites.create-invite-codes-makes-the-number-of-codes-asked-for
     status: fail
     reason: "createInviteCodes answers without the codes property its lexicon requires."
@@ -79,16 +76,10 @@ expectations:
   - scenario: admin.moderation.a-repo-takedown-stops-sign-in-and-sync-until-it-is-lifted
     status: fail
     reason: "A repo takedown leaves getRepoStatus active."
-  - scenario: admin.moderation.update-subject-status-refuses-a-call-without-auth
-    status: fail
-    reason: "A call without auth answers 400 Unauthorized, the reference 401 AuthenticationRequired."
   - scenario: admin.moderation.update-subject-status-refuses-a-subject-of-an-unknown-type
     status: differs
     reason: "An unknown subject type answers UnsupportedSubject, the reference InvalidRequest."
     match: { detail: "Lexicon: UnsupportedSubject is not declared*" }
-  - scenario: admin.moderation.update-subject-status-refuses-a-user-s-own-token
-    status: fail
-    reason: "A user's own token answers 400 Unauthorized, the reference 401 UntrustedIss."
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
     status: fail
     reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
