@@ -62,6 +62,10 @@ func (s *Server) handlePutRecord(e echo.Context) error {
 		return helpers.InsufficientScopeError(e, fmt.Sprintf("repo:%s?action=%s", req.Collection, action))
 	}
 
+	if handled, err := s.kakunaCheckRecordBlobs(e, repo.Repo.Did, &req.Record); handled { // kakuna
+		return err
+	}
+
 	results, err := s.repoman.applyWrites(ctx, repo.Repo, []Op{
 		{
 			Type:       optype,

@@ -101,6 +101,10 @@ func (s *Server) handleApplyWrites(e echo.Context) error {
 		}
 	}
 
+	if handled, err := s.kakunaCheckRecordBlobs(e, repo.Repo.Did, kakunaOpRecords(ops)...); handled { // kakuna
+		return err
+	}
+
 	results, err := s.repoman.applyWrites(ctx, repo.Repo, ops, swapCommit, s.repoWriteAuthorization(e))
 	if err != nil {
 		var scopeErr repoScopeError

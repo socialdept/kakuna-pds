@@ -168,9 +168,22 @@ func TestKakunaBlobTakedown(t *testing.T) {
 	status := func() (int, map[string]any) {
 		return call(http.MethodGet, "/xrpc/com.atproto.admin.getSubjectStatus?did="+url.QueryEscape(acct.Did)+"&blob="+blob, "", true)
 	}
+	// putRecord a profile whose avatar points at the blob with the given CID
+	useBlob := func(link string) (int, string) {
+		c, w := newRequestContext(http.MethodPost, "/xrpc/com.atproto.repo.putRecord", `{"repo":"`+acct.Did+`","collection":"app.bsky.actor.profile","rkey":"self","record":{"$type":"app.bsky.actor.profile","avatar":{"$type":"blob","ref":{"$link":"`+link+`"},"mimeType":"text/plain","size":26}}}`, nil)
+		c.Set("repo", mustRepoActor(t, s, acct.Did))
+		c.Set("credentialKind", credentialLegacyAccess)
+		if err := s.handlePutRecord(c); err != nil {
+			t.Fatalf("putRecord: %v", err)
+		}
+		return w.Code, w.Body.String()
+	}
 
 	if code, res := status(); code != http.StatusBadRequest || res["error"] != "NotFound" {
 		t.Fatalf("status of a blob the account does not hold: %d %v", code, res)
+	}
+	if code, body := useBlob(blob); code != http.StatusBadRequest || !strings.Contains(body, "BlobNotFound") {
+		t.Fatalf("a record pointing at a blob never uploaded: %d %s", code, body)
 	}
 	if code, body := upload(); code != http.StatusOK {
 		t.Fatalf("upload: %d %s", code, body)
@@ -190,6 +203,9 @@ func TestKakunaBlobTakedown(t *testing.T) {
 	if code, body := upload(); code != http.StatusBadRequest {
 		t.Fatalf("upload while taken down: %d %s", code, body)
 	}
+	if code, body := useBlob(blob); code != http.StatusBadRequest || !strings.Contains(body, "BlobNotFound") {
+		t.Fatalf("a record pointing at a taken-down blob: %d %s", code, body)
+	}
 	var rows int64
 	s.db.Raw(context.Background(), "SELECT COUNT(*) FROM blobs WHERE did = ?", nil, acct.Did).Scan(&rows)
 	if rows != 1 {
@@ -202,5 +218,8 @@ func TestKakunaBlobTakedown(t *testing.T) {
 	}
 	if code, body := upload(); code != http.StatusOK {
 		t.Fatalf("upload after lifting: %d %s", code, body)
+	}
+	if code, body := useBlob(blob); code != http.StatusOK {
+		t.Fatalf("a record pointing at the blob after lifting: %d %s", code, body)
 	}
 }

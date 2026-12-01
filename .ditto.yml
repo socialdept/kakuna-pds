@@ -72,9 +72,6 @@ expectations:
   - scenario: oauth.flow.dpop-token-refused-with-another-key
     status: fail
     reason: "A proof from another key answers 400 dpop jkt mismatch, the reference 401 invalid_token."
-  - scenario: repo.blobs.a-record-cannot-use-a-blob-that-was-never-uploaded
-    status: fail
-    reason: "putRecord accepts a record that references a blob that was never uploaded."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
