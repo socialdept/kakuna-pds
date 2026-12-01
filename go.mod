@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go v1.55.8
 	github.com/bluesky-social/go-util v0.0.0-20260221095237-38d8022e3dc1
 	github.com/bluesky-social/gttp v0.1.0
-	github.com/bluesky-social/indigo v0.0.0-20260308004230-c55a189a51a9
+	github.com/bluesky-social/indigo v0.0.0-20260408203037-6ddca0aa02a8
 	github.com/btcsuite/websocket v0.0.0-20150119174127-31079b680792
 	github.com/domodwyer/mailyak/v3 v3.6.2
 	github.com/go-pkgz/expirable-cache/v3 v3.1.0
