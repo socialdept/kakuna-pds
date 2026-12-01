@@ -164,9 +164,14 @@ func (s *Server) kakunaAdminDeleteAccount(e echo.Context) error {
 	if err := e.Bind(&req); err != nil || req.Did == "" {
 		return helpers.InputError(e, nil)
 	}
-	repo, err := s.kakunaAdminAccount(e, req.Did, "InvalidRequest")
-	if repo == nil {
-		return err
+	// Like the reference, deleting an account the PDS does not hold succeeds.
+	repo, err := s.getRepoActorByDid(e.Request().Context(), req.Did)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return e.NoContent(200)
+	}
+	if err != nil {
+		s.logger.Error("error loading account", "error", err)
+		return helpers.ServerError(e, nil)
 	}
 	err = s.db.Client().Transaction(func(tx *gorm.DB) error {
 		for _, table := range kakunaAdminDeleteAccountTables {

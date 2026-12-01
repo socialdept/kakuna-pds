@@ -92,8 +92,8 @@ func TestKakunaAdminDeleteAccount(t *testing.T) {
 	if _, err := s.getRepoActorByDid(context.Background(), a.Did); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("the account is still there: %v", err)
 	}
-	if code, _ := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.deleteAccount", `{"did":"`+a.Did+`"}`); code != http.StatusBadRequest {
-		t.Fatalf("deleting an unknown account: got %d, want 400", code)
+	if code, _ := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.deleteAccount", `{"did":"`+a.Did+`"}`); code != http.StatusOK {
+		t.Fatalf("deleting an account that is already gone: got %d, want 200", code)
 	}
 }
 
