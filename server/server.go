@@ -742,6 +742,7 @@ func (s *Server) Migrate() error {
 	if err := migrateSpaceTables(s.db.Client(), s.logger); err != nil {
 		errs = append(errs, fmt.Errorf("space table migration failed; spaces will not work: %w", err))
 	}
+	errs = append(errs, s.kakunaMigrate()) // kakuna
 	return errors.Join(errs...)
 }
 

@@ -48,6 +48,7 @@ func (s *Server) handleCreateInviteCode(e echo.Context) error {
 		logger.Error("error creating invite code", "error", err)
 		return helpers.ServerError(e, nil)
 	}
+	s.kakunaInviteCodesCreated(ctx, req.UseCount, ic) // kakuna
 
 	return e.JSON(200, ComAtprotoServerCreateInviteCodeResponse{
 		Code: ic,

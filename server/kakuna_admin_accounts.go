@@ -25,11 +25,14 @@ import (
 // entryway: the account lives here, and the admin password or a moderator may act on it.
 
 type kakunaAccountView struct {
-	Did              string  `json:"did"`
-	Handle           string  `json:"handle"`
-	Email            string  `json:"email,omitempty"`
-	IndexedAt        string  `json:"indexedAt"`
-	EmailConfirmedAt *string `json:"emailConfirmedAt,omitempty"`
+	Did              string                 `json:"did"`
+	Handle           string                 `json:"handle"`
+	Email            string                 `json:"email,omitempty"`
+	IndexedAt        string                 `json:"indexedAt"`
+	EmailConfirmedAt *string                `json:"emailConfirmedAt,omitempty"`
+	InvitedBy        *kakunaInviteCodeView  `json:"invitedBy,omitempty"`
+	Invites          []kakunaInviteCodeView `json:"invites"`
+	InvitesDisabled  bool                   `json:"invitesDisabled"`
 }
 
 func kakunaAccountViewOf(r *models.RepoActor) kakunaAccountView {
@@ -61,7 +64,12 @@ func (s *Server) kakunaAdminGetAccountInfo(e echo.Context) error {
 	if repo == nil {
 		return err
 	}
-	return e.JSON(200, kakunaAccountViewOf(repo))
+	v := kakunaAccountViewOf(repo)
+	if err := s.kakunaAccountInvites(e.Request().Context(), &v); err != nil {
+		s.logger.Error("error loading account invites", "error", err)
+		return helpers.ServerError(e, nil)
+	}
+	return e.JSON(200, v)
 }
 
 func (s *Server) kakunaAdminGetAccountInfos(e echo.Context) error {
@@ -75,7 +83,12 @@ func (s *Server) kakunaAdminGetAccountInfos(e echo.Context) error {
 			s.logger.Error("error loading account", "error", err)
 			return helpers.ServerError(e, nil)
 		}
-		infos = append(infos, kakunaAccountViewOf(repo))
+		v := kakunaAccountViewOf(repo)
+		if err := s.kakunaAccountInvites(e.Request().Context(), &v); err != nil {
+			s.logger.Error("error loading account invites", "error", err)
+			return helpers.ServerError(e, nil)
+		}
+		infos = append(infos, v)
 	}
 	return e.JSON(200, map[string]any{"infos": infos})
 }

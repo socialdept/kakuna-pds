@@ -74,6 +74,9 @@ func newTestServer(t *testing.T) *Server {
 	if err := migrateSpaceTables(gdb, slog.Default()); err != nil {
 		t.Fatalf("migrate spaces: %v", err)
 	}
+	if err := kakunaMigrateDB(dbw); err != nil { // kakuna
+		t.Fatalf("migrate kakuna tables: %v", err)
+	}
 
 	t.Cleanup(func() {
 		if sqlDB, err := gdb.DB(); err == nil {

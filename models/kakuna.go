@@ -1,0 +1,29 @@
+package models
+
+import "time"
+
+// kakuna's own tables. Each one follows the reference PDS's schema, so the data can be exported to it.
+
+// KakunaInviteCode adds to an invite code what the reference's invite_code table keeps and Cocoon's does not.
+type KakunaInviteCode struct {
+	Code string `gorm:"primaryKey"`
+	// AvailableUses is the use count the code was made with, the reference's invite_code.availableUses. Cocoon's
+	// invite_codes keeps the uses left. A code made before this table has its uses left at that time.
+	AvailableUses int
+	CreatedBy     string    `gorm:"not null;default:admin"`
+	CreatedAt     time.Time `gorm:"index"`
+	Disabled      bool      `gorm:"not null;default:false"`
+}
+
+// KakunaInviteCodeUse is the reference's invite_code_use: an account that signed up with a code.
+type KakunaInviteCodeUse struct {
+	Code   string `gorm:"primaryKey"`
+	UsedBy string `gorm:"primaryKey;index"`
+	UsedAt time.Time
+}
+
+// KakunaAccountInvites is the reference's account.invitesDisabled.
+type KakunaAccountInvites struct {
+	Did      string `gorm:"primaryKey"`
+	Disabled bool   `gorm:"not null;default:false"`
+}

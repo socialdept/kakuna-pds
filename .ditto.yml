@@ -20,21 +20,6 @@ expectations:
     status: differs
     reason: "getAccountInfo declares no error names, so UntrustedIss drifts here and on the reference."
     match: { detail: "Lexicon: UntrustedIss is not declared*" }
-  - scenario: admin.invites.create-account-refuses-a-disabled-invite-code
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken. The code cannot be disabled first."
-  - scenario: admin.invites.create-invite-code-makes-a-code-get-invite-codes-lists
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.invites.create-invite-codes-makes-the-number-of-codes-asked-for
-    status: fail
-    reason: "createInviteCodes answers without the codes property its lexicon requires."
-  - scenario: admin.invites.disable-account-invites-and-enable-account-invites-flip-invites-disabled
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.invites.disable-invite-codes-disables-a-code
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
   - scenario: admin.invites.get-invite-codes-refuses-a-call-without-auth
     status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."

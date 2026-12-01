@@ -45,6 +45,9 @@ func (s *Server) getRepoActorByEmail(ctx context.Context, email string) (*models
 // update guarantees a single-use code can be consumed at most once, even under
 // concurrent createAccount requests, and never drives the count below zero.
 func (s *Server) consumeInviteCode(ctx context.Context, code string) (bool, error) {
+	if disabled, err := s.kakunaInviteCodeDisabled(ctx, code); disabled || err != nil { // kakuna
+		return false, err
+	}
 	res := s.db.Exec(ctx, "UPDATE invite_codes SET remaining_use_count = remaining_use_count - 1 WHERE code = ? AND remaining_use_count > 0", nil, code)
 	if res.Error != nil {
 		return false, res.Error

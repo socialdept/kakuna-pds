@@ -62,6 +62,7 @@ func (s *Server) handleCreateInviteCodes(e echo.Context) error {
 				return helpers.ServerError(e, nil)
 			}
 		}
+		s.kakunaInviteCodesCreated(ctx, req.UseCount, ics...) // kakuna
 
 		codes = append(codes, ComAtprotoServerCreateInviteCodesItem{
 			Account: did,
@@ -69,5 +70,5 @@ func (s *Server) handleCreateInviteCodes(e echo.Context) error {
 		})
 	}
 
-	return e.JSON(200, codes)
+	return e.JSON(200, map[string]any{"codes": codes}) // kakuna: the lexicon's output is an object with codes
 }

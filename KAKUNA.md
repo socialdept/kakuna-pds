@@ -16,7 +16,7 @@ it. These rules keep the fork small enough to carry.
    marked the same way. A hook around a two-line fix is harder to read than the fix.
 4. **Busy upstream files get at most one hook each.** `server/server.go`, `server/repo.go`,
    `server/handle_oauth_token.go` and `models/models.go` change in most upstream releases. Routes are registered through
-   one `s.kakunaRoutes()` call, and our tables through one entry in the `AutoMigrate` list.
+   one `s.kakunaRoutes()` call, and our tables through one `s.kakunaMigrate()` call at the end of `Migrate`.
 5. **No drive-by changes to upstream code.** No reformatting, renaming, reordering, comment fixes or import cleanup.
    Every changed line is a line that can conflict.
 6. **`main` is ours, and one fix is one commit on it.** `main` is the default branch and releases are tagged from it.
@@ -30,6 +30,9 @@ it. These rules keep the fork small enough to carry.
 9. **Our settings start with `KAKUNA_`.** Every environment variable the fork adds is named `KAKUNA_<NAME>`, so it
    never collides with a `COCOON_` one and it is clear which settings upstream does not know. Our code reads them
    itself, so `cmd/cocoon/main.go` and the server's config stay upstream's. Each one is listed under Configuration.
+10. **Our data can move to the reference PDS.** Every table or column the fork adds follows the reference PDS's schema
+   for the same data (its table, its columns, the same meaning), and its comment names the reference table. An account
+   on kakuna can then be moved to the reference PDS, or exported in the reference's shape, with nothing lost.
 10. **Clear bug fixes are offered upstream.** The fix's commit is cherry-picked onto a branch from `upstream/main`.
    Once Cocoon merges it, the next sync brings in their version: keep theirs where the two conflict, and drop any
    leftover `// kakuna` marks for it. Opening a pull request on Cocoon is Miguel's call each time.

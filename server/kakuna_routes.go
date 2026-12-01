@@ -11,4 +11,8 @@ func (s *Server) kakunaRoutes() {
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountPassword", s.kakunaAdminUpdateAccountPassword, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.deleteAccount", s.kakunaAdminDeleteAccount, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.sendEmail", s.kakunaAdminSendEmail, moderator)
+	s.echo.GET("/xrpc/com.atproto.admin.getInviteCodes", s.kakunaAdminGetInviteCodes, moderator)
+	s.echo.POST("/xrpc/com.atproto.admin.disableInviteCodes", s.kakunaAdminDisableInviteCodes, moderator)
+	s.echo.POST("/xrpc/com.atproto.admin.disableAccountInvites", s.kakunaAdminSetAccountInvites(true), moderator)
+	s.echo.POST("/xrpc/com.atproto.admin.enableAccountInvites", s.kakunaAdminSetAccountInvites(false), moderator)
 }

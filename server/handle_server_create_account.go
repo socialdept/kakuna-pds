@@ -153,7 +153,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 	// Claim one invite use atomically before any account creation so that
 	// concurrent signups cannot exceed a code's remaining uses. Done after the
 	// handle/email availability checks so those failures don't burn a use.
-	if s.config.RequireInvite {
+	if s.config.RequireInvite || request.InviteCode != "" { // kakuna: a code that is sent is checked and used
 		consumed, err := s.consumeInviteCode(ctx, request.InviteCode)
 		if err != nil {
 			logger.Error("error consuming invite code", "error", err)
@@ -284,6 +284,8 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 			logger.Error("error emitting repo sync event", "error", err)
 		}
 	}
+
+	s.kakunaRecordInviteUse(ctx, request.InviteCode, signupDid) // kakuna
 
 	sess, err := s.createSession(ctx, &urepo)
 	if err != nil {
