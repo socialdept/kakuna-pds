@@ -147,7 +147,8 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 	// Claim one invite use atomically before any account creation so that
 	// concurrent signups cannot exceed a code's remaining uses. Done after the
 	// handle/email availability checks so those failures don't burn a use.
-	if s.config.RequireInvite {
+	// A code that is sent is checked and used even when invites are optional.
+	if s.config.RequireInvite || request.InviteCode != "" {
 		consumed, err := s.consumeInviteCode(ctx, request.InviteCode)
 		if err != nil {
 			logger.Error("error consuming invite code", "error", err)
