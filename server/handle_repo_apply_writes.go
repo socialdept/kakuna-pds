@@ -36,7 +36,7 @@ func parseRepoSwap(raw json.RawMessage, nullable bool) (*cid.Cid, error) {
 
 type ComAtprotoRepoApplyWritesInput struct {
 	Repo       string                          `json:"repo" validate:"required,atproto-did"`
-	Validate   *bool                           `json:"bool,omitempty"`
+	Validate   *bool                           `json:"validate,omitempty"`
 	Writes     []ComAtprotoRepoApplyWritesItem `json:"writes"`
 	SwapCommit json.RawMessage                 `json:"swapCommit,omitempty"`
 }
@@ -114,7 +114,8 @@ func (s *Server) handleApplyWrites(e echo.Context) error {
 		}
 	}
 
-	if handled, err := s.kakunaCheckRecordBlobs(e, repo.Repo.Did, kakunaOpRecords(ops)...); handled { // kakuna
+	statuses, handled, err := s.kakunaPrepareRecords(e, repo.Repo.Did, req.Validate, ops) // kakuna
+	if handled {
 		return err
 	}
 
@@ -140,6 +141,7 @@ func (s *Server) handleApplyWrites(e echo.Context) error {
 	}
 
 	commit := *results[0].Commit
+	kakunaSetValidationStatus(results, statuses) // kakuna
 
 	for i := range results {
 		results[i].Commit = nil

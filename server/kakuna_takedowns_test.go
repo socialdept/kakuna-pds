@@ -17,6 +17,7 @@ import (
 // A record takedown hides the record from getRecord and listRecords, keeps it in sync.getRecord, shows in
 // getSubjectStatus, and is cleared when the record is deleted, as the reference PDS does.
 func TestKakunaRecordTakedown(t *testing.T) {
+	kakunaValidateRecordsIn(t)
 	s, acct := endpointTestServer(t)
 	s.evtman = s.newTestEvtman(t)
 	s.repoman = NewRepoMan(s)
@@ -124,6 +125,7 @@ func TestKakunaRecordTakedown(t *testing.T) {
 // A blob takedown hides the blob from getBlob, refuses it on upload, shows in getSubjectStatus and lifts, as the
 // reference PDS does.
 func TestKakunaBlobTakedown(t *testing.T) {
+	kakunaValidateRecordsIn(t)
 	s, acct := endpointTestServer(t)
 	s.evtman = s.newTestEvtman(t)
 	s.repoman = NewRepoMan(s)
@@ -147,7 +149,7 @@ func TestKakunaBlobTakedown(t *testing.T) {
 	}
 	upload := func() (int, string) {
 		repo := mustRepoActor(t, s, acct.Did)
-		c, w := newRequestContext("POST", "/xrpc/com.atproto.repo.uploadBlob", payload, map[string]string{"Content-Type": "text/plain"})
+		c, w := newRequestContext("POST", "/xrpc/com.atproto.repo.uploadBlob", payload, map[string]string{"Content-Type": "image/png"})
 		c.Set("repo", repo)
 		if err := s.handleRepoUploadBlob(c); err != nil {
 			t.Fatalf("upload: %v", err)
@@ -170,7 +172,7 @@ func TestKakunaBlobTakedown(t *testing.T) {
 	}
 	// putRecord a profile whose avatar points at the blob with the given CID
 	useBlob := func(link string) (int, string) {
-		c, w := newRequestContext(http.MethodPost, "/xrpc/com.atproto.repo.putRecord", `{"repo":"`+acct.Did+`","collection":"app.bsky.actor.profile","rkey":"self","record":{"$type":"app.bsky.actor.profile","avatar":{"$type":"blob","ref":{"$link":"`+link+`"},"mimeType":"text/plain","size":26}}}`, nil)
+		c, w := newRequestContext(http.MethodPost, "/xrpc/com.atproto.repo.putRecord", `{"repo":"`+acct.Did+`","collection":"app.bsky.actor.profile","rkey":"self","record":{"$type":"app.bsky.actor.profile","avatar":{"$type":"blob","ref":{"$link":"`+link+`"},"mimeType":"image/png","size":26}}}`, nil)
 		c.Set("repo", mustRepoActor(t, s, acct.Did))
 		c.Set("credentialKind", credentialLegacyAccess)
 		if err := s.handlePutRecord(c); err != nil {

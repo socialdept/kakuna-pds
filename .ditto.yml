@@ -80,21 +80,6 @@ expectations:
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
-  - scenario: repo.records.create-record-refuses-a-post-that-fails-its-lexicon
-    status: fail
-    reason: "Records are not validated against their lexicon."
-  - scenario: repo.records.create-record-stores-an-unknown-collection-without-validating-it
-    status: fail
-    reason: "Writes answer validationStatus valid without validating, the reference unknown."
-  - scenario: repo.records.create-record-with-validate-false-skips-validation
-    status: fail
-    reason: "validate false still answers validationStatus valid. The reference leaves it out."
-  - scenario: repo.records.create-record-with-validate-true-refuses-an-unknown-collection
-    status: fail
-    reason: "validate true accepts a collection with no known lexicon."
-  - scenario: repo.writes.apply-writes-with-one-invalid-write-writes-nothing
-    status: fail
-    reason: "applyWrites with one invalid write answers 200."
   - scenario: server.accounts.create-account-refuses-a-body-that-is-not-json
     status: fail
     reason: "A body that is not JSON answers 500, the reference 400."

@@ -15,7 +15,7 @@ type ComAtprotoRepoCreateRecordInput struct {
 	Repo       string          `json:"repo" validate:"required,atproto-did"`
 	Collection string          `json:"collection" validate:"required,atproto-nsid"`
 	Rkey       *string         `json:"rkey,omitempty"`
-	Validate   *bool           `json:"bool,omitempty"`
+	Validate   *bool           `json:"validate,omitempty"`
 	Record     MarshalableMap  `json:"record" validate:"required"`
 	SwapRecord json.RawMessage `json:"swapRecord,omitempty"`
 	SwapCommit json.RawMessage `json:"swapCommit,omitempty"`
@@ -62,7 +62,8 @@ func (s *Server) handleCreateRecord(e echo.Context) error {
 		return helpers.InsufficientScopeError(e, fmt.Sprintf("repo:%s?action=%s", req.Collection, action))
 	}
 
-	if handled, err := s.kakunaCheckRecordBlobs(e, repo.Repo.Did, &req.Record); handled { // kakuna
+	statuses, handled, err := s.kakunaPrepareRecords(e, repo.Repo.Did, req.Validate, []Op{{Type: OpTypeCreate, Collection: req.Collection, Rkey: req.Rkey, Record: &req.Record}}) // kakuna
+	if handled {
 		return err
 	}
 
@@ -97,6 +98,7 @@ func (s *Server) handleCreateRecord(e echo.Context) error {
 	}
 
 	results[0].Type = nil
+	kakunaSetValidationStatus(results, statuses) // kakuna
 
 	return e.JSON(200, results[0])
 }
