@@ -16,7 +16,7 @@ it. These rules keep the fork small enough to carry.
    marked the same way. A hook around a two-line fix is harder to read than the fix.
 4. **Busy upstream files get at most one hook each.** `server/server.go`, `server/repo.go`,
    `server/handle_oauth_token.go` and `models/models.go` change in most upstream releases. Routes are registered through
-   one `s.kakunaRoutes(e)` call, and our tables through one entry in the `AutoMigrate` list.
+   one `s.kakunaRoutes()` call, and our tables through one entry in the `AutoMigrate` list.
 5. **No drive-by changes to upstream code.** No reformatting, renaming, reordering, comment fixes or import cleanup.
    Every changed line is a line that can conflict.
 6. **`main` is ours, and one fix is one commit on it.** `main` is the default branch and releases are tagged from it.
@@ -85,7 +85,7 @@ a new code.
 ```
 
 `type` is one of `welcome`, `email_verification`, `password_reset`, `plc_operation`, `email_update`, `two_factor`
-or `account_delete`. `welcome` has no `code` and no `expires_at`. `did` is left out when no account has that address.
+`account_delete` or `admin_message`. `admin_message` is `com.atproto.admin.sendEmail` and carries `subject` and `content`, which no other type has. `welcome` has no `code` and no `expires_at`. `did` is left out when no account has that address.
 `email_update` goes to the current address.
 
 `id` is a UUID unique to each email, also sent as the `Kakuna-Id` header. A request with an `id` the host app has

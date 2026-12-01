@@ -708,6 +708,7 @@ func (s *Server) addRoutes() {
 	s.echo.GET("/xrpc/com.atproto.admin.getSubjectStatus", s.handleAdminGetSubjectStatus, s.handleModeratorMiddleware)
 	s.echo.POST("/xrpc/com.atproto.admin.updateSubjectStatus", s.handleAdminUpdateSubjectStatus, s.handleModeratorMiddleware)
 
+	s.kakunaRoutes() // kakuna
 	s.addSpaceRoutes()
 
 	// are there any routes that we should be allowing without auth? i dont think so but idk

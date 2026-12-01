@@ -16,38 +16,16 @@ oauth:
         form: { request_uri: '{oauth.request_uri}', accept_or_reject: '{oauth.consent}' }
 
 expectations:
-  - scenario: admin.accounts.delete-account-refuses-a-call-without-auth
-    status: differs
-    reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
-    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: admin.accounts.delete-account-removes-the-account-and-its-repo
     status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.get-account-info-refuses-a-call-without-auth
-    status: differs
-    reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
-    match: { detail: "Lexicon: Unauthorized is not declared*" }
+    reason: "getRepoStatus on a deleted DID answers 500, the reference 400 RepoNotFound."
   - scenario: admin.accounts.get-account-info-refuses-a-user-s-own-token
-    status: fail
-    reason: "A user's own token on an admin method answers 500, the reference 401 UntrustedIss."
-  - scenario: admin.accounts.get-account-info-refuses-a-wrong-admin-password
-    status: fail
-    reason: "A wrong admin password answers 400 InvalidToken, the reference 401 AuthenticationRequired."
-  - scenario: admin.accounts.get-account-info-returns-the-account
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.get-account-infos-returns-every-account-asked-for
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.update-account-email-changes-the-email
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
-  - scenario: admin.accounts.update-account-handle-changes-the-handle
-    status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
+    status: differs
+    reason: "getAccountInfo declares no error names, so UntrustedIss drifts here and on the reference."
+    match: { detail: "Lexicon: UntrustedIss is not declared*" }
   - scenario: admin.accounts.update-account-password-replaces-the-password
     status: fail
-    reason: "Admin Basic auth is refused with 400 InvalidToken."
+    reason: "createSession with a wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: admin.invites.create-account-refuses-a-disabled-invite-code
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken. The code cannot be disabled first."

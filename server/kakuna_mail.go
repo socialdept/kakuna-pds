@@ -32,6 +32,7 @@ const (
 	kakunaMailEmailUpdate       = "email_update"
 	kakunaMailTwoFactor         = "two_factor"
 	kakunaMailAccountDelete     = "account_delete"
+	kakunaMailAdminMessage      = "admin_message"
 )
 
 // kakunaMailCodeLifetime matches the expiry each upstream handler stores with its code.
@@ -51,6 +52,8 @@ type kakunaMailEvent struct {
 	Code      string     `json:"code,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	Hostname  string     `json:"hostname"`
+	Subject   string     `json:"subject,omitempty"`
+	Content   string     `json:"content,omitempty"`
 }
 
 type kakunaMailWebhook struct {
@@ -99,6 +102,17 @@ func (s *Server) kakunaMailConfig() kakunaMailConfig {
 // kakunaSendMail sends the email through the webhook when one is configured. handled is false when there is no
 // webhook, and the upstream SMTP path runs.
 func (s *Server) kakunaSendMail(kind, email, handle, code string) (handled bool, err error) {
+	ev := kakunaMailEvent{Type: kind, To: email, Handle: handle, Code: code}
+	if code != "" {
+		exp := time.Now().UTC().Add(kakunaMailCodeLifetime(kind))
+		ev.ExpiresAt = &exp
+	}
+	return s.kakunaPostMail(ev)
+}
+
+// kakunaPostMail fills in the event's id, hostname and did, and posts it to the webhook. handled is false when there
+// is no webhook.
+func (s *Server) kakunaPostMail(ev kakunaMailEvent) (handled bool, err error) {
 	c := s.kakunaMailConfig()
 	if c.err != nil {
 		return true, c.err
@@ -110,11 +124,9 @@ func (s *Server) kakunaSendMail(kind, email, handle, code string) (handled bool,
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	ev := kakunaMailEvent{ID: uuid.NewString(), Type: kind, To: email, Handle: handle, Code: code, Hostname: s.config.Hostname}
-	if code != "" {
-		exp := time.Now().UTC().Add(kakunaMailCodeLifetime(kind))
-		ev.ExpiresAt = &exp
-	}
+	ev.ID = uuid.NewString()
+	ev.Hostname = s.config.Hostname
+	email := ev.To
 	var did string
 	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE email = ?", nil, email).Scan(&did).Error; err == nil {
 		ev.Did = did
