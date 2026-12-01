@@ -41,7 +41,7 @@ func (s *Server) handleRepoGetRecord(e echo.Context) error {
 
 	// A zero-row Scan leaves record zero-valued without an error, so an empty
 	// Did means the record is not stored on this PDS.
-	if record.Did == "" {
+	if record.Did == "" || s.kakunaRecordTakenDown(ctx, record) { // kakuna: a taken-down record is not found
 		uri := "at://" + repo + "/" + collection + "/" + rkey
 		return e.JSON(400, map[string]string{
 			"error":   "RecordNotFound",

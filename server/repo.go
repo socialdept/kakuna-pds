@@ -886,6 +886,9 @@ func indexRecords(ctx context.Context, database *db.DB, did string, entries []mo
 				if err := tx.Delete(ctx, &entry, nil).Error; err != nil {
 					return err
 				}
+				if err := kakunaForgetRecordTakedown(ctx, tx, entry); err != nil { // kakuna
+					return err
+				}
 				for _, c := range previous {
 					blobs = append(blobs, lexutil.LexLink(c))
 				}

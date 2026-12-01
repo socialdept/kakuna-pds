@@ -60,6 +60,9 @@ func (s *Server) handleAdminUpdateSubjectStatus(e echo.Context) error {
 
 	did, err := adminRepoSubjectDid(req.Subject)
 	if err != nil {
+		if handled, err := s.kakunaAdminUpdateRecordStatus(e, req); handled { // kakuna
+			return err
+		}
 		return helpers.InputError(e, to.StringPtr(adminSubjectErrorName(req.Subject)))
 	}
 
@@ -99,7 +102,7 @@ func (s *Server) handleAdminGetSubjectStatus(e echo.Context) error {
 	if did == "" {
 		uri := e.QueryParam("uri")
 		if uri != "" {
-			return helpers.InputError(e, to.StringPtr("UnsupportedSubject"))
+			return s.kakunaAdminGetRecordStatus(e, uri) // kakuna
 		}
 		return helpers.InputError(e, to.StringPtr("InvalidRequest"))
 	}
@@ -123,8 +126,6 @@ func (s *Server) handleAdminGetSubjectStatus(e echo.Context) error {
 	})
 }
 
-// adminRepoSubjectDid returns the DID of a #repoRef subject. Record and blob
-// subjects are not supported and return an error.
 // adminSubjectErrorName names the error for a subject that is not a repo: a
 // record or blob subject is valid but unsupported here, anything else is an
 // invalid request.
@@ -138,6 +139,8 @@ func adminSubjectErrorName(subject any) string {
 	return "InvalidRequest"
 }
 
+// adminRepoSubjectDid returns the DID of a #repoRef subject. Record and blob
+// subjects are not supported and return an error.
 func adminRepoSubjectDid(subject any) (string, error) {
 	switch sv := subject.(type) {
 	case AdminRepoRef:

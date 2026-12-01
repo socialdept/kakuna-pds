@@ -27,3 +27,12 @@ type KakunaAccountInvites struct {
 	Did      string `gorm:"primaryKey"`
 	Disabled bool   `gorm:"not null;default:false"`
 }
+
+// KakunaRecordTakedown is the reference's record.takedownRef: a record an admin has taken down. A row lives as long
+// as its record, so deleting the record clears it, as deleting the reference's record row does.
+type KakunaRecordTakedown struct {
+	Did         string `gorm:"primaryKey"`
+	Nsid        string `gorm:"primaryKey"`
+	Rkey        string `gorm:"primaryKey"`
+	TakedownRef string `gorm:"not null"`
+}

@@ -27,9 +27,6 @@ expectations:
   - scenario: admin.moderation.a-blob-takedown-stops-get-blob
     status: fail
     reason: "updateSubjectStatus refuses blob subjects with UnsupportedSubject."
-  - scenario: admin.moderation.a-record-takedown-hides-the-record
-    status: fail
-    reason: "updateSubjectStatus refuses record subjects with UnsupportedSubject."
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
     status: differs
     reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
