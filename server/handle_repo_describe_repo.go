@@ -50,20 +50,11 @@ func (s *Server) handleDescribeRepo(e echo.Context) error {
 		}
 	}
 
+	// As in the reference PDS, the handle is correct when the DID document
+	// names it. Resolving it again from here can fail on the PDS's own network
+	// for a handle that resolves everywhere else.
 	if repo.Handle != dochandle {
 		handleIsCorrect = false
-	}
-
-	if handleIsCorrect {
-		resolvedDid, err := s.passport.ResolveHandle(e.Request().Context(), repo.Handle)
-		if err != nil {
-			e.Logger().Error("error resolving handle", "error", err)
-			handleIsCorrect = false
-		}
-
-		if resolvedDid != repo.Repo.Did {
-			handleIsCorrect = false
-		}
 	}
 
 	var records []models.Record
