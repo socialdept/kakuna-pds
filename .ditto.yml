@@ -16,16 +16,10 @@ oauth:
         form: { request_uri: '{oauth.request_uri}', accept_or_reject: '{oauth.consent}' }
 
 expectations:
-  - scenario: admin.accounts.delete-account-removes-the-account-and-its-repo
-    status: fail
-    reason: "getRepoStatus on a deleted DID answers 500, the reference 400 RepoNotFound."
   - scenario: admin.accounts.get-account-info-refuses-a-user-s-own-token
     status: differs
     reason: "getAccountInfo declares no error names, so UntrustedIss drifts here and on the reference."
     match: { detail: "Lexicon: UntrustedIss is not declared*" }
-  - scenario: admin.accounts.update-account-password-replaces-the-password
-    status: fail
-    reason: "createSession with a wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: admin.invites.create-account-refuses-a-disabled-invite-code
     status: fail
     reason: "Admin Basic auth is refused with 400 InvalidToken. The code cannot be disabled first."
@@ -59,8 +53,9 @@ expectations:
     reason: "An unknown subject type answers UnsupportedSubject, the reference InvalidRequest."
     match: { detail: "Lexicon: UnsupportedSubject is not declared*" }
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
-    status: fail
-    reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
+    status: differs
+    reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
+    match: { detail: "Lexicon: RepoNotFound is not declared*" }
   - scenario: migration.account.an-account-moves-back-to-a-pds-it-left
     status: differs
     reason: "The partner PDS answers describeRepo of an account that has not moved yet with RepoNotFound, and describeRepo of the deactivated account here answers RepoDeactivated. describeRepo declares neither."
@@ -181,18 +176,12 @@ expectations:
     status: differs
     reason: "An invalid email answers InvalidEmail, the reference InvalidRequest."
     match: { detail: "Lexicon: InvalidEmail is not declared*" }
-  - scenario: server.email.delete-account-removes-the-account-with-the-emailed-code
-    status: fail
-    reason: "getRepoStatus of a deleted account answers 500, the reference 400 RepoNotFound."
   - scenario: server.email.email-sign-in-codes-are-asked-for-sent-and-accepted
     status: fail
     reason: "createSession without the sign-in code answers 400, the reference 401 AuthFactorTokenRequired."
   - scenario: server.email.request-password-reset-for-an-unknown-address-does-not-error
     status: fail
     reason: "requestPasswordReset for an unknown address answers 500, the reference 400."
-  - scenario: server.email.reset-password-sets-a-new-password-with-the-emailed-code
-    status: fail
-    reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: server.email.update-email-of-a-confirmed-address-refuses-a-call-without-the-code
     status: fail
     reason: "updateEmail without the code answers InvalidToken, the reference TokenRequired."
@@ -236,12 +225,6 @@ expectations:
   - scenario: server.lifecycle.revoke-app-password-stops-the-password-signing-in
     status: fail
     reason: "createAppPassword answers 500."
-  - scenario: server.sessions.create-session-refuses-a-wrong-password
-    status: fail
-    reason: "A wrong password answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
-  - scenario: server.sessions.create-session-refuses-an-unknown-identifier
-    status: fail
-    reason: "An unknown identifier answers 400 InvalidRequest, the reference 401 AuthenticationRequired."
   - scenario: server.sessions.delete-session-revokes-the-refresh-token
     status: fail
     reason: "deleteSession with the refresh token answers 400 InvalidToken."
