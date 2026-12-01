@@ -346,7 +346,7 @@ func TestUploadPublicationSerializesWithImport(t *testing.T) {
 	release := sync.OnceFunc(func() { close(resume) })
 	defer release()
 	if err := s.db.Client().Callback().Raw().Before("gorm:raw").Register("pause-upload-publication", func(tx *gorm.DB) {
-		if tx.Statement.SQL.String() == "UPDATE blobs SET cid = ?, ref_count = ? WHERE id = ?" {
+		if tx.Statement.SQL.String() == "UPDATE blobs SET cid = ?, ref_count = ?, mime_type = ?, size = ? WHERE id = ?" {
 			close(paused)
 			select {
 			case <-resume:
