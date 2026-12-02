@@ -47,6 +47,11 @@ type ComAtprotoRepoUploadBlobResponse struct {
 	} `json:"blob"`
 }
 
+// blobTooLarge is the reference PDS's answer to a blob over the upload limit.
+func blobTooLarge(e echo.Context) error {
+	return e.JSON(413, map[string]string{"error": "PayloadTooLarge", "message": "request entity too large"})
+}
+
 func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 	ctx := e.Request().Context()
 	logger := s.logger.With("name", "handleRepoUploadBlob")
@@ -54,6 +59,11 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 	urepo := e.Get("repo").(*models.RepoActor)
 	if urepo.Repo.TakenDown() {
 		return helpers.InputError(e, to.StringPtr("AccountTakedown"))
+	}
+
+	limit := s.config.BlobUploadLimit
+	if limit > 0 && e.Request().ContentLength > limit {
+		return blobTooLarge(e)
 	}
 
 	mime := e.Request().Header.Get("content-type")
@@ -84,8 +94,13 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 	buf := make([]byte, 0x10000)
 	fulldata := new(bytes.Buffer)
 
+	body := io.Reader(e.Request().Body)
+	if limit > 0 {
+		body = io.LimitReader(body, limit+1)
+	}
+
 	for {
-		n, err := io.ReadFull(e.Request().Body, buf)
+		n, err := io.ReadFull(body, buf)
 		if err == io.ErrUnexpectedEOF || err == io.EOF {
 			if n == 0 {
 				break
@@ -97,6 +112,11 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 
 		data := buf[:n]
 		read += n
+		if limit > 0 && int64(read) > limit {
+			s.db.Exec(ctx, "DELETE FROM blob_parts WHERE blob_id = ?", nil, blob.ID)
+			s.db.Exec(ctx, "DELETE FROM blobs WHERE id = ?", nil, blob.ID)
+			return blobTooLarge(e)
+		}
 		fulldata.Write(data)
 
 		if !s3Upload {
