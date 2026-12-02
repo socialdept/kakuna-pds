@@ -684,6 +684,7 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 	}
 	write := func(tx *db.DB) error {
 		persisted := sqlite_blockstore.New(urepo.Did, tx)
+		persisted.SetRev(rev)
 		for _, block := range bs.GetWriteLog() {
 			if err := persisted.Put(ctx, block); err != nil {
 				return err
