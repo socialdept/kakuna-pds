@@ -149,6 +149,7 @@ type Args struct {
 	Relays          []string
 	AdminPassword   string
 	RequireInvite   bool
+	BlobUploadLimit int64
 
 	SmtpUser  string
 	SmtpPass  string
@@ -194,6 +195,7 @@ type config struct {
 	Relays            []string
 	AdminPassword     string
 	RequireInvite     bool
+	BlobUploadLimit   int64
 	SmtpEmail         string
 	SmtpName          string
 	SessionCookieKey  string
@@ -520,6 +522,7 @@ func New(args *Args) (*Server, error) {
 			Relays:            args.Relays,
 			AdminPassword:     args.AdminPassword,
 			RequireInvite:     args.RequireInvite,
+			BlobUploadLimit:   args.BlobUploadLimit,
 			AgentPrincipals:   args.AgentPrincipals,
 			AgentsPerHour:     args.AgentsPerHour,
 			SmtpName:          args.SmtpName,
