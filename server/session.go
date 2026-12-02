@@ -27,7 +27,7 @@ func (s *Server) createSessionWithDB(ctx context.Context, database *db.DB, repo 
 	jti := uuid.NewString()
 
 	accessClaims := jwt.MapClaims{
-		"scope": "com.atproto.access",
+		"scope": kakunaSessionScope(ctx), // kakuna
 		"aud":   s.config.Did,
 		"sub":   repo.Did,
 		"iat":   now.UTC().Unix(),
@@ -75,6 +75,9 @@ func (s *Server) createSessionWithDB(ctx context.Context, database *db.DB, repo 
 		CreatedAt:      now,
 		ExpiresAt:      refexp,
 	}, nil).Error; err != nil {
+		return nil, err
+	}
+	if err := kakunaRecordAppPasswordSession(ctx, database, refreshString, repo.Did); err != nil { // kakuna
 		return nil, err
 	}
 

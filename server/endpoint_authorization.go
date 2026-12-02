@@ -32,6 +32,9 @@ func (s *Server) authorizeEndpoint(e echo.Context, next echo.HandlerFunc) error 
 			return helpers.InvalidTokenError(e)
 		}
 	}
+	if handled, err := s.kakunaAuthorizeAppPassword(e, kind); handled { // kakuna
+		return err
+	}
 	nsid := strings.TrimPrefix(e.Request().URL.Path, "/xrpc/")
 	// An agent's account can't change its own identity, however it signed
 	// in: its operator holds that (https://ident.link/#protecting-from-alterations).

@@ -100,19 +100,10 @@ expectations:
     status: differs
     reason: "A malformed handle answers an unnamed error, the reference InvalidRequest."
     match: { detail: "Lexicon: Invalid handle. is not declared*" }
-  - scenario: server.lifecycle.an-app-password-session-cannot-make-app-passwords
-    status: fail
-    reason: "createAppPassword answers 500."
-  - scenario: server.lifecycle.create-app-password-makes-a-password-that-signs-in
-    status: fail
-    reason: "createAppPassword answers 500."
   - scenario: server.lifecycle.create-app-password-refuses-a-call-without-auth
     status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
-  - scenario: server.lifecycle.create-app-password-refuses-a-name-already-in-use
-    status: fail
-    reason: "createAppPassword answers 500."
   - scenario: server.lifecycle.deactivate-account-and-activate-account-switch-the-account-off-and-on
     status: fail
     reason: "A deactivated account can still write."
@@ -120,9 +111,6 @@ expectations:
     status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
-  - scenario: server.lifecycle.revoke-app-password-stops-the-password-signing-in
-    status: fail
-    reason: "createAppPassword answers 500."
   - scenario: server.sessions.get-session-refuses-a-call-without-a-token
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."

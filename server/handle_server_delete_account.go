@@ -139,6 +139,11 @@ func (s *Server) handleServerDeleteAccount(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
+	if err := kakunaDeleteAppPasswords(tx, req.Did); err != nil { // kakuna
+		logger.Error("error deleting app passwords", "error", err)
+		return helpers.ServerError(e, nil)
+	}
+
 	status = "ok"
 
 	if err := tx.Commit().Error; err != nil {
