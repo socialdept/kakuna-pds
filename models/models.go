@@ -190,6 +190,8 @@ type Blob struct {
 	Cid       []byte `gorm:"index;index:idx_blob_did_cid"`
 	RefCount  int
 	Storage   string `gorm:"default:sqlite"`
+	MimeType  string
+	Size      int64
 }
 
 type BlobPart struct {
