@@ -53,7 +53,7 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
-	r, importedBlocks, records, err := readRepoImport(ctx, b, urepo.Repo.Did)
+	r, importedBlocks, records, err := readRepoImport(ctx, b, urepo.Repo.Did, sqlite_blockstore.NewReadOnly(urepo.Repo.Did, s.db))
 	if err != nil {
 		logger.Error("invalid repository import", "error", err)
 		return helpers.InputError(e, nil)
@@ -117,7 +117,9 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 }
 
 // Validate against the CAR alone, not blocks left over from an earlier repo.
-func readRepoImport(ctx context.Context, body []byte, did string) (*atp.Repo, []blocks.Block, []models.Record, error) {
+// A CAR may hold only the blocks that changed since the repo stored here, as a
+// getRepo with since returns. The blocks it leaves out are read from existing.
+func readRepoImport(ctx context.Context, body []byte, did string, existing atp.RepoBlockSource) (*atp.Repo, []blocks.Block, []models.Record, error) {
 	// go-car can return EOF for truncated or empty sections as well as clean EOF.
 	for remaining := body; len(remaining) > 0; {
 		if err := ctx.Err(); err != nil {
@@ -136,8 +138,7 @@ func readRepoImport(ctx context.Context, body []byte, did string) (*atp.Repo, []
 	if len(cs.Header.Roots) != 1 {
 		return nil, nil, nil, fmt.Errorf("expected one CAR root")
 	}
-	bs := atp.NewTinyBlockstore()
-	var imported []blocks.Block
+	bs := &importBlockSource{car: atp.NewTinyBlockstore(), existing: existing}
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, nil, err
@@ -149,12 +150,12 @@ func readRepoImport(ctx context.Context, body []byte, did string) (*atp.Repo, []
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		if err := bs.Put(ctx, block); err != nil {
+		if err := bs.car.Put(ctx, block); err != nil {
 			return nil, nil, nil, err
 		}
-		imported = append(imported, block)
+		bs.blocks = append(bs.blocks, block)
 	}
-	root, err := bs.Get(ctx, cs.Header.Roots[0])
+	root, err := bs.car.Get(ctx, cs.Header.Roots[0])
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -215,5 +216,30 @@ func readRepoImport(ctx context.Context, body []byte, did string) (*atp.Repo, []
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return r, imported, records, nil
+	return r, bs.blocks, records, nil
+}
+
+// importBlockSource reads blocks from the imported CAR, then from the repo
+// already stored. Each block it reads is kept, so the import holds the whole
+// tree and every record when the stored blocks are replaced.
+type importBlockSource struct {
+	car      *atp.TinyBlockstore
+	existing atp.RepoBlockSource
+	blocks   []blocks.Block
+}
+
+func (b *importBlockSource) Get(ctx context.Context, c cid.Cid) (blocks.Block, error) {
+	block, err := b.car.Get(ctx, c)
+	if err == nil || b.existing == nil {
+		return block, err
+	}
+	block, err = b.existing.Get(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.car.Put(ctx, block); err != nil {
+		return nil, err
+	}
+	b.blocks = append(b.blocks, block)
+	return block, nil
 }
