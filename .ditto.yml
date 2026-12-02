@@ -106,6 +106,48 @@ expectations:
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
+  - scenario: space.manage.a-deleted-space-created-again-starts-from-scratch
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.a-managing-app-that-is-not-a-did-service-id-reference-is-refused
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.an-account-other-than-the-authority-cannot-read-change-or-delete-a-space-or-its-members
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.create-space-makes-a-space-under-the-caller-s-did-keyed-by-a-tid-and-list-spaces-lists-it
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.create-space-refuses-a-space-key-already-in-use
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.delete-space-can-be-repeated-and-leaves-members-records-in-place
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.delete-space-of-a-space-that-was-never-created-is-space-not-found
+    status: fail
+    reason: "kakuna only parses alpha space refs, so it refuses a 0.6.0 at:space/ ref as InvalidRequest."
+  - scenario: space.manage.get-space-returns-the-policy-with-its-defaults-filled-in
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.list-spaces-filters-by-space-type
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.member-methods-are-refused-on-a-space-under-another-policy
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.put-members-and-remove-members-add-change-and-remove-members
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.put-members-with-a-member-listed-twice-keeps-the-last-entry
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.update-space-refuses-a-policy-type-it-does-not-know
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.manage.update-space-replaces-the-whole-policy-and-keeps-the-members
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.records.a-member-writes-to-a-space-governed-elsewhere-without-the-pds-checking-it-exists
     status: fail
     reason: "kakuna only parses alpha space refs, so it refuses a 0.6.0 at:space/ ref as InvalidRequest."
