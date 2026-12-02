@@ -62,21 +62,15 @@ expectations:
     status: differs
     reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
     match: { detail: "Lexicon: insufficient_scope is not declared*" }
-  - scenario: proxy.service.a-malformed-atproto-proxy-header-is-refused
-    status: fail
-    reason: "A malformed atproto-proxy header answers 500, the reference 400 InvalidRequest."
   - scenario: proxy.service.a-procedure-sent-through-atproto-proxy-reaches-the-service-with-its-body
     status: fail
-    reason: "Cocoon puts https:// in front of the whole service endpoint, so an endpoint with a scheme, such as ditto's http stub, becomes https://http://… and the call answers 500."
+    reason: "Service endpoints must use https, and ditto's stubs are plain http. KAKUNA_DEV_MODE allows http."
   - scenario: proxy.service.an-error-from-the-service-reaches-the-caller-with-its-status-and-name
     status: fail
-    reason: "Cocoon puts https:// in front of the whole service endpoint, so an endpoint with a scheme, such as ditto's http stub, becomes https://http://… and the call answers 500."
-  - scenario: proxy.service.atproto-proxy-naming-a-service-the-did-document-lacks-is-refused
-    status: fail
-    reason: "A service id the DID document lacks answers 500, the reference 400 InvalidRequest."
+    reason: "Service endpoints must use https, and ditto's stubs are plain http. KAKUNA_DEV_MODE allows http."
   - scenario: proxy.service.atproto-proxy-sends-the-call-to-the-named-service-with-a-service-auth-token-for-the-method
     status: fail
-    reason: "Cocoon puts https:// in front of the whole service endpoint, so an endpoint with a scheme, such as ditto's http stub, becomes https://http://… and the call answers 500."
+    reason: "Service endpoints must use https, and ditto's stubs are plain http. KAKUNA_DEV_MODE allows http."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."

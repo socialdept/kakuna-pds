@@ -25,8 +25,8 @@ func (s *Server) getAtprotoProxyEndpointFromRequest(e echo.Context) (string, str
 	}
 
 	svcPts := strings.Split(svc, "#")
-	if len(svcPts) != 2 {
-		return "", "", "", fmt.Errorf("invalid service header")
+	if len(svcPts) != 2 || !strings.HasPrefix(svcPts[0], "did:") || svcPts[1] == "" { // kakuna
+		return "", "", "", errInvalidProxyHeader // kakuna
 	}
 
 	svcDid := svcPts[0]
@@ -44,6 +44,10 @@ func (s *Server) getAtprotoProxyEndpointFromRequest(e echo.Context) (string, str
 		}
 	}
 
+	if endpoint == "" { // kakuna
+		return "", "", "", errInvalidProxyHeader
+	}
+
 	return endpoint, svcDid, svc, nil
 }
 
@@ -58,6 +62,9 @@ func (s *Server) handleProxy(e echo.Context) error {
 	}
 
 	endpoint, svcDid, audience, err := s.getAtprotoProxyEndpointFromRequest(e)
+	if isInvalidProxyHeader(err) { // kakuna
+		return helpers.InputError(e, nil)
+	}
 	if err != nil {
 		logger.Error("could not get atproto proxy", "error", err)
 		return helpers.ServerError(e, nil)
@@ -68,9 +75,10 @@ func (s *Server) handleProxy(e echo.Context) error {
 		return helpers.InsufficientScopeError(e, "rpc:"+pts[2]+"?aud="+url.QueryEscape(audience))
 	}
 
-	requrl := e.Request().URL
-	requrl.Host = strings.TrimPrefix(endpoint, "https://")
-	requrl.Scheme = "https"
+	requrl, err := proxyTarget(endpoint, e.Request().URL) // kakuna
+	if err != nil {
+		return helpers.InputError(e, nil)
+	}
 
 	body := e.Request().Body
 	if e.Request().Method == "GET" {
