@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/haileyok/cocoon/sqlite_blockstore"
 	"io"
 	"reflect"
 	"strings"
@@ -166,11 +167,6 @@ func TestImportRejectsIncompleteCAR(t *testing.T) {
 				roots = append(roots, root)
 			}
 			if mode == "missing-record" || mode == "partial-tree" {
-				status, _ := callImportRepo(t, s, account, bytes.NewReader(importCAR(t, roots, all)))
-				if status != 200 {
-					t.Fatalf("complete fixture rejected: %d", status)
-				}
-				before = importState(t, s, account.Did)
 				nodes, leaves := map[cid.Cid]struct{}{}, map[cid.Cid]struct{}{}
 				collectTreeBlocks(r.MST.Root, nodes, leaves)
 				omit := leaves
@@ -543,5 +539,58 @@ func TestWriteAfterImportRefreshesHead(t *testing.T) {
 		if leaves[path].String() != record.Cid || !blockstoreHas(t, s, account.Did, leaves[path]) {
 			t.Fatalf("record or block missing: %s", path)
 		}
+	}
+}
+
+// TestImportRepoAcceptsDiff checks that a CAR holding only the blocks changed
+// since the repo stored here imports, with the rest read from that repo.
+func TestImportRepoAcceptsDiff(t *testing.T) {
+	s := newTestServer(t)
+	account := s.createTestAccount(t, "import.pds.test")
+	s.seedGenesisRepo(t, account.Did, account.SigningKey)
+
+	var first []string
+	for i := range 40 {
+		first = append(first, fmt.Sprintf("app.bsky.feed.post/item%02d", i))
+	}
+	root, all, _ := importFixture(t, account.Did, first)
+	if status, body := callImportRepo(t, s, account, bytes.NewReader(importCAR(t, []cid.Cid{root}, all))); status != 200 {
+		t.Fatalf("first import: %d %s", status, body)
+	}
+
+	stored := map[cid.Cid]struct{}{}
+	for _, b := range all {
+		stored[b.Cid()] = struct{}{}
+	}
+	root, all, _ = importFixture(t, account.Did, append(first, "app.bsky.feed.post/later"))
+	var diff []blocks.Block
+	for _, b := range all {
+		if _, ok := stored[b.Cid()]; !ok {
+			diff = append(diff, b)
+		}
+	}
+	if len(diff) >= len(all) {
+		t.Fatal("the diff holds every block")
+	}
+	if status, body := callImportRepo(t, s, account, bytes.NewReader(importCAR(t, []cid.Cid{root}, diff))); status != 200 {
+		t.Fatalf("diff import: %d %s", status, body)
+	}
+	var n int64
+	s.db.Client().Model(&models.Record{}).Where("did = ?", account.Did).Count(&n)
+	if n != 41 {
+		t.Fatalf("%d records after the diff, want 41", n)
+	}
+	urepo := mustRepoActor(t, s, account.Did)
+	rootCid, err := cid.Cast(urepo.Repo.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := openRepo(context.Background(), sqlite_blockstore.NewReadOnly(account.Did, s.db), rootCid, account.Did)
+	if err != nil || r.MST.IsPartial() {
+		t.Fatalf("stored repo after the diff: %v", err)
+	}
+	walked := 0
+	if err := r.MST.Walk(func([]byte, cid.Cid) error { walked++; return nil }); err != nil || walked != 41 {
+		t.Fatalf("walked %d records: %v", walked, err)
 	}
 }
