@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/Azure/go-autorest/autorest/to"
 	"github.com/haileyok/cocoon/internal/helpers"
@@ -100,7 +101,17 @@ func (s *Server) handleSyncGetBlob(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
-	e.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename="+c.String())
+	// The blob is served with its own type, so these headers keep a browser
+	// from rendering or running it, as in the reference PDS.
+	contentType := blob.MimeType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	header := e.Response().Header()
+	header.Set(echo.HeaderContentDisposition, "attachment; filename="+c.String())
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	header.Set(echo.HeaderContentLength, strconv.Itoa(buf.Len()))
 
-	return e.Stream(200, "application/octet-stream", buf)
+	return e.Stream(200, contentType, buf)
 }

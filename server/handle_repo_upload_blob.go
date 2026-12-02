@@ -3,8 +3,12 @@ package server
 import (
 	"bytes"
 	"fmt"
-	"github.com/Azure/go-autorest/autorest/to"
 	"io"
+	"mime"
+	"net/http"
+	"strings"
+
+	"github.com/Azure/go-autorest/autorest/to"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/credentials"
@@ -20,6 +24,17 @@ import (
 const (
 	blockSize = 0x10000
 )
+
+// blobMimeType is the type a blob is stored and served with. As in the
+// reference PDS, a type detected from the bytes is used over the declared one.
+// Text is not detected, so a text blob keeps the declared type.
+func blobMimeType(data []byte, declared string) string {
+	detected, _, err := mime.ParseMediaType(http.DetectContentType(data))
+	if err != nil || detected == "application/octet-stream" || strings.HasPrefix(detected, "text/") {
+		return declared
+	}
+	return detected
+}
 
 type ComAtprotoRepoUploadBlobResponse struct {
 	Blob struct {
@@ -103,6 +118,8 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 		}
 	}
 
+	mime = blobMimeType(fulldata.Bytes(), mime)
+
 	c, err := cid.NewPrefixV1(cid.Raw, multihash.SHA2_256).Sum(fulldata.Bytes())
 	if err != nil {
 		logger.Error("error creating cid prefix", "error", err)
@@ -153,7 +170,7 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 		logger.Error("error decoding blob references", "error", err)
 		return helpers.ServerError(e, nil)
 	}
-	if err := s.db.Exec(ctx, "UPDATE blobs SET cid = ?, ref_count = ? WHERE id = ?", nil, c.Bytes(), refs[c], blob.ID).Error; err != nil {
+	if err := s.db.Exec(ctx, "UPDATE blobs SET cid = ?, ref_count = ?, mime_type = ?, size = ? WHERE id = ?", nil, c.Bytes(), refs[c], mime, read, blob.ID).Error; err != nil {
 		logger.Error("error updating blob", "error", err)
 		return helpers.ServerError(e, nil)
 	}
