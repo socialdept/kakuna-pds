@@ -114,6 +114,17 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		if authDid != signupDid {
 			return helpers.ForbiddenError(e, to.StringPtr("auth did did not match signup did"))
 		}
+
+		// A second createAccount would reset the repo this PDS already holds
+		// for the DID, as a migration rerun does when it creates again.
+		var n int64
+		if err := s.db.Raw(ctx, "SELECT COUNT(*) FROM repos WHERE did = ?", nil, signupDid).Scan(&n).Error; err != nil {
+			logger.Error("error looking up repo", "endpoint", "com.atproto.server.createAccount", "error", err)
+			return helpers.ServerError(e, nil)
+		}
+		if n > 0 {
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Repo already exists"})
+		}
 	}
 
 	// see if the handle is already taken
