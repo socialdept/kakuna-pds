@@ -328,25 +328,49 @@ expectations:
   - scenario: space.sync.list-writers-needs-the-space-authority-as-the-audience
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-admits-a-non-member-when-writes-are-public-and-allows-a-minute-of-clock-skew
+  - scenario: space.sync.notify-repo-update-admits-a-non-member-when-writes-are-public-and-allows-a-minute-of-clock-skew-with-a-token-from-the-writer-s-pds
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-answers-space-not-found-for-a-deleted-space
+  - scenario: space.sync.notify-repo-update-admits-a-non-member-when-writes-are-public-and-allows-a-minute-of-clock-skew-with-a-token-signed-by-the-writer-s-key
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-ignores-a-revision-the-space-already-has-or-an-older-one
+  - scenario: space.sync.notify-repo-update-answers-space-not-found-for-a-deleted-space-with-a-token-from-the-writer-s-pds
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-refuses-a-non-member-and-a-member-without-write-access
+  - scenario: space.sync.notify-repo-update-answers-space-not-found-for-a-deleted-space-with-a-token-signed-by-the-writer-s-key
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-refuses-a-revision-too-far-in-the-future
+  - scenario: space.sync.notify-repo-update-ignores-a-revision-the-space-already-has-or-an-older-one-with-a-token-from-the-writer-s-pds
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-refuses-a-token-addressed-to-another-space-host
+  - scenario: space.sync.notify-repo-update-ignores-a-revision-the-space-already-has-or-an-older-one-with-a-token-signed-by-the-writer-s-key
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
-  - scenario: space.sync.notify-repo-update-refuses-a-token-from-another-repo-than-the-one-named
+  - scenario: space.sync.notify-repo-update-refuses-a-non-member-and-a-member-without-write-access-with-a-token-from-the-writer-s-pds
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-non-member-and-a-member-without-write-access-with-a-token-signed-by-the-writer-s-key
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-revision-too-far-in-the-future-with-a-token-from-the-writer-s-pds
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-revision-too-far-in-the-future-with-a-token-signed-by-the-writer-s-key
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-addressed-to-another-space-host-with-a-token-from-the-writer-s-pds
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-addressed-to-another-space-host-with-a-token-signed-by-the-writer-s-key
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-from-another-repo-than-the-one-named-with-a-token-from-the-writer-s-pds
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-from-another-repo-than-the-one-named-with-a-token-signed-by-the-writer-s-key
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-not-signed-by-the-writer-s-key
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.remove-writer-is-forwarded-in-the-same-sequence-as-writes
