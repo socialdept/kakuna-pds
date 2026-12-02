@@ -333,7 +333,12 @@ func (s *Server) handleOauthSessionMiddleware(next echo.HandlerFunc) echo.Handle
 
 		if *oauthToken.Parameters.DpopJkt != proof.JKT {
 			logger.Error("jkt mismatch", "token", oauthToken.Parameters.DpopJkt, "proof", proof.JKT)
-			return helpers.InputError(e, to.StringPtr("dpop jkt mismatch"))
+			e.Response().Header().Set("WWW-Authenticate", `DPoP error="invalid_token", error_description="Invalid DPoP key binding"`)
+			e.Response().Header().Add("access-control-expose-headers", "WWW-Authenticate")
+			return e.JSON(401, map[string]string{
+				"error":             "invalid_token",
+				"error_description": "Invalid DPoP key binding",
+			})
 		}
 
 		if time.Now().After(oauthToken.ExpiresAt) {
