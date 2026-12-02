@@ -1,12 +1,14 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/models"
 	"github.com/labstack/echo/v4"
+	"gorm.io/gorm"
 )
 
 type ComAtprotoServerRequestPasswordResetRequest struct {
@@ -29,6 +31,9 @@ func (s *Server) handleServerRequestPasswordReset(e echo.Context) error {
 		}
 
 		murepo, err := s.getRepoActorByEmail(ctx, req.Email)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "account does not have an email address"})
+		}
 		if err != nil {
 			return err
 		}
