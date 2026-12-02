@@ -36,12 +36,12 @@ func (s *Server) handleServerUpdateEmail(e echo.Context) error {
 	// by requestEmailUpdate, proving control of it before the account is
 	// re-pointed at a new address.
 	if urepo.TwoFactorType != models.TwoFactorTypeNone && req.EmailAuthFactor == false && req.Token == "" {
-		return helpers.InvalidTokenError(e)
+		return e.JSON(400, map[string]string{"error": "TokenRequired", "message": "confirmation token required"})
 	}
 
 	emailChanging := urepo.Email != req.Email
 	if emailChanging && urepo.EmailConfirmedAt != nil && req.Token == "" {
-		return helpers.InvalidTokenError(e)
+		return e.JSON(400, map[string]string{"error": "TokenRequired", "message": "confirmation token required"})
 	}
 
 	if req.Token != "" {
