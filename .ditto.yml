@@ -106,6 +106,51 @@ expectations:
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
+  - scenario: space.records.a-member-writes-to-a-space-governed-elsewhere-without-the-pds-checking-it-exists
+    status: fail
+    reason: "kakuna only parses alpha space refs, so it refuses a 0.6.0 at:space/ ref as InvalidRequest."
+  - scenario: space.records.a-record-in-a-collection-with-no-schema-is-written-with-validation-status-unknown
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.a-record-whose-type-differs-from-its-collection-is-refused
+    status: fail
+    reason: "A $type that differs from the collection answers InvalidRecord, the reference InvalidRequest."
+  - scenario: space.records.a-record-with-no-schema-is-refused-when-validation-is-asked-for
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.a-write-to-another-account-s-repo-in-the-space-is-refused
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.apply-writes-applies-creates-updates-and-deletes-in-order-and-reports-each-result
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.apply-writes-refuses-a-duplicate-create-in-one-batch-and-writes-nothing
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.apply-writes-refuses-more-than-200-writes
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.clear-records-deletes-every-record-in-the-space-and-leaves-the-caller-s-other-spaces-alone
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.create-record-writes-to-the-caller-s-own-repo-in-the-space-and-get-record-reads-it-back
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.delete-record-removes-a-record-and-deleting-it-again-changes-nothing
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.get-record-of-a-record-that-never-existed-is-record-not-found
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.list-records-pages-across-collections-and-filters-to-one
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.put-record-creates-a-record-then-replaces-it
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace and every record uri fail the lexicon."
+  - scenario: space.records.the-authority-cannot-write-to-its-own-space-before-it-is-created-or-after-it-is-deleted
+    status: fail
+    reason: "kakuna only parses alpha space refs, so it refuses a 0.6.0 at:space/ ref as InvalidRequest."
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
     reason: "A cursor ahead of the server gets no FutureCursor error frame. Cocoon keeps the subscription open on purpose, since its event sequence can move backwards after a reset or restore, and a relay that gets FutureCursor marks the host idle."
