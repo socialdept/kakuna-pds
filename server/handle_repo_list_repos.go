@@ -23,8 +23,18 @@ type ComAtprotoSyncListReposRepoItem struct {
 func (s *Server) handleListRepos(e echo.Context) error {
 	ctx := e.Request().Context()
 
+	limit, err := getLimitFromContext(e, 500)
+	if err != nil || limit < 1 || limit > 1000 {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "limit must be between 1 and 1000"})
+	}
+
+	// Pages go by DID, and the cursor is the last DID of the page.
 	var repos []models.Repo
-	if err := s.db.Raw(ctx, "SELECT * FROM repos ORDER BY created_at DESC LIMIT 500", nil).Scan(&repos).Error; err != nil {
+	query, args := "SELECT * FROM repos ORDER BY did ASC LIMIT ?", []any{limit}
+	if cursor := e.QueryParam("cursor"); cursor != "" {
+		query, args = "SELECT * FROM repos WHERE did > ? ORDER BY did ASC LIMIT ?", []any{cursor, limit}
+	}
+	if err := s.db.Raw(ctx, query, nil, args...).Scan(&repos).Error; err != nil {
 		return err
 	}
 
@@ -44,8 +54,13 @@ func (s *Server) handleListRepos(e echo.Context) error {
 		})
 	}
 
+	var next *string
+	if len(repos) > 0 {
+		next = &repos[len(repos)-1].Did
+	}
+
 	return e.JSON(200, ComAtprotoSyncListReposResponse{
-		Cursor: nil,
+		Cursor: next,
 		Repos:  items,
 	})
 }
