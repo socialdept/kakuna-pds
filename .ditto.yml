@@ -106,6 +106,15 @@ expectations:
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
+  - scenario: space.access.a-client-attestation-addressed-to-another-space-host-is-refused
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.access.a-client-attestation-is-refused-the-second-time-it-is-used
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.access.a-client-attestation-not-signed-by-the-app-s-published-key-is-refused
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.access.a-managedspace-asks-the-managing-app-about-a-request-without-a-token-naming-no-repo
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
@@ -116,6 +125,9 @@ expectations:
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.access.a-managedspace-is-space-not-found-to-a-user-the-managing-app-declines
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.access.a-managedspace-tells-the-managing-app-which-client-is-asking
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.access.a-member-with-read-access-gets-a-credential
@@ -137,6 +149,12 @@ expectations:
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.access.a-public-memberspace-with-an-app-allow-list-refuses-a-request-with-no-client-attestation
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.access.an-allow-listed-app-with-a-valid-client-attestation-gets-a-credential-with-or-without-a-delegation-token
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.access.an-app-that-is-not-on-the-allow-list-is-refused
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.access.the-authority-always-gets-a-credential-whatever-the-policy
