@@ -46,10 +46,21 @@ expectations:
     status: differs
     reason: "A service token for another method answers Unauthorized, the reference BadJwtLexiconMethod."
     match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
+  - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-method-signed-by-the-did-s-key
+    status: differs
+    reason: "A service token for another method answers Unauthorized, the reference BadJwtLexiconMethod."
+    match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
   - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-service
     status: differs
     reason: "A service token for another audience answers Unauthorized, the reference BadJwtAudience."
     match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
+  - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-for-another-service-signed-by-the-did-s-key
+    status: differs
+    reason: "A service token for another audience answers Unauthorized, the reference BadJwtAudience."
+    match: { detail: "Lexicon: Unauthorized. invalid authorization token is not declared*" }
+  - scenario: migration.account.create-account-with-an-existing-did-refuses-a-token-signed-by-another-key
+    status: fail
+    reason: "A service token signed by another key answers Unauthorized, the reference BadJwtSignature."
   - scenario: migration.account.describe-repo-of-a-taken-down-repo-answers-repo-takendown
     status: differs
     reason: "describeRepo declares no error names, so RepoTakendown drifts on every PDS."
