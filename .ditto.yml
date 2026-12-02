@@ -247,7 +247,16 @@ expectations:
   - scenario: space.records.the-authority-cannot-write-to-its-own-space-before-it-is-created-or-after-it-is-deleted
     status: fail
     reason: "kakuna only parses alpha space refs, so it refuses a 0.6.0 at:space/ ref as InvalidRequest."
+  - scenario: space.sync.a-cleared-repo-lists-no-new-ops-and-get-repo-answers-it-empty-at-the-same-revision
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.a-credential-not-signed-by-the-authority-s-key-is-refused
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.a-notify-registration-is-confirmed-once-and-each-write-is-sent-to-it-with-its-token
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.a-registration-with-another-token-is-a-separate-registration
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.a-repeated-audience-is-refused
@@ -271,10 +280,28 @@ expectations:
   - scenario: space.sync.a-space-credential-without-its-signature-is-refused
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.a-syncer-rebuilds-the-latest-commit-from-list-records-and-from-a-get-repo-archive-it-verifies
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.a-syncer-replays-list-repo-ops-page-by-page-to-a-commit-that-each-page-carries-with-a-mac
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.authorize-space-sync-answers-the-space-revision-that-list-writers-ends-at
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.authorize-space-sync-is-refused-when-the-syncer-does-not-echo-the-challenge
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.delete-space-sends-each-registration-a-deletion-notice
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.forwarded-writes-chain-by-space-revision-in-the-order-list-writers-lists-them
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.get-latest-commit-gives-the-account-its-own-commit-with-a-mac-only-when-asked
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.get-latest-commit-list-repo-ops-and-get-repo-answer-repo-not-found-for-a-repo-that-never-wrote
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.get-latest-commit-with-a-space-credential-needs-a-usable-mac-request
@@ -283,10 +310,46 @@ expectations:
   - scenario: space.sync.get-record-gives-a-syncer-the-record-with-a-mac-it-can-verify
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.list-repo-ops-inlines-only-a-record-s-current-value-and-none-with-exclude-values
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.list-repo-ops-pages-through-one-revision-s-ops-and-resumes-from-a-cursor-mid-revision
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.list-repo-ops-refuses-a-malformed-cursor
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.list-repo-ops-takes-since-and-a-cursor-together
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.list-writers-lists-each-repo-that-wrote-at-its-latest-commit-and-not-a-member-who-only-reads
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.list-writers-needs-the-space-authority-as-the-audience
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-admits-a-non-member-when-writes-are-public-and-allows-a-minute-of-clock-skew
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-answers-space-not-found-for-a-deleted-space
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-ignores-a-revision-the-space-already-has-or-an-older-one
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-non-member-and-a-member-without-write-access
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-revision-too-far-in-the-future
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-addressed-to-another-space-host
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.notify-repo-update-refuses-a-token-from-another-repo-than-the-one-named
+    status: fail
+    reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
+  - scenario: space.sync.remove-writer-is-forwarded-in-the-same-sequence-as-writes
     status: fail
     reason: "Space refs are in the alpha format at://<did>/space/<type>/<skey>. 0.6.0 uses at:space/<did>/<type>/<skey>, so createSpace fails the lexicon."
   - scenario: space.sync.remove-writer-is-refused-to-anyone-but-the-authority
