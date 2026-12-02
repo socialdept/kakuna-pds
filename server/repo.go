@@ -742,12 +742,11 @@ func (rm *RepoMan) getRecordProof(ctx context.Context, urepo models.Repo, collec
 		// walk the cached in-memory tree to find the record and collect MST node CIDs on the path
 		nodeCIDs := collectPathNodeCIDs(r.MST.Root, []byte(path))
 
+		// A missing record leaves the record block out, so the commit and the
+		// nodes on its path prove it is absent, as in the reference PDS.
 		rc, getErr := r.MST.Get([]byte(path))
 		if getErr != nil {
 			return cid.Undef, getErr
-		}
-		if rc == nil {
-			return cid.Undef, fmt.Errorf("record not found: %s", path)
 		}
 		recordCid = rc
 
@@ -765,6 +764,10 @@ func (rm *RepoMan) getRecordProof(ctx context.Context, urepo models.Repo, collec
 				return cid.Undef, fmt.Errorf("reading MST node for proof: %w", err)
 			}
 			proofBlocks = append(proofBlocks, blk)
+		}
+
+		if recordCid == nil {
+			return commitCid, nil
 		}
 
 		// read the record block
