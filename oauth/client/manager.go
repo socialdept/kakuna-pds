@@ -368,6 +368,7 @@ func validateAndParseMetadata(clientId string, b []byte) (*Metadata, error) {
 			if u.Scheme != "http" {
 				return nil, fmt.Errorf("loopback redirect uri %s must use http", ruri)
 			}
+		case u.Scheme == "http" && helpers.DevMode(): // kakuna
 		case u.Scheme == "http":
 			return nil, errors.New("only loopbvack redirect uris are allowed to use the `http` scheme")
 		case u.Scheme == "https":
@@ -456,6 +457,9 @@ func isLoopbackHost(hostname string) bool {
 }
 
 func isLocalHostname(hostname string) bool {
+	if helpers.DevMode() { // kakuna
+		return false
+	}
 	pts := strings.Split(hostname, ".")
 	if len(pts) < 2 {
 		return true

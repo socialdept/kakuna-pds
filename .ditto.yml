@@ -62,15 +62,6 @@ expectations:
     status: differs
     reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
     match: { detail: "Lexicon: insufficient_scope is not declared*" }
-  - scenario: proxy.service.a-procedure-sent-through-atproto-proxy-reaches-the-service-with-its-body
-    status: fail
-    reason: "Service endpoints must use https, and ditto's stubs are plain http. KAKUNA_DEV_MODE allows http."
-  - scenario: proxy.service.an-error-from-the-service-reaches-the-caller-with-its-status-and-name
-    status: fail
-    reason: "Service endpoints must use https, and ditto's stubs are plain http. KAKUNA_DEV_MODE allows http."
-  - scenario: proxy.service.atproto-proxy-sends-the-call-to-the-named-service-with-a-service-auth-token-for-the-method
-    status: fail
-    reason: "Service endpoints must use https, and ditto's stubs are plain http. KAKUNA_DEV_MODE allows http."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."

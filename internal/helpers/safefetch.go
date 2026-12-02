@@ -30,7 +30,7 @@ const SafeFetchClientMaxBodyBytes = 2 << 20
 // instance must be registered through a non-loopback origin.
 func NewSafeFetchClient() *http.Client {
 	return gttp.New(
-		gttp.WithStrictSSRFProtection(),
+		SSRFOption(), // kakuna
 		gttp.WithNoProxy(),
 		gttp.WithMaxResponseBodyBytes(SafeFetchClientMaxBodyBytes),
 		gttp.WithTimeout(10*time.Second),

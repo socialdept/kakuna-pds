@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/gttp"
+	"github.com/haileyok/cocoon/internal/helpers" // kakuna
 )
 
 const (
@@ -149,7 +150,7 @@ func newProxyDialer() *net.Dialer {
 				blocked = blocked || netip.MustParsePrefix("64:ff9b::/96").Contains(ip) ||
 					netip.MustParsePrefix("64:ff9b:1::/48").Contains(ip)
 			}
-			if blocked {
+			if blocked && !helpers.DevMode() { // kakuna
 				return fmt.Errorf("%w: %s", gttp.ErrBlockedByIPPolicy, address)
 			}
 			return nil
