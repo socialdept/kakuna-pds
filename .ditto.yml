@@ -66,9 +66,6 @@ expectations:
     status: differs
     reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
     match: { detail: "Lexicon: insufficient_scope is not declared*" }
-  - scenario: oauth.flow.dpop-token-refused-with-another-key
-    status: fail
-    reason: "A proof from another key answers 400 dpop jkt mismatch, the reference 401 invalid_token."
   - scenario: repo.blobs.upload-blob-refuses-a-call-without-a-token
     status: differs
     reason: "A call without a token answers Unauthorized, the reference AuthMissing."
@@ -115,16 +112,4 @@ expectations:
     match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
-    reason: "A cursor ahead of the server gets no FutureCursor error frame."
-  - scenario: sync.firehose.a-new-account-sends-its-identity-account-and-first-commit
-    status: fail
-    reason: "The #account event for a new account has no active field."
-  - scenario: sync.repo.get-repo-with-since-returns-a-car-of-the-later-commits
-    status: fail
-    reason: "getRepo ignores since and returns the full CAR."
-  - scenario: sync.repo.list-repos-refuses-a-limit-above-1000
-    status: fail
-    reason: "listRepos accepts a limit above 1000."
-  - scenario: sync.repo.sync-get-record-of-a-deleted-record-does-not-prove-it-exists
-    status: fail
-    reason: "sync.getRecord of a deleted record answers 500. The reference answers 200 with a proof of absence."
+    reason: "A cursor ahead of the server gets no FutureCursor error frame. Cocoon keeps the subscription open on purpose, since its event sequence can move backwards after a reset or restore, and a relay that gets FutureCursor marks the host idle."
