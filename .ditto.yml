@@ -20,10 +20,6 @@ expectations:
     status: differs
     reason: "getAccountInfo declares no error names, so UntrustedIss drifts here and on the reference."
     match: { detail: "Lexicon: UntrustedIss is not declared*" }
-  - scenario: admin.invites.get-invite-codes-refuses-a-call-without-auth
-    status: differs
-    reason: "A call without auth answers Unauthorized, the reference AuthenticationRequired."
-    match: { detail: "Lexicon: Unauthorized is not declared*" }
   - scenario: migration.account.a-half-moved-account-refuses-a-wrong-password
     status: differs
     reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
