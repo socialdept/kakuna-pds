@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,9 +78,9 @@ func TestUpdateEmailConfirmedChangeRequiresToken(t *testing.T) {
 	acct := s.createTestAccount(t, "alice.pds.test")
 	s.setEmailConfirmed(t, acct.Did, true)
 
-	code, _ := callUpdateEmail(t, s, acct, `{"email":"attacker@evil.example","emailAuthFactor":true}`)
-	if code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for confirmed-email change without token, got %d", code)
+	code, body := callUpdateEmail(t, s, acct, `{"email":"attacker@evil.example","emailAuthFactor":true}`)
+	if code != http.StatusBadRequest || !strings.Contains(body, `"TokenRequired"`) {
+		t.Fatalf("expected 400 TokenRequired for confirmed-email change without token, got %d %s", code, body)
 	}
 	if got := s.currentEmail(t, acct.Did); got != acct.Email {
 		t.Fatalf("email was changed without a token: %q", got)
@@ -114,9 +115,9 @@ func TestUpdateEmailDisableAuthFactorStillRequiresToken(t *testing.T) {
 	}
 
 	// Same address, disabling the factor, no token -> rejected.
-	code, _ := callUpdateEmail(t, s, acct, fmt.Sprintf(`{"email":%q,"emailAuthFactor":false}`, acct.Email))
-	if code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for 2FA-disable without token, got %d", code)
+	code, body := callUpdateEmail(t, s, acct, fmt.Sprintf(`{"email":%q,"emailAuthFactor":false}`, acct.Email))
+	if code != http.StatusBadRequest || !strings.Contains(body, `"TokenRequired"`) {
+		t.Fatalf("expected 400 TokenRequired for 2FA-disable without token, got %d %s", code, body)
 	}
 
 	// With the token it succeeds.
