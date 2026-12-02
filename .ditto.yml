@@ -92,9 +92,6 @@ expectations:
     status: differs
     reason: "An invalid email answers InvalidEmail, the reference InvalidRequest."
     match: { detail: "Lexicon: InvalidEmail is not declared*" }
-  - scenario: server.handles.create-account-refuses-a-reserved-name
-    status: fail
-    reason: "There is no reserved names list, so names such as admin can be registered. The reference refuses them."
   - scenario: server.identity.get-service-auth-refuses-a-call-without-auth
     status: differs
     reason: "A call without auth answers Unauthorized, the reference AuthMissing."

@@ -92,7 +92,7 @@ func TestKakunaDisableInviteCodes(t *testing.T) {
 	if _, status, body := createAccountWithRecoveryKey(t, s, map[string]any{"handle": "made.pds.test", "email": "made@test.invalid", "password": "correct-horse-battery-staple", "inviteCode": "not-a-code"}); status != http.StatusBadRequest {
 		t.Fatalf("sign-up with an unknown code: got %d %s", status, body)
 	}
-	if _, status, body := createAccountWithRecoveryKey(t, s, map[string]any{"handle": "free.pds.test", "email": "free@test.invalid", "password": "correct-horse-battery-staple"}); status != http.StatusOK {
+	if _, status, body := createAccountWithRecoveryKey(t, s, map[string]any{"handle": "unbound.pds.test", "email": "unbound@test.invalid", "password": "correct-horse-battery-staple"}); status != http.StatusOK {
 		t.Fatalf("sign-up without a code: got %d %s", status, body)
 	}
 }
