@@ -3,6 +3,8 @@ package server
 import (
 	"errors"
 	"net/url"
+
+	"github.com/haileyok/cocoon/internal/helpers"
 )
 
 // errInvalidProxyHeader is a client error, answered 400 InvalidRequest like
@@ -26,4 +28,7 @@ func proxyTarget(endpoint string, in *url.URL) (*url.URL, error) {
 	return &out, nil
 }
 
-func proxySchemeAllowed(scheme string) bool { return scheme == "https" }
+// proxySchemeAllowed is https, or http as well in development mode.
+func proxySchemeAllowed(scheme string) bool {
+	return scheme == "https" || (scheme == "http" && helpers.DevMode())
+}

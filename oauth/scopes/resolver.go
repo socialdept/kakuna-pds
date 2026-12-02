@@ -97,7 +97,7 @@ func NewIndigoResolverWithDirectory(dir directory) *IndigoResolver {
 
 func newLexiconHTTPClient(plcURL string, opts ...gttp.Option) *http.Client {
 	client := gttp.New(append(opts,
-		gttp.WithStrictSSRFProtection(), gttp.WithNoProxy(), gttp.WithNoRetries(),
+		helpers.SSRFOption(), gttp.WithNoProxy(), gttp.WithNoRetries(), // kakuna
 		gttp.WithTimeout(10*time.Second),
 		gttp.WithMaxResponseBodyBytes(helpers.SafeFetchClientMaxBodyBytes),
 	)...)
@@ -130,7 +130,7 @@ func (t *lexiconTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	// including redirects. gttp separately binds IP checks to DNS resolution/dial.
 	// ParseAddr also recognizes zoned IPv6 literals, unlike net.ParseIP.
 	_, ipErr := netip.ParseAddr(req.URL.Hostname())
-	if req.URL.Scheme != "https" || (req.URL.Port() != "" && req.URL.Port() != "443") || ipErr == nil {
+	if !helpers.DevMode() && (req.URL.Scheme != "https" || (req.URL.Port() != "" && req.URL.Port() != "443") || ipErr == nil) { // kakuna
 		return nil, fmt.Errorf("lexicon fetch requires HTTPS on port 443 with a DNS hostname")
 	}
 	return t.public.RoundTrip(req)

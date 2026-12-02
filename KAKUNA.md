@@ -55,7 +55,7 @@ Conflicts should only come from hooks. Resolve them, then check every touch poin
 
 ```sh
 docker build -t kakuna:dev .
-bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev
+bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev --env KAKUNA_DEV_MODE=true
 ```
 
 A run that exits 0 means the fork still holds, and the sync branch is merged into `main` without squashing, so the
@@ -68,6 +68,13 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | --- | --- |
 | `KAKUNA_MAIL_WEBHOOK_URL` | Sends every email to this URL as a webhook in place of SMTP. |
 | `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
+| `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
+
+### Development mode
+
+With `KAKUNA_DEV_MODE=true`, outbound requests may reach private and loopback addresses, `atproto-proxy` service
+endpoints may use plain `http`, OAuth clients may use `http` and hostnames such as `.test`, and lexicons may be fetched
+from any port. ditto's stub services live on a private Docker network over `http`, so ditto runs need it.
 
 ### Mail webhook
 
