@@ -18,6 +18,20 @@ type SqliteBlockstore struct {
 	did      string
 	readonly bool
 	inserts  map[cid.Cid]blocks.Block
+	rev      string
+}
+
+// SetRev sets the rev stored with each block put after it, the rev of the
+// commit that writes them. getRepo with since returns blocks by this rev.
+func (bs *SqliteBlockstore) SetRev(rev string) {
+	bs.rev = rev
+}
+
+func (bs *SqliteBlockstore) blockRev() string {
+	if bs.rev != "" {
+		return bs.rev
+	}
+	return syntax.NewTIDNow(0).String()
 }
 
 func New(did string, db *db.DB) *SqliteBlockstore {
@@ -78,7 +92,7 @@ func (bs *SqliteBlockstore) Put(ctx context.Context, block blocks.Block) error {
 	b := models.Block{
 		Did:   bs.did,
 		Cid:   block.Cid().Bytes(),
-		Rev:   syntax.NewTIDNow(0).String(), // TODO: WARN, this is bad. don't do this
+		Rev:   bs.blockRev(),
 		Value: block.RawData(),
 	}
 
@@ -148,7 +162,7 @@ func (bs *SqliteBlockstore) PutMany(ctx context.Context, blocks []blocks.Block) 
 		b := models.Block{
 			Did:   bs.did,
 			Cid:   block.Cid().Bytes(),
-			Rev:   syntax.NewTIDNow(0).String(), // TODO: WARN, this is bad. don't do this
+			Rev:   bs.blockRev(),
 			Value: block.RawData(),
 		}
 

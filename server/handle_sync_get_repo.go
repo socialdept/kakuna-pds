@@ -50,8 +50,14 @@ func (s *Server) handleSyncGetRepo(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
+	// With since, only the blocks written by later commits, as in the
+	// reference PDS.
+	query, args := "SELECT * FROM blocks WHERE did = ? ORDER BY rev ASC", []any{urepo.Repo.Did}
+	if since := e.QueryParam("since"); since != "" {
+		query, args = "SELECT * FROM blocks WHERE did = ? AND rev > ? ORDER BY rev ASC", []any{urepo.Repo.Did, since}
+	}
 	var blocks []models.Block
-	if err := s.db.Raw(ctx, "SELECT * FROM blocks WHERE did = ? ORDER BY rev ASC", nil, urepo.Repo.Did).Scan(&blocks).Error; err != nil {
+	if err := s.db.Raw(ctx, query, nil, args...).Scan(&blocks).Error; err != nil {
 		return err
 	}
 
