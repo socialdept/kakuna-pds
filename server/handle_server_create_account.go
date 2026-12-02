@@ -15,6 +15,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/indigo/events"
 	"github.com/bluesky-social/indigo/util"
+	"github.com/haileyok/cocoon/identity"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/plc"
@@ -43,10 +44,11 @@ type ComAtprotoServerCreateAccountRequest struct {
 }
 
 type ComAtprotoServerCreateAccountResponse struct {
-	AccessJwt  string `json:"accessJwt"`
-	RefreshJwt string `json:"refreshJwt"`
-	Handle     string `json:"handle"`
-	Did        string `json:"did"`
+	AccessJwt  string           `json:"accessJwt"`
+	RefreshJwt string           `json:"refreshJwt"`
+	Handle     string           `json:"handle"`
+	Did        string           `json:"did"`
+	DidDoc     *identity.DidDoc `json:"didDoc,omitempty"`
 }
 
 func (s *Server) handleCreateAccount(e echo.Context) error {
@@ -294,11 +296,22 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		}
 	}()
 
+	// The DID document is optional in the response. A fresh resolution falls
+	// back to the cached document, and a failure of both leaves it out.
+	didDoc, err := s.fetchDidDoc(ctx, signupDid, true)
+	if err != nil {
+		if didDoc, err = s.fetchDidDoc(ctx, signupDid, false); err != nil {
+			logger.Warn("error resolving did doc", "did", signupDid, "error", err)
+			didDoc = nil
+		}
+	}
+
 	return e.JSON(200, ComAtprotoServerCreateAccountResponse{
 		AccessJwt:  sess.AccessToken,
 		RefreshJwt: sess.RefreshToken,
 		Handle:     request.Handle,
 		Did:        signupDid,
+		DidDoc:     didDoc,
 	})
 }
 
