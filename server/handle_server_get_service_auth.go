@@ -57,14 +57,16 @@ func (s *Server) handleServerGetServiceAuth(e echo.Context) error {
 		return helpers.InputError(e, to.StringPtr("may not generate auth tokens recursively"))
 	}
 
-	var maxExp int64
-	if req.Lxm != "" {
-		maxExp = now + (60 * 60)
-	} else {
-		maxExp = now + 60
+	badExpiration := func(msg string) error {
+		return e.JSON(400, map[string]string{"error": "BadExpiration", "message": msg})
 	}
-	if exp > maxExp {
-		return helpers.InputError(e, to.StringPtr("expiration too big. smoller please"))
+	switch diff := exp - now; {
+	case diff < 0:
+		return badExpiration("expiration is in past")
+	case diff > 60*60:
+		return badExpiration("cannot request a token with an expiration more than an hour in the future")
+	case req.Lxm == "" && diff > 60:
+		return badExpiration("cannot request a method-less token with an expiration more than a minute in the future")
 	}
 
 	repo := e.Get("repo").(*models.RepoActor)

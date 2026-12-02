@@ -143,3 +143,45 @@ func TestGetServiceAuthPermissions(t *testing.T) {
 		})
 	}
 }
+
+// TestGetServiceAuthExpiry answers BadExpiration for an expiry in the past, one more than an hour out, and a
+// method-less one more than a minute out, as the reference PDS does.
+func TestGetServiceAuthExpiry(t *testing.T) {
+	s := newTestServer(t)
+	account := s.createTestAccount(t, "expiry.pds.test")
+	repo, err := s.getRepoActorByDid(context.Background(), account.Did)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.echo = echo.New()
+	s.echo.Validator = newTestValidator()
+	s.addRoutes()
+	session, err := s.createSession(context.Background(), &repo.Repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	for _, tc := range []struct {
+		name, lxm string
+		exp       int64
+		want      int
+	}{
+		{"in the past", "app.bsky.feed.getTimeline", now - 60, 400},
+		{"more than an hour out", "app.bsky.feed.getTimeline", now + 7200, 400},
+		{"method-less more than a minute out", "", now + 120, 400},
+		{"within an hour", "app.bsky.feed.getTimeline", now + 1800, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := "/xrpc/com.atproto.server.getServiceAuth?" + url.Values{"aud": {"did:web:appview.test"}, "lxm": {tc.lxm}, "exp": {fmt.Sprint(tc.exp)}}.Encode()
+			r := httptest.NewRequest(http.MethodGet, target, nil)
+			r.Header.Set("Authorization", "Bearer "+session.AccessToken)
+			w := httptest.NewRecorder()
+			s.echo.ServeHTTP(w, r)
+			var res struct{ Error string }
+			json.Unmarshal(w.Body.Bytes(), &res)
+			if w.Code != tc.want || (tc.want == 400 && res.Error != "BadExpiration") {
+				t.Fatalf("got %d %s, want %d", w.Code, w.Body.String(), tc.want)
+			}
+		})
+	}
+}
