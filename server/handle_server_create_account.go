@@ -296,6 +296,15 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 			},
 		})
 
+		s.evtman.AddEvent(context.TODO(), &events.XRPCStreamEvent{
+			RepoAccount: &atproto.SyncSubscribeRepos_Account{
+				Active: true,
+				Did:    urepo.Did,
+				Seq:    time.Now().UnixMicro(), // TODO: no
+				Time:   time.Now().Format(util.ISO8601),
+			},
+		})
+
 		if err := s.emitRepoSync(context.TODO(), urepo.Did, rev, root); err != nil {
 			logger.Error("error emitting repo sync event", "error", err)
 		}

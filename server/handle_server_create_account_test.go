@@ -126,7 +126,7 @@ func TestCreateAccountStaging(t *testing.T) {
 					t.Fatalf("missing activation event: %v", types)
 				}
 			}
-			for _, want := range []string{"identity", "sync"} {
+			for _, want := range []string{"identity", "account", "sync"} {
 				if !contains(types, want) {
 					t.Fatalf("missing %q event after account creation; got %v", want, types)
 				}
