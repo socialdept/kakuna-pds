@@ -54,7 +54,7 @@ Conflicts should only come from hooks. Resolve them, then check every touch poin
 `git diff upstream/main...main` shows everything the fork changes at any time.
 
 ```sh
-docker build -t kakuna:dev .
+docker build -f kakuna-dev/Dockerfile -t kakuna:dev .
 bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev --env KAKUNA_DEV_MODE=true
 ```
 
@@ -69,12 +69,24 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | `KAKUNA_MAIL_WEBHOOK_URL` | Sends every email to this URL as a webhook in place of SMTP. |
 | `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
+| `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
 
 ### Development mode
 
 With `KAKUNA_DEV_MODE=true`, outbound requests may reach private and loopback addresses, `atproto-proxy` service
 endpoints may use plain `http`, OAuth clients may use `http` and hostnames such as `.test`, and lexicons may be fetched
 from any port. ditto's stub services live on a private Docker network over `http`, so ditto runs need it.
+
+### Development image
+
+`kakuna-dev/Dockerfile` builds the image ditto runs. It is the root Dockerfile plus a movable wall clock, for ditto's
+scenarios that need time to pass, such as token and session lifetimes. Never deploy it.
+
+Go reads the clock straight from the kernel, so libfaketime cannot move it, and Cocoon calls `time.Now` in too many
+places to hook. The development build adds `kakuna-dev/kakuna_clock.go` to the Go standard library's `time` package
+and one line to `time.Now`, which adds the offset from `KAKUNA_CLOCK_FILE`. The build stops if a Go upgrade moves the
+line it goes after. Only the wall clock moves, so timers keep real time. The image sets `KAKUNA_CLOCK_FILE` to
+`/clock/candidate` and carries the `ditto.clock` label that tells ditto it can move it.
 
 ### Mail webhook
 
