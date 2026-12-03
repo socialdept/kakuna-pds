@@ -107,13 +107,13 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 
 		token := strings.TrimSpace(strings.Replace(e.Request().Header.Get("authorization"), "Bearer ", "", 1))
 		if token == "" {
-			return helpers.UnauthorizedError(e, to.StringPtr("must authenticate to use an existing did"))
+			return e.JSON(401, map[string]string{"error": "AuthenticationRequired", "message": "must authenticate to use an existing did"}) // kakuna: the reference's name
 		}
 		authDid, err := s.validateServiceAuth(e.Request().Context(), token, "com.atproto.server.createAccount")
 
 		if err != nil {
 			logger.Warn("error validating authorization token", "endpoint", "com.atproto.server.createAccount", "error", err)
-			return helpers.UnauthorizedError(e, to.StringPtr("invalid authorization token"))
+			return kakunaServiceAuthError(e, err) // kakuna: the reference's name for each refusal
 		}
 
 		if authDid != signupDid {
