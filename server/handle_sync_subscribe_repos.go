@@ -237,7 +237,7 @@ func (s *Server) handleSyncSubscribeRepos(e echo.Context) error {
 	if since != nil && s.evtpersister != nil {
 		if oldest, newest, ok, err := s.evtpersister.EventSeqRange(ctx); err != nil {
 			logger.Error("unable to read retained event range", "err", err)
-		} else if ok && *since <= newest {
+		} else if ok && *since <= newest && *since != 0 { // kakuna: a cursor of 0 asks for the oldest event, so nothing is missing
 			switch {
 			case *since+1 < oldest:
 				// The consumer asked for events we have already pruned. The
