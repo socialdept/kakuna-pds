@@ -435,6 +435,7 @@ func (s *Server) issueScope(ctx context.Context, rawScope, userDid string) (stri
 		if err != nil || ps == nil {
 			continue
 		}
+		ps = kakunaBoundPermissionSet(sc.Nsid, sc.Aud, ps) // kakuna
 		for _, perm := range ps.Permissions {
 			switch perm.Resource {
 			case "repo":
