@@ -74,7 +74,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 			}
 			if verr.Field == "Email" {
 				// TODO: what is this supposed to be? `InvalidEmail` isn't listed in doc
-				return helpers.InputError(e, to.StringPtr("InvalidEmail"))
+				return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "This email address is not supported, please use a different email."}) // kakuna: the reference's answer
 			}
 
 			if verr.Field == "Handle" {
@@ -163,7 +163,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 	if err == nil && existingRepo.Did != signupDid {
-		return helpers.InputError(e, to.StringPtr("EmailNotAvailable"))
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Email already taken: " + request.Email}) // kakuna: the reference's answer
 	}
 
 	// Claim one invite use atomically before any account creation so that

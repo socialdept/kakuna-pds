@@ -54,14 +54,6 @@ expectations:
     status: differs
     reason: "GET on a procedure answers 401 Unauthorized, the reference 400 InvalidRequest."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
-  - scenario: server.accounts.create-account-refuses-an-email-that-is-taken
-    status: differs
-    reason: "A taken email answers EmailNotAvailable, the reference InvalidRequest."
-    match: { detail: "Lexicon: EmailNotAvailable is not declared*" }
-  - scenario: server.accounts.create-account-refuses-an-invalid-email
-    status: differs
-    reason: "An invalid email answers InvalidEmail, the reference InvalidRequest."
-    match: { detail: "Lexicon: InvalidEmail is not declared*" }
   - scenario: server.identity.resolve-handle-refuses-a-malformed-handle
     status: differs
     reason: "A malformed handle answers an unnamed error, the reference InvalidRequest."
