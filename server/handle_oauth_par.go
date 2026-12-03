@@ -62,7 +62,7 @@ func (s *Server) handleOauthPar(e echo.Context) error {
 	})
 	if err != nil {
 		logger.Error("error authenticating client", "client_id", parRequest.ClientID, "error", err)
-		return helpers.InputError(e, to.StringPtr(err.Error()))
+		return kakunaClientAuthError(e, err) // kakuna
 	}
 
 	if !client.IsRedirectURIAllowed(parRequest.RedirectURI) {

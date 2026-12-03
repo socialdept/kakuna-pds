@@ -60,7 +60,7 @@ func (p *Provider) AuthenticateClient(ctx context.Context, req AuthenticateClien
 
 	clientAuth, err := p.Authenticate(ctx, req, client)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, kakunaInvalidClient(err) // kakuna
 	}
 
 	return client, clientAuth, nil
