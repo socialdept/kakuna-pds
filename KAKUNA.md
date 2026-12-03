@@ -57,11 +57,12 @@ Conflicts should only come from hooks. Resolve them, then check every touch poin
 docker build -f kakuna-dev/Dockerfile -t kakuna:dev .
 bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev --env KAKUNA_DEV_MODE=true \
   --env KAKUNA_MOD_SERVICE_URL=https://ozone.ditto.test --env KAKUNA_MOD_SERVICE_DID=did:web:ozone.ditto.test \
-  --services ozone
+  --env KAKUNA_REPORT_SERVICE_URL=https://reports.ditto.test --env KAKUNA_REPORT_SERVICE_DID=did:web:reports.ditto.test \
+  --services ozone --services reports
 ```
 
-The moderation settings point at ditto's moderation service stand-in, and `--services ozone` tells ditto the build is
-set up with one, which Cocoon's candidate file cannot say.
+The moderation and report settings point at ditto's stand-ins for those services, and `--services` tells ditto the
+build is set up with them, which Cocoon's candidate file cannot say.
 
 A run that exits 0 means the fork still holds, and the sync branch is merged into `main` without squashing, so the
 upstream history stays intact. An `xpass` means upstream fixed something we expected to fail: remove its
