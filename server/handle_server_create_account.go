@@ -286,14 +286,8 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 			Handle: request.Handle,
 		}
 
-		if err := s.db.Create(ctx, &urepo, nil).Error; err != nil {
-			logger.Error("error inserting new repo", "error", err)
-			return helpers.ServerError(e, nil)
-		}
-
-		if err := s.db.Create(ctx, &actor, nil).Error; err != nil {
-			logger.Error("error inserting new actor", "error", err)
-			return helpers.ServerError(e, nil)
+		if err := s.kakunaInsertAccount(ctx, &urepo, actor); err != nil { // kakuna: one transaction, a race lost is a 400
+			return kakunaInsertAccountError(e, logger, err)
 		}
 	} else {
 		if err := s.db.Save(ctx, &actor, nil).Error; err != nil {
