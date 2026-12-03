@@ -13,11 +13,11 @@ import (
 
 // kakunaTakenError is a handle or email another account took between createAccount's availability checks and its
 // insert, when two requests for it race. Its code is the one the checks answer with.
-type kakunaTakenError struct{ code string }
+type kakunaTakenError struct{ code, message string }
 
 func (e *kakunaTakenError) Error() string { return e.code }
 
-// kakunaTakenCode gives HandleNotAvailable or EmailNotAvailable for a taken handle or email, or "".
+// kakunaTakenCode gives HandleNotAvailable for a taken handle, InvalidRequest for a taken email, or "".
 func kakunaTakenCode(err error) string {
 	var taken *kakunaTakenError
 	if errors.As(err, &taken) {
@@ -42,10 +42,10 @@ func (s *Server) kakunaInsertAccount(ctx context.Context, repo *models.Repo, act
 	}
 	var n int64
 	if s.db.Raw(ctx, "SELECT COUNT(*) FROM actors WHERE handle = ? AND did <> ?", nil, actor.Handle, actor.Did).Scan(&n).Error == nil && n > 0 {
-		return &kakunaTakenError{code: "HandleNotAvailable"}
+		return &kakunaTakenError{code: "HandleNotAvailable", message: "Handle already taken: " + actor.Handle}
 	}
 	if s.db.Raw(ctx, "SELECT COUNT(*) FROM repos WHERE email = ? AND did <> ?", nil, repo.Email, repo.Did).Scan(&n).Error == nil && n > 0 {
-		return &kakunaTakenError{code: "EmailNotAvailable"}
+		return &kakunaTakenError{code: "InvalidRequest", message: "Email already taken: " + repo.Email}
 	}
 	return err
 }
@@ -53,8 +53,9 @@ func (s *Server) kakunaInsertAccount(ctx context.Context, repo *models.Repo, act
 // kakunaInsertAccountError answers a failed kakunaInsertAccount: 400 with the check's code for a taken handle or email,
 // 500 otherwise.
 func kakunaInsertAccountError(e echo.Context, logger *slog.Logger, err error) error {
-	if code := kakunaTakenCode(err); code != "" {
-		return helpers.InputError(e, &code)
+	var taken *kakunaTakenError
+	if errors.As(err, &taken) {
+		return e.JSON(400, map[string]string{"error": taken.code, "message": taken.message})
 	}
 	logger.Error("error inserting new account", "error", err)
 	return helpers.ServerError(e, nil)

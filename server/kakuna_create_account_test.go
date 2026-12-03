@@ -15,7 +15,7 @@ func TestKakunaInsertAccountLosesRaceCleanly(t *testing.T) {
 		name, handle, email, code string
 	}{
 		{"handle", "taken.test", "new@example.com", "HandleNotAvailable"},
-		{"email", "new.test", "taken@example.com", "EmailNotAvailable"},
+		{"email", "new.test", "taken@example.com", "InvalidRequest"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestServer(t)
