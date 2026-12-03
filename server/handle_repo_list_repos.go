@@ -30,9 +30,9 @@ func (s *Server) handleListRepos(e echo.Context) error {
 
 	// Pages go by DID, and the cursor is the last DID of the page.
 	var repos []models.Repo
-	query, args := "SELECT * FROM repos ORDER BY did ASC LIMIT ?", []any{limit}
+	query, args := "SELECT * FROM repos WHERE length(root) > 0 ORDER BY did ASC LIMIT ?", []any{limit} // kakuna: a repo without a root is not listed yet
 	if cursor := e.QueryParam("cursor"); cursor != "" {
-		query, args = "SELECT * FROM repos WHERE did > ? ORDER BY did ASC LIMIT ?", []any{cursor, limit}
+		query, args = "SELECT * FROM repos WHERE length(root) > 0 AND did > ? ORDER BY did ASC LIMIT ?", []any{cursor, limit} // kakuna
 	}
 	if err := s.db.Raw(ctx, query, nil, args...).Scan(&repos).Error; err != nil {
 		return err
