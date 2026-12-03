@@ -18,8 +18,9 @@ import (
 )
 
 // The moderation service the PDS trusts, and the service reports go to, as the reference's PDS_MOD_SERVICE_* and
-// PDS_REPORT_SERVICE_* settings. Tokens the moderation service signs can call the admin methods and read taken-down
-// content. Reports go to the report service, and tools.ozone.* calls to the moderation service.
+// PDS_REPORT_SERVICE_* settings. Tokens the moderation service signs can call the moderator admin methods. Like the
+// reference, they do not open taken-down or deactivated content to sync, which only the admin password does. Reports go
+// to the report service, and tools.ozone.* calls to the moderation service.
 type kakunaModerationConfig struct {
 	mod, report *kakunaService
 	// resolveDoc fetches a DID document. fresh skips the cache, for a retry after a key rotation.
@@ -205,25 +206,6 @@ func (s *Server) kakunaModServiceAuth(e echo.Context, next echo.HandlerFunc) err
 	}
 	e.Set("modService", iss)
 	return next(e)
-}
-
-// kakunaIsModService reports whether the request carries a valid moderation service token for the method called, so
-// a read of taken-down or deactivated content can go ahead, as the reference's authorizationOrModService allows.
-// A token from anyone else is checked no further than its issuer, with no network call.
-func (s *Server) kakunaIsModService(e echo.Context) bool {
-	if iss, ok := e.Get("modService").(string); ok && iss != "" {
-		return true
-	}
-	token, ok := kakunaBearer(e)
-	if !ok {
-		return false
-	}
-	iss, err := s.kakunaVerifyModServiceToken(e.Request().Context(), token, kakunaNsid(e))
-	if err != nil {
-		return false
-	}
-	e.Set("modService", iss)
-	return true
 }
 
 // kakunaModerationProxy picks the service for a call with no atproto-proxy header, as the reference's
