@@ -54,10 +54,6 @@ expectations:
     status: differs
     reason: "GET on a procedure answers 401 Unauthorized, the reference 400 InvalidRequest."
     match: { detail: "Lexicon: Unauthorized is not declared*" }
-  - scenario: server.identity.resolve-handle-refuses-a-malformed-handle
-    status: differs
-    reason: "A malformed handle answers an unnamed error, the reference InvalidRequest."
-    match: { detail: "Lexicon: Invalid handle. is not declared*" }
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
     reason: "A cursor ahead of the server gets no FutureCursor error frame. Cocoon keeps the subscription open on purpose, since its event sequence can move backwards after a reset or restore, and a relay that gets FutureCursor marks the host idle."

@@ -21,12 +21,12 @@ func (s *Server) handleResolveHandle(e echo.Context) error {
 	handle := e.QueryParam("handle")
 
 	if handle == "" {
-		return helpers.InputError(e, to.StringPtr("Handle must be supplied in request."))
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": `Params must have the property "handle"`}) // kakuna: the message was sent as the error name
 	}
 
 	parsed, err := syntax.ParseHandle(handle)
 	if err != nil {
-		return helpers.InputError(e, to.StringPtr("Invalid handle."))
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Invalid handle."}) // kakuna: the message was sent as the error name
 	}
 
 	if actor, err := s.getActorByHandle(e.Request().Context(), parsed.Normalize().String()); err == nil {
