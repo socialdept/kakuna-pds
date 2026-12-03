@@ -19,6 +19,9 @@ import (
 )
 
 func (s *Server) getAtprotoProxyEndpointFromRequest(e echo.Context) (string, string, string, error) {
+	if endpoint, svcDid, svc, ok := s.kakunaModerationProxy(e); ok { // kakuna
+		return endpoint, svcDid, svc, nil // kakuna
+	} // kakuna
 	svc := e.Request().Header.Get("atproto-proxy")
 	if svc == "" && s.config.FallbackProxy != "" {
 		svc = s.config.FallbackProxy

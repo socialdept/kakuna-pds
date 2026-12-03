@@ -5,6 +5,7 @@ import "github.com/labstack/echo/v4"
 // kakunaRoutes registers the methods kakuna adds. It runs before the catch-all proxy route, which would otherwise
 // answer them.
 func (s *Server) kakunaRoutes() {
+	s.kakunaModeration()
 	admin, moderator := s.handleAdminMiddleware, s.handleModeratorMiddleware
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfo", s.kakunaAdminGetAccountInfo, moderator)
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfos", s.kakunaAdminGetAccountInfos, moderator)

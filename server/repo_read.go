@@ -52,7 +52,7 @@ func (s *Server) handleRepoReadMiddleware(next echo.HandlerFunc) echo.HandlerFun
 		if repo.Repo.TakenDown() {
 			// A taken-down account's repo is hidden from everyone, its owner
 			// included, except the admin.
-			if s.isAdminBasicAuth(e) {
+			if s.isAdminBasicAuth(e) || s.kakunaIsModService(e) { // kakuna
 				return allow(e)
 			}
 			return helpers.InputError(e, to.StringPtr("RepoTakendown"))
@@ -65,6 +65,9 @@ func (s *Server) handleRepoReadMiddleware(next echo.HandlerFunc) echo.HandlerFun
 		if !syncRead || e.Request().Header.Get("Authorization") == "" {
 			return deny()
 		}
+		if s.kakunaIsModService(e) { // kakuna
+			return allow(e)
+		} // kakuna
 		if _, _, ok := e.Request().BasicAuth(); ok {
 			if s.isAdminBasicAuth(e) {
 				return allow(e)

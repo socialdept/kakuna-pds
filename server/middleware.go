@@ -40,8 +40,7 @@ func (s *Server) handleModeratorMiddleware(next echo.HandlerFunc) echo.HandlerFu
 	admin := s.handleAdminMiddleware(next)
 	return func(e echo.Context) error {
 		if strings.HasPrefix(e.Request().Header.Get("authorization"), "Bearer ") {
-			// TODO: accept service auth from a configured moderation service (ozone)
-			return e.JSON(401, map[string]string{"error": "UntrustedIss"})
+			return s.kakunaModServiceAuth(e, next) // kakuna
 		}
 		return admin(e)
 	}

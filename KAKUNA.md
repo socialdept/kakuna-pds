@@ -55,8 +55,13 @@ Conflicts should only come from hooks. Resolve them, then check every touch poin
 
 ```sh
 docker build -f kakuna-dev/Dockerfile -t kakuna:dev .
-bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev --env KAKUNA_DEV_MODE=true
+bun ~/Developer/ditto/src/cli.ts ci cocoon --image kakuna:dev --env KAKUNA_DEV_MODE=true \
+  --env KAKUNA_MOD_SERVICE_URL=https://ozone.ditto.test --env KAKUNA_MOD_SERVICE_DID=did:web:ozone.ditto.test \
+  --services ozone
 ```
+
+The moderation settings point at ditto's moderation service stand-in, and `--services ozone` tells ditto the build is
+set up with one, which Cocoon's candidate file cannot say.
 
 A run that exits 0 means the fork still holds, and the sync branch is merged into `main` without squashing, so the
 upstream history stays intact. An `xpass` means upstream fixed something we expected to fail: remove its
@@ -68,6 +73,10 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | --- | --- |
 | `KAKUNA_MAIL_WEBHOOK_URL` | Sends every email to this URL as a webhook in place of SMTP. |
 | `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
+| `KAKUNA_MOD_SERVICE_URL` | The moderation service (Ozone) the PDS trusts, like the reference's `PDS_MOD_SERVICE_URL`. Needs `KAKUNA_MOD_SERVICE_DID`. |
+| `KAKUNA_MOD_SERVICE_DID` | The moderation service's DID. Its tokens can call the admin methods and read taken-down content, and `tools.ozone.*` calls go to it. |
+| `KAKUNA_REPORT_SERVICE_URL` | Where `com.atproto.moderation.createReport` goes, like `PDS_REPORT_SERVICE_URL`. Defaults to the moderation service. Needs `KAKUNA_REPORT_SERVICE_DID`. |
+| `KAKUNA_REPORT_SERVICE_DID` | The report service's DID. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
 
