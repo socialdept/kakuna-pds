@@ -54,7 +54,7 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 
 		authheader := e.Request().Header.Get("authorization")
 		if authheader == "" {
-			return e.JSON(401, map[string]string{"error": "Unauthorized"})
+			return e.JSON(401, map[string]string{"error": "AuthMissing", "message": "Authentication Required"}) // kakuna: the reference's name
 		}
 
 		pts := strings.Split(authheader, " ")
@@ -280,7 +280,7 @@ func (s *Server) handleOauthSessionMiddleware(next echo.HandlerFunc) echo.Handle
 
 		authheader := e.Request().Header.Get("authorization")
 		if authheader == "" {
-			return e.JSON(401, map[string]string{"error": "Unauthorized"})
+			return e.JSON(401, map[string]string{"error": "AuthMissing", "message": "Authentication Required"}) // kakuna: the reference's name
 		}
 
 		pts := strings.Split(authheader, " ")
