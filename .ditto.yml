@@ -46,10 +46,9 @@ expectations:
     status: differs
     reason: "describeRepo of an account that has not moved in yet answers RepoNotFound, which describeRepo does not declare."
     match: { detail: "Lexicon: RepoNotFound is not declared*" }
-  - scenario: oauth.flow.a-session-with-only-the-atproto-scope-cannot-write-or-read-the-email
-    status: differs
-    reason: "A missing scope answers insufficient_scope, the reference ScopeMissingError."
-    match: { detail: "Lexicon: insufficient_scope is not declared*" }
+  - scenario: oauth.flow.an-access-token-lives-less-than-30-minutes
+    status: fail
+    reason: "Access tokens are issued with expires_in 3599, kept at 60 minutes on purpose. The OAuth spec says access tokens should live less than 30 minutes."
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
     reason: "A cursor ahead of the server gets no FutureCursor error frame. Cocoon keeps the subscription open on purpose, since its event sequence can move backwards after a reset or restore, and a relay that gets FutureCursor marks the host idle."
