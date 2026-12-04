@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,8 +86,15 @@ func newSubscribeTestServer(t *testing.T) *Server {
 func startSubscribeReposServer(t *testing.T, s *Server) string {
 	t.Helper()
 
+	// Close does not wait for hijacked websockets, so cleanup waits for the handlers
+	// itself. One still running would race the next test's change to wsWriteTimeout.
+	var handlers sync.WaitGroup
 	e := echo.New()
-	e.GET("/xrpc/com.atproto.sync.subscribeRepos", s.handleSyncSubscribeRepos)
+	e.GET("/xrpc/com.atproto.sync.subscribeRepos", func(c echo.Context) error {
+		handlers.Add(1)
+		defer handlers.Done()
+		return s.handleSyncSubscribeRepos(c)
+	})
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -94,7 +102,7 @@ func startSubscribeReposServer(t *testing.T, s *Server) string {
 	}
 	srv := &http.Server{Handler: e}
 	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	t.Cleanup(func() { _ = srv.Close(); handlers.Wait() })
 
 	return "ws://" + ln.Addr().String() + "/xrpc/com.atproto.sync.subscribeRepos"
 }
