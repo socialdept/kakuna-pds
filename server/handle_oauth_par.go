@@ -64,6 +64,9 @@ func (s *Server) handleOauthPar(e echo.Context) error {
 		logger.Error("error authenticating client", "client_id", parRequest.ClientID, "error", err)
 		return kakunaClientAuthError(e, err) // kakuna
 	}
+	if handled, err := s.kakunaParLimited(e, parRequest.ClientID, clientAuth); handled { // kakuna
+		return err
+	} // kakuna
 
 	if !client.IsRedirectURIAllowed(parRequest.RedirectURI) {
 		logger.Error("redirect_uri is not registered for client", "client_id", parRequest.ClientID, "redirect_uri", parRequest.RedirectURI)

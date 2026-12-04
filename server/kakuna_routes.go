@@ -6,6 +6,8 @@ import "github.com/labstack/echo/v4"
 // answer them.
 func (s *Server) kakunaRoutes() {
 	s.kakunaModeration()
+	s.echo.IPExtractor = s.kakunaIPExtractor()
+	s.echo.Use(s.kakunaRateLimitMiddleware)
 	admin, moderator := s.handleAdminMiddleware, s.handleModeratorMiddleware
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfo", s.kakunaAdminGetAccountInfo, moderator)
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfos", s.kakunaAdminGetAccountInfos, moderator)

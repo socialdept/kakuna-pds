@@ -23,6 +23,7 @@ const (
 
 // authorizeEndpoint applies endpoint policy after authentication, before handler execution.
 func (s *Server) authorizeEndpoint(e echo.Context, next echo.HandlerFunc) error {
+	next = s.kakunaRateLimitAfterAuth(next) // kakuna
 	kind, ok := e.Get("credentialKind").(credentialKind)
 	if !ok {
 		return helpers.InvalidTokenError(e)

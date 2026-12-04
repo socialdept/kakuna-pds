@@ -78,8 +78,40 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | `KAKUNA_MOD_SERVICE_DID` | The moderation service's DID. Its tokens can call the moderator admin methods, and `tools.ozone.*` calls go to it. |
 | `KAKUNA_REPORT_SERVICE_URL` | Where `com.atproto.moderation.createReport` goes, like `PDS_REPORT_SERVICE_URL`. Defaults to the moderation service. Needs `KAKUNA_REPORT_SERVICE_DID`. |
 | `KAKUNA_REPORT_SERVICE_DID` | The report service's DID. |
+| `KAKUNA_RATE_LIMITS_ENABLED` | Turns on the reference's rate limits, like `PDS_RATE_LIMITS_ENABLED`. Off by default. See Rate limits. |
+| `KAKUNA_RATE_LIMIT_BYPASS_KEY` | A request with this value in its `x-ratelimit-bypass` header is not limited, like `PDS_RATE_LIMIT_BYPASS_KEY`. |
+| `KAKUNA_RATE_LIMIT_BYPASS_IPS` | Comma-separated addresses that are not limited, like `PDS_RATE_LIMIT_BYPASS_IPS`. A CIDR range counts as its first address only, as in the reference. |
+| `KAKUNA_DISABLE_IP_RATE_LIMITS` | Turns off the limits keyed by address alone, like `PDS_DISABLE_IP_RATE_LIMITS`. |
+| `KAKUNA_TRUSTED_PROXIES` | Comma-separated proxies trusted to give the client address in `X-Forwarded-For`, like `PDS_TRUSTED_PROXIES`: addresses, CIDR ranges and the `loopback`, `linklocal` and `uniquelocal` presets. Defaults to the three presets, plus the bypass addresses when limits are on. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
+
+### Rate limits
+
+With `KAKUNA_RATE_LIMITS_ENABLED=true`, kakuna applies the reference PDS's limits. Counts are kept in memory, so they
+reset when the PDS restarts and are not shared between instances. A call over a limit is answered 429
+`RateLimitExceeded` with `Retry-After`, and limited calls carry `RateLimit-Limit`, `-Remaining`, `-Reset` and `-Policy`.
+
+| Limit | Window | Points | Counted by |
+| --- | --- | --- | --- |
+| Every XRPC call except `sync.getRepo` | 5 min | 3000 | address |
+| `sync.getRepo` | 5 min | 6000 | address |
+| `createSession` | 5 min, 1 day | 30, 300 | identifier and address |
+| `createAccount` | 5 min | 100 | address |
+| `requestPasswordReset` | 1 hour, 1 day | 15, 50 | address |
+| `resetPassword`, `server.deleteAccount` | 5 min | 50 | address |
+| `identity.updateHandle` | 5 min, 1 day | 10, 50 | account |
+| `requestAccountDelete`, `requestEmailConfirmation`, `requestEmailUpdate` | 1 hour, 1 day | 5, 15 | account |
+| `repo.uploadBlob` | 1 day | 1000 | account |
+| Repo writes, shared | 1 hour, 1 day | 5000, 35000 | account. A create costs 3, an update 2, a delete 1 |
+| Space and memberspace writes, shared | 1 hour, 1 day | 5000, 35000 | account, the same costs |
+| OAuth sign-in | 5 min, 1 day | 25, 50 | identifier and address |
+| OAuth sign-in | 5 min | 100 | address |
+| OAuth PAR, client that authenticates | 5 min | 3000 | client |
+| OAuth PAR, public client | 5 min | 50 | client and address |
+
+The client address comes from `X-Forwarded-For` only when the request arrives from a trusted proxy, set by
+`KAKUNA_TRUSTED_PROXIES`. This applies with limits off too.
 
 ### Development mode
 

@@ -297,6 +297,10 @@ func (s *Server) handleAccountSigninPost(e echo.Context) error {
 		return e.Redirect(303, signinPath(req.QueryParams))
 	}
 
+	if msg := s.kakunaSigninLimited(e, req.Username); msg != "" { // kakuna
+		return back(msg)
+	} // kakuna
+
 	repo, err := s.lookupSigninRepo(ctx, req.Username)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
