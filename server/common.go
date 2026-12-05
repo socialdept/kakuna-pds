@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings" // kakuna
 
 	"github.com/haileyok/cocoon/models"
 	"gorm.io/gorm"
@@ -9,7 +10,7 @@ import (
 
 func (s *Server) getActorByHandle(ctx context.Context, handle string) (*models.Actor, error) {
 	var actor models.Actor
-	if err := s.db.First(ctx, &actor, models.Actor{Handle: handle}).Error; err != nil {
+	if err := s.db.First(ctx, &actor, models.Actor{Handle: strings.ToLower(handle)}).Error; err != nil { // kakuna: handles are not case-sensitive
 		return nil, err
 	}
 	if actor.Did == "" {

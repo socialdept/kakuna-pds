@@ -24,6 +24,9 @@ func (s *Server) handleDescribeRepo(e echo.Context) error {
 	logger := s.logger.With("name", "handleDescribeRepo")
 
 	did := e.QueryParam("repo")
+	if actor, err := s.getActorByHandle(ctx, did); err == nil { // kakuna: repo may be a handle, as the lexicon allows
+		did = actor.Did // kakuna
+	} // kakuna
 	repo, err := s.getRepoActorByDid(ctx, did)
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
