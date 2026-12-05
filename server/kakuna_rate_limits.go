@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/haileyok/cocoon/oauth/provider"
@@ -73,7 +74,7 @@ type kakunaLimitStatus struct {
 func (st kakunaLimitStatus) exceeded() bool { return st.remaining < 0 }
 
 type kakunaRateLimiter struct {
-	cfg       kakunaRateLimitConfig
+	cfg       atomic.Pointer[kakunaRateLimitConfig]
 	now       func() time.Time
 	mu        sync.Mutex
 	windows   map[string]*kakunaWindow
@@ -81,8 +82,13 @@ type kakunaRateLimiter struct {
 }
 
 func newKakunaRateLimiter(c kakunaRateLimitConfig) *kakunaRateLimiter {
-	return &kakunaRateLimiter{cfg: c, now: time.Now, windows: map[string]*kakunaWindow{}}
+	l := &kakunaRateLimiter{now: time.Now, windows: map[string]*kakunaWindow{}}
+	l.cfg.Store(&c)
+	return l
 }
+
+// config is the limits in force. updateSettings swaps them while calls are counted, and the counts carry over.
+func (l *kakunaRateLimiter) config() *kakunaRateLimitConfig { return l.cfg.Load() }
 
 func (l *kakunaRateLimiter) consume(limit kakunaLimit, key string, points int) kakunaLimitStatus {
 	l.mu.Lock()
@@ -127,7 +133,7 @@ func (s *Server) kakunaRateLimits() *kakunaRateLimiter {
 // "trust proxy": loopback, link-local and private addresses plus the bypass addresses by default, or the
 // KAKUNA_TRUSTED_PROXIES list, which takes addresses, CIDR ranges and the loopback, linklocal and uniquelocal presets.
 func (s *Server) kakunaIPExtractor() echo.IPExtractor {
-	c := s.kakunaRateLimits().cfg
+	c := *s.kakunaRateLimits().config()
 	if len(c.trustedProxies) == 0 {
 		opts := []echo.TrustOption{}
 		if c.enabled {
@@ -273,11 +279,11 @@ func kakunaPeekBody(e echo.Context) []byte {
 }
 
 func (l *kakunaRateLimiter) bypassed(e echo.Context) bool {
-	if l.cfg.bypassKey != "" && e.Request().Header.Get("x-ratelimit-bypass") == l.cfg.bypassKey {
+	if l.config().bypassKey != "" && e.Request().Header.Get("x-ratelimit-bypass") == l.config().bypassKey {
 		return true
 	}
 	ip := e.RealIP()
-	for _, b := range l.cfg.bypassIPs {
+	for _, b := range l.config().bypassIPs {
 		if b == ip {
 			return true
 		}
@@ -334,13 +340,13 @@ func (s *Server) kakunaRateLimitMiddleware(next echo.HandlerFunc) echo.HandlerFu
 	return func(e echo.Context) error {
 		l := s.kakunaRateLimits()
 		path := e.Request().URL.Path
-		if !l.cfg.enabled || !strings.HasPrefix(path, "/xrpc/") || e.Request().Method == "OPTIONS" || l.bypassed(e) {
+		if !l.config().enabled || !strings.HasPrefix(path, "/xrpc/") || e.Request().Method == "OPTIONS" || l.bypassed(e) {
 			return next(e)
 		}
 		nsid := strings.TrimPrefix(path, "/xrpc/")
 		ip := e.RealIP()
 		var statuses []kakunaLimitStatus
-		if !l.cfg.disableIP {
+		if !l.config().disableIP {
 			if nsid != "com.atproto.sync.getRepo" {
 				statuses = append(statuses, l.consume(kakunaGlobalIP, ip, 1))
 			}
@@ -370,7 +376,7 @@ func (s *Server) kakunaRateLimitAfterAuth(next echo.HandlerFunc) echo.HandlerFun
 	return func(e echo.Context) error {
 		l := s.kakunaRateLimits()
 		did, _ := e.Get("did").(string)
-		if !l.cfg.enabled || did == "" || l.bypassed(e) {
+		if !l.config().enabled || did == "" || l.bypassed(e) {
 			return next(e)
 		}
 		nsid := strings.TrimPrefix(e.Request().URL.Path, "/xrpc/")
@@ -404,7 +410,7 @@ var kakunaSigninLimits = struct{ identifierIP, ip []kakunaLimit }{
 // kakunaSigninLimited counts a sign-in attempt and gives the message to show when it is over a limit.
 func (s *Server) kakunaSigninLimited(e echo.Context, identifier string) string {
 	l := s.kakunaRateLimits()
-	if !l.cfg.enabled {
+	if !l.config().enabled {
 		return ""
 	}
 	ip := e.RealIP()
@@ -433,7 +439,7 @@ var (
 // kakunaParLimited counts a pushed authorization request. handled is true when it answered 429.
 func (s *Server) kakunaParLimited(e echo.Context, clientID string, auth *provider.ClientAuth) (bool, error) {
 	l := s.kakunaRateLimits()
-	if !l.cfg.enabled || auth == nil {
+	if !l.config().enabled || auth == nil {
 		return false, nil
 	}
 	var st kakunaLimitStatus
