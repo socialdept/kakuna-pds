@@ -38,6 +38,7 @@ func main() {
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "addr",
+				Usage:   "TCP listen address, or unix:/path/to/socket for a Unix domain socket",
 				Value:   ":8080",
 				EnvVars: []string{"COCOON_ADDR"},
 			},
@@ -91,12 +92,6 @@ func main() {
 				Name:    "admin-password",
 				EnvVars: []string{"COCOON_ADMIN_PASSWORD"},
 			},
-			&cli.Int64Flag{
-				Name:    "blob-upload-limit",
-				Usage:   "largest blob uploadBlob accepts, in bytes, or 0 for no limit",
-				EnvVars: []string{"COCOON_BLOB_UPLOAD_LIMIT"},
-				Value:   300 * 1024 * 1024,
-			},
 			&cli.BoolFlag{
 				Name:    "require-invite",
 				EnvVars: []string{"COCOON_REQUIRE_INVITE"},
@@ -106,6 +101,12 @@ func main() {
 				Name:    "agent-principals",
 				Usage:   "DIDs of accounts here that may create agent accounts (at.hailey.cocoon.createAgent)",
 				EnvVars: []string{"COCOON_AGENT_PRINCIPALS"},
+			},
+			&cli.Int64Flag{
+				Name:    "blob-upload-limit",
+				Usage:   "maximum bytes per ordinary blob upload (0 uses the default)",
+				EnvVars: []string{"COCOON_BLOB_UPLOAD_LIMIT"},
+				Value:   server.DefaultBlobUploadLimit,
 			},
 			&cli.IntFlag{
 				Name:    "agents-per-hour",
@@ -292,7 +293,6 @@ var runServe = &cli.Command{
 			Relays:          cmd.StringSlice("relays"),
 			AdminPassword:   cmd.String("admin-password"),
 			RequireInvite:   cmd.Bool("require-invite"),
-			BlobUploadLimit: cmd.Int64("blob-upload-limit"),
 			AgentPrincipals: cmd.StringSlice("agent-principals"),
 			AgentsPerHour:   cmd.Int("agents-per-hour"),
 			SmtpUser:        cmd.String("smtp-user"),
@@ -313,6 +313,7 @@ var runServe = &cli.Command{
 			},
 			SessionSecret:     cmd.String("session-secret"),
 			SessionCookieKey:  cmd.String("session-cookie-key"),
+			BlobUploadLimit:   cmd.Int64("blob-upload-limit"),
 			BlockstoreVariant: server.MustReturnBlockstoreVariant(cmd.String("blockstore-variant")),
 			FallbackProxy:     cmd.String("fallback-proxy"),
 			PlcURL:            cmd.String("plc-url"),

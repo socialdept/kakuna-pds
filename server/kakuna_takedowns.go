@@ -44,15 +44,8 @@ func kakunaForgetTakedowns(ctx context.Context, tx *db.DB, did string) error {
 		(SELECT 1 FROM blobs b WHERE b.did = kakuna_blob_takedowns.did AND b.cid = kakuna_blob_takedowns.cid)`, nil, did).Error
 }
 
-// kakunaRefuseBlobUpload removes the row an upload of a taken-down blob made and refuses it, as the reference does.
-func (s *Server) kakunaRefuseBlobUpload(e echo.Context, blobID uint) error {
-	ctx := e.Request().Context()
-	if err := s.db.Exec(ctx, "DELETE FROM blob_parts WHERE blob_id = ?", nil, blobID).Error; err != nil {
-		s.logger.Error("error removing a refused blob", "error", err)
-	}
-	if err := s.db.Exec(ctx, "DELETE FROM blobs WHERE id = ?", nil, blobID).Error; err != nil {
-		s.logger.Error("error removing a refused blob", "error", err)
-	}
+// kakunaRefuseBlobUpload refuses an upload of a taken-down blob, as the reference does.
+func (s *Server) kakunaRefuseBlobUpload(e echo.Context) error {
 	return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Blob has been takendown, cannot re-upload"})
 }
 

@@ -39,6 +39,16 @@ func (s *Server) handleResolveHandle(e echo.Context) error {
 		return helpers.InputError(e, to.StringPtr("HandleNotFound"))
 	}
 
+	if actor, err := s.getActorByHandle(e.Request().Context(), parsed.Normalize().String()); err == nil {
+		return e.JSON(200, Resp{Did: actor.Did})
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		logger.Error("error looking up handle", "error", err)
+		return helpers.ServerError(e, nil)
+	}
+	if s.isServiceHandle(parsed.Normalize().String()) {
+		return helpers.InputError(e, to.StringPtr("HandleNotFound"))
+	}
+
 	ctx := context.WithValue(e.Request().Context(), "skip-cache", true)
 	did, err := s.passport.ResolveHandle(ctx, parsed.String())
 	if err != nil {

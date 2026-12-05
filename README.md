@@ -123,6 +123,18 @@ COCOON_DB_NAME="/data/cocoon/cocoon.db"
 
 > **Note**: When using PostgreSQL, database backups to S3 are not handled by Cocoon. Use `pg_dump` or your database provider's backup solution instead.
 
+#### Listener Configuration
+
+`COCOON_ADDR` (or `--addr`) selects the HTTP listener. By default it is the TCP address `:8080`. To serve on a Unix domain socket instead, prefix the path with `unix:` — this replaces the TCP listener rather than adding to it, which is useful when a reverse proxy runs on the same host:
+
+```bash
+COCOON_ADDR="unix:/run/cocoon/cocoon.sock"
+```
+
+The socket's parent directory must exist and be writable, and the reverse proxy must have permission to connect to the socket. A stale socket left behind by an unclean shutdown is replaced on startup. A socket that is still in use and an existing regular file at the path are errors.
+
+> **Note**: The bundled Docker Compose files set `COCOON_ADDR` to `:8080` and proxy and health-check over TCP. To use a socket there, override `COCOON_ADDR`, share a socket directory between the Cocoon and Caddy containers, point Caddy at `unix//path/to/socket`, and change the health check.
+
 #### Handle Domains
 
 By default, handles live under the hostname (`alice.your-domain.com`). To use a separate domain for handles:
@@ -134,6 +146,8 @@ COCOON_HANDLE_DOMAINS=".example.social"
 
 > **Note**: The bundled Caddyfiles cover the hostname and `*.<hostname>`. For another handle domain, add it to the site address (`*.example.social`) and point a wildcard DNS record for it at the server.
 
+> **Note**: Handles are verified over HTTPS at `https://<handle>/.well-known/atproto-did`, so each handle domain needs a wildcard DNS record pointing at the server, including the default `*.<hostname>`. The bundled Docker Compose files don't pass `COCOON_HANDLE_DOMAINS` through; add it to the `cocoon` service's `environment` when you set it.
+
 #### SMTP Email Settings
 ```bash
 COCOON_SMTP_USER="your-smtp-username"
@@ -143,6 +157,23 @@ COCOON_SMTP_PORT="587"
 COCOON_SMTP_EMAIL="noreply@example.com"
 COCOON_SMTP_NAME="Cocoon PDS"
 ```
+
+#### Blob Upload Limit
+
+`com.atproto.repo.uploadBlob` accepts at most 300 MiB (314,572,800 bytes) per
+file by default, including requests without a Content-Length header. This
+matches the limit the official PDS installer configures, which leaves room for
+video uploads forwarded by the video service. Set `COCOON_BLOB_UPLOAD_LIMIT` or `--blob-upload-limit`
+to a positive byte count to change it; zero uses the default and negative values
+are rejected. Larger uploads return `BlobTooLarge`. This setting does not apply
+to Spaces uploads or repository imports.
+
+Uploads spool to temporary files before persistence, so allow temporary disk
+space for concurrent uploads. Database-backed blob metadata and parts commit
+together. S3 objects are not deleted on failure: a lost upload or commit
+acknowledgment could otherwise cause a successful upload to be deleted.
+Failed S3 publication can therefore leave an unreferenced object. This is not
+crash-safe cleanup, a total storage quota, or a rate limit.
 
 #### S3 Storage
 

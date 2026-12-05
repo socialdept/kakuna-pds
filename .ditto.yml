@@ -8,11 +8,14 @@ oauth:
     steps:
       # Not signed in, so the authorize page sends the browser to the sign-in form, keeping the request in the query.
       - get: '{oauth.authorize_url}'
+      # A browser sends Origin on a form POST, and the consent form refuses one without it.
       - post: '{response.location}'
+        headers: { origin: '{oauth.issuer}' }
         form: { username: '{account.handle}', password: '{account.password}', query_params: '{response.location.query}' }
       # Signing in sends it back to the consent page.
       - get: '{response.location}'
       - post: /oauth/authorize
+        headers: { origin: '{oauth.issuer}' }
         form: { request_uri: '{oauth.request_uri}', accept_or_reject: '{oauth.consent}' }
 
 expectations:
