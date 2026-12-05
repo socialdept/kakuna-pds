@@ -925,7 +925,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 	// Closing the server also closes its listeners, which unlinks the unix
 	// socket. Without this the socket would be left behind on a clean shutdown.
-	if err := s.httpd.Close(); err != nil {
+	if err := s.kakunaShutdown(); err != nil { // kakuna: finish the requests in flight first
 		logger.Error("error closing http server", "err", err)
 	}
 	if httpErr != nil {

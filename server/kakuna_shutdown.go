@@ -1,0 +1,126 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/labstack/echo/v4"
+)
+
+// Graceful shutdown. When the PDS is asked to stop, it stops accepting connections, lets the requests in flight finish,
+// sends every firehose subscriber a close frame and waits for the background workers, all within
+// KAKUNA_SHUTDOWN_TIMEOUT. Whatever is still running then is closed.
+
+// kakunaDefaultShutdownTimeout fits inside Docker's default ten seconds between SIGTERM and SIGKILL.
+const kakunaDefaultShutdownTimeout = 8 * time.Second
+
+func kakunaShutdownTimeout(getenv func(string) string) time.Duration {
+	v := strings.TrimSpace(getenv("KAKUNA_SHUTDOWN_TIMEOUT"))
+	if n, err := strconv.ParseFloat(v, 64); err == nil && n > 0 {
+		return time.Duration(n * float64(time.Second))
+	}
+	return kakunaDefaultShutdownTimeout
+}
+
+// kakunaShutdownState tracks the websockets. net/http hands a websocket's connection over to its handler, so Shutdown
+// neither waits for it nor tells it to stop.
+type kakunaShutdownState struct {
+	mu      sync.Mutex
+	closing bool
+	stop    chan struct{}
+	sockets sync.WaitGroup
+}
+
+var kakunaShutdownStates sync.Map
+
+func (s *Server) kakunaShutdownState() *kakunaShutdownState {
+	st, _ := kakunaShutdownStates.LoadOrStore(s, &kakunaShutdownState{stop: make(chan struct{})})
+	return st.(*kakunaShutdownState)
+}
+
+// kakunaWebsocketMiddleware ends a websocket's request context when the server shuts down, so its handler sends the
+// close frame and returns, and counts the handler so shutdown can wait for it. A websocket opened during shutdown is
+// refused.
+func (s *Server) kakunaWebsocketMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(e echo.Context) error {
+		if !strings.EqualFold(e.Request().Header.Get("Upgrade"), "websocket") {
+			return next(e)
+		}
+		st := s.kakunaShutdownState()
+		st.mu.Lock()
+		if st.closing {
+			st.mu.Unlock()
+			return e.JSON(http.StatusServiceUnavailable, map[string]string{"error": "ServiceUnavailable", "message": "the server is shutting down"})
+		}
+		st.sockets.Add(1)
+		st.mu.Unlock()
+		defer st.sockets.Done()
+
+		ctx, cancel := context.WithCancel(e.Request().Context())
+		defer cancel()
+		go func() {
+			select {
+			case <-st.stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		e.SetRequest(e.Request().WithContext(ctx))
+		return next(e)
+	}
+}
+
+// kakunaShutdown stops the HTTP server gracefully, in place of closing it outright.
+func (s *Server) kakunaShutdown() error {
+	ctx, cancel := context.WithTimeout(context.Background(), kakunaShutdownTimeout(os.Getenv))
+	defer cancel()
+	logger := s.logger.With("name", "shutdown")
+	logger.Info("shutting down, finishing requests in flight")
+
+	st := s.kakunaShutdownState()
+	st.mu.Lock()
+	if !st.closing {
+		st.closing = true
+		close(st.stop)
+	}
+	st.mu.Unlock()
+
+	err := s.httpd.Shutdown(ctx)
+
+	sockets := make(chan struct{})
+	go func() {
+		st.sockets.Wait()
+		close(sockets)
+	}()
+	select {
+	case <-sockets:
+	case <-ctx.Done():
+	}
+
+	if err != nil || ctx.Err() != nil {
+		logger.Warn("shutdown timed out, closing what is left", "err", err)
+		if cerr := s.httpd.Close(); cerr != nil && !errors.Is(cerr, http.ErrServerClosed) {
+			err = errors.Join(err, cerr)
+		}
+	}
+
+	workers := make(chan struct{})
+	go func() {
+		s.stopSpaceWorkers()
+		close(workers)
+	}()
+	select {
+	case <-workers:
+	case <-ctx.Done():
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil // what was left is closed, which is the timeout doing its job
+	}
+	return err
+}

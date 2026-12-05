@@ -85,6 +85,7 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | `KAKUNA_TRUSTED_PROXIES` | Comma-separated proxies trusted to give the client address in `X-Forwarded-For`, like `PDS_TRUSTED_PROXIES`: addresses, CIDR ranges and the `loopback`, `linklocal` and `uniquelocal` presets. Defaults to the three presets, plus the bypass addresses when limits are on. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
+| `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See Shutdown. |
 
 ### Rate limits
 
@@ -138,6 +139,14 @@ name is refused. The rest are read once at startup and need a restart.
 An update waits for the requests in progress to finish, and requests that arrive meanwhile wait for the update, so a
 request sees the old values or the new ones and never a mix. A slow request, such as a large blob upload, holds the
 update up until it ends. Firehose subscriptions do not.
+
+### Shutdown
+
+On SIGTERM or SIGINT, which `docker stop` and systemd send, kakuna stops accepting connections, lets the requests in
+progress finish, sends every firehose subscriber a close frame (1001, going away) and waits for the background
+workers. Whatever is still running after `KAKUNA_SHUTDOWN_TIMEOUT` is closed. A second signal stops the process at once.
+A deployment that lets requests run longer, such as large blob uploads, should raise both the timeout and the time its
+supervisor waits before killing the process (`docker stop -t`, `stop_grace_period` in Compose).
 
 ### Development mode
 
