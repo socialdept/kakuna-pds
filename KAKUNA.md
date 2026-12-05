@@ -85,7 +85,7 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | `KAKUNA_TRUSTED_PROXIES` | Comma-separated proxies trusted to give the client address in `X-Forwarded-For`, like `PDS_TRUSTED_PROXIES`: addresses, CIDR ranges and the `loopback`, `linklocal` and `uniquelocal` presets. Defaults to the three presets, plus the bypass addresses when limits are on. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
-| `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See Shutdown. |
+| `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See Startup and shutdown. |
 
 ### Rate limits
 
@@ -140,7 +140,11 @@ An update waits for the requests in progress to finish, and requests that arrive
 request sees the old values or the new ones and never a mix. A slow request, such as a large blob upload, holds the
 update up until it ends. Firehose subscriptions do not.
 
-### Shutdown
+### Startup and shutdown
+
+kakuna refuses to start when a migration fails, as the reference does, so the process exits with the error and a
+supervisor shows it failing to start. `/xrpc/_health` runs `select 1` against the database and answers 503
+`Service Unavailable` when it fails.
 
 On SIGTERM or SIGINT, which `docker stop` and systemd send, kakuna stops accepting connections, lets the requests in
 progress finish, sends every firehose subscriber a close frame (1001, going away) and waits for the background

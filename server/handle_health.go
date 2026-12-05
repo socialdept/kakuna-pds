@@ -3,6 +3,9 @@ package server
 import "github.com/labstack/echo/v4"
 
 func (s *Server) handleHealth(e echo.Context) error {
+	if s.kakunaDatabaseDown(e.Request().Context()) { // kakuna: answer 503 when the database is unreachable
+		return e.JSON(503, map[string]any{"version": "cocoon " + s.config.Version, "error": "Service Unavailable"}) // kakuna
+	} // kakuna
 	body := map[string]any{
 		"version": "cocoon " + s.config.Version,
 	}

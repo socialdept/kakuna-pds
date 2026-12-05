@@ -886,6 +886,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 	if err := s.Migrate(); err != nil {
 		logger.Error("migrations failed", "err", err)
+		return fmt.Errorf("migrations failed: %w", err) // kakuna: refuse to start, like the reference
 	}
 
 	logger.Info("starting cocoon")
