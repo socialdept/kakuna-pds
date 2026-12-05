@@ -152,6 +152,12 @@ workers. Whatever is still running after `KAKUNA_SHUTDOWN_TIMEOUT` is closed. A 
 A deployment that lets requests run longer, such as large blob uploads, should raise both the timeout and the time its
 supervisor waits before killing the process (`docker stop -t`, `stop_grace_period` in Compose).
 
+### Key files
+
+`create-rotation-key` and `create-private-jwk` write their files readable by their owner only (mode 600). The rotation
+key controls every did:plc the PDS created. Key files made by older versions keep mode 644 until changed with
+`chmod 600`.
+
 ### Development mode
 
 With `KAKUNA_DEV_MODE=true`, outbound requests may reach private and loopback addresses, `atproto-proxy` service

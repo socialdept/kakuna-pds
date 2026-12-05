@@ -357,7 +357,7 @@ var runCreateRotationKey = &cli.Command{
 
 		bytes := key.Bytes()
 
-		if err := os.WriteFile(cmd.String("out"), bytes, 0644); err != nil {
+		if err := os.WriteFile(cmd.String("out"), bytes, 0600); err != nil { // kakuna: owner only
 			return err
 		}
 
@@ -397,7 +397,7 @@ var runCreatePrivateJwk = &cli.Command{
 			return err
 		}
 
-		if err := os.WriteFile(cmd.String("out"), b, 0644); err != nil {
+		if err := os.WriteFile(cmd.String("out"), b, 0600); err != nil { // kakuna: owner only
 			return err
 		}
 
