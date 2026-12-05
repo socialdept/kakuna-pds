@@ -6,11 +6,14 @@ import "github.com/labstack/echo/v4"
 // answer them.
 func (s *Server) kakunaRoutes() {
 	s.kakunaModeration()
-	s.echo.IPExtractor = s.kakunaIPExtractor()
+	s.echo.IPExtractor = s.kakunaLiveIPExtractor()
+	s.echo.Use(s.kakunaSettingsMiddleware)
 	s.echo.Use(s.kakunaRateLimitMiddleware)
 	admin, moderator := s.handleAdminMiddleware, s.handleModeratorMiddleware
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfo", s.kakunaAdminGetAccountInfo, moderator)
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfos", s.kakunaAdminGetAccountInfos, moderator)
+	s.echo.GET("/xrpc/garden.kakuna.admin.getSettings", s.kakunaAdminGetSettings, admin)
+	s.echo.POST("/xrpc/garden.kakuna.admin.updateSettings", s.kakunaAdminUpdateSettings, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountHandle", s.kakunaAdminUpdateAccountHandle, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountEmail", s.kakunaAdminUpdateAccountEmail, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountPassword", s.kakunaAdminUpdateAccountPassword, admin)
