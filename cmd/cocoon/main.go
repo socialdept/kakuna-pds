@@ -240,7 +240,7 @@ func main() {
 		Version:   Version,
 	}
 
-	if err := app.Run(os.Args); err != nil {
+	if err := app.RunContext(kakunaSignalContext(), os.Args); err != nil { // kakuna: stop gracefully on SIGTERM
 		fmt.Printf("Error: %v\n", err)
 		os.Exit(1)
 	}
