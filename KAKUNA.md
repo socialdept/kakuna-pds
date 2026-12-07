@@ -86,6 +86,8 @@ upstream history stays intact. An `xpass` means upstream fixed something we expe
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
 | `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See Startup and shutdown. |
+| `KAKUNA_BACKUP_PASSWORD` | Encrypts each S3 backup with this password (AES-256). Unset, backups are not encrypted. See Backups. |
+| `KAKUNA_STATE_DIR` | Where the PDS keeps `nonce.secret` and `last-backup.txt`. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See State files. |
 
 ### Rate limits
 
@@ -151,6 +153,48 @@ progress finish, sends every firehose subscriber a close frame (1001, going away
 workers. Whatever is still running after `KAKUNA_SHUTDOWN_TIMEOUT` is closed. A second signal stops the process at once.
 A deployment that lets requests run longer, such as large blob uploads, should raise both the timeout and the time its
 supervisor waits before killing the process (`docker stop -t`, `stop_grace_period` in Compose).
+
+### Backups
+
+Backups are Cocoon's hourly S3 backups, set up as its README describes (`COCOON_S3_BACKUPS_ENABLED` and the
+`COCOON_S3_*` settings, SQLite only). kakuna changes what each one uploads: `cocoon-backup-<time>.zip`, holding the
+database (`cocoon.db`, copied with `VACUUM INTO`) and the two key files, `rotation.key` and `jwk.key`, read from
+`COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. The rotation key controls every did:plc the PDS created, so a backup
+without it cannot fully restore the PDS. A key file that cannot be read is left out and logged.
+
+With `KAKUNA_BACKUP_PASSWORD` set, every file in the zip is encrypted with AES-256 (the WinZip AES format). 7-Zip,
+Keka and `bsdtar` open it. macOS's Archive Utility and `unzip` cannot. Keep the password outside the PDS, since a lost
+password makes every backup unreadable.
+
+The zip is built on disk and streamed to S3, and a run that starts while the last one is still going is skipped.
+Backups are never deleted: set a lifecycle rule on the bucket to expire old ones.
+
+A failed backup is logged and counted in the `kakuna_backup_failures_total` metric. When the last one finished is
+kept in `last-backup.txt` (see State files), exported as `kakuna_backup_last_success_timestamp_seconds`, and reported
+by `/xrpc/_health` while backups are on:
+
+```json
+{"version": "cocoon dev", "backup": {"lastSuccess": "2026-12-05T18:00:02Z", "stale": false}}
+```
+
+`stale` is true when no backup has finished in the last 2 hours. The health check still answers 200, so a supervisor
+does not restart a PDS that is otherwise fine. Alert on `stale`, or on the metric.
+
+To restore, stop the PDS, unpack the zip, copy `cocoon.db` to `COCOON_DB_NAME`, delete the `-wal` and `-shm` files
+beside it, copy the key files to their paths and start the PDS. A test (`TestKakunaBackupRestores`) backs up, deletes
+the database, restores it from the zip and checks the repo export and its blob match.
+
+Blobs stored in S3 (`COCOON_S3_BLOBSTORE_ENABLED`) are not in the zip. Turn on versioning for that bucket so a restore
+can find blobs deleted after the backup was taken. PostgreSQL databases are not backed up, as in Cocoon: use
+`pg_dump` or the database host's backups, and copy the key files yourself.
+
+### State files
+
+Cocoon keeps `nonce.secret`, which signs OAuth DPoP nonces, and `last-backup.txt` in its working directory, which is
+the container's root in its image, so a recreated container loses both. kakuna keeps them in `KAKUNA_STATE_DIR`, by
+default the directory holding the SQLite database, which the compose files already keep on a volume. A copy left in
+the working directory by an older version is moved there at startup. `nonce.secret` is written readable by its owner
+only.
 
 ### Key files
 

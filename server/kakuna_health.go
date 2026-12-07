@@ -16,3 +16,11 @@ func (s *Server) kakunaDatabaseDown(ctx context.Context) bool {
 	}
 	return false
 }
+
+// kakunaHealthBody adds the backup status when backups are on. A stale backup does not fail the check, since a
+// supervisor would restart a PDS that is otherwise fine.
+func (s *Server) kakunaHealthBody(body map[string]any) {
+	if status := s.kakunaBackupStatus(); status != nil {
+		body["backup"] = status
+	}
+}

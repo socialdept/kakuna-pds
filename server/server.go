@@ -541,7 +541,7 @@ func New(args *Args) (*Server, error) {
 	oauthCli := helpers.NewSafeFetchClient()
 
 	var nonceSecret []byte
-	maybeSecret, err := os.ReadFile("nonce.secret")
+	maybeSecret, err := os.ReadFile(kakunaStateFile(args.DbName, "nonce.secret")) // kakuna: kept on the data volume
 	if err != nil && !os.IsNotExist(err) {
 		logger.Error("error attempting to read nonce secret", "error", err)
 	} else {
@@ -605,7 +605,7 @@ func New(args *Args) (*Server, error) {
 				NonceSecret:           nonceSecret,
 				NonceRotationInterval: constants.NonceMaxRotationInterval / 3,
 				OnNonceSecretCreated: func(newNonce []byte) {
-					if err := os.WriteFile("nonce.secret", newNonce, 0644); err != nil {
+					if err := os.WriteFile(kakunaStateFile(args.DbName, "nonce.secret"), newNonce, 0600); err != nil { // kakuna: on the data volume, owner only
 						logger.Error("error writing new nonce secret", "error", err)
 					}
 				},
@@ -971,6 +971,9 @@ func (s *Server) requestCrawl(ctx context.Context) error {
 }
 
 func (s *Server) doBackup() {
+	if s.kakunaBackup() { // kakuna: one zip with the key files, encrypted when a password is set
+		return // kakuna
+	} // kakuna
 	logger := s.logger.With("name", "doBackup")
 
 	if s.dbType == "postgres" {
@@ -1061,7 +1064,7 @@ func (s *Server) backupRoutine() {
 	}
 
 	shouldBackupNow := false
-	lastBackupStr, err := os.ReadFile("last-backup.txt")
+	lastBackupStr, err := os.ReadFile(kakunaStateFile(s.dbName, "last-backup.txt")) // kakuna: kept on the data volume
 	if err != nil {
 		shouldBackupNow = true
 	} else {

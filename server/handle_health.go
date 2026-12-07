@@ -17,5 +17,6 @@ func (s *Server) handleHealth(e echo.Context) error {
 			body["spacesMigration"] = sum
 		}
 	}
+	s.kakunaHealthBody(body) // kakuna: when the last backup finished
 	return e.JSON(200, body)
 }
