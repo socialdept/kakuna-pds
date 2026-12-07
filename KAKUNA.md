@@ -196,6 +196,30 @@ default the directory holding the SQLite database, which the compose files alrea
 the working directory by an older version is moved there at startup. `nonce.secret` is written readable by its owner
 only.
 
+### Disk space
+
+Deleting an account deletes its blobs' bytes along with the rows. Once a day, starting 10 minutes after startup, a
+sweep deletes:
+
+- blob bytes whose blob is gone, which older versions left behind when an account was deleted
+- blobs no record or space record uses, a day after they were uploaded, after checking the account's records
+- with `COCOON_S3_BLOBSTORE_ENABLED`, S3 objects under `blobs/` that no blob names, once they are an hour old. That
+  covers deleted accounts, blobs no longer used and uploads whose database write failed.
+
+Each run logs what it deleted (`swept blobs`).
+
+Repo blocks that no longer belong to a repo's current state are not swept. Cocoon's `gc-repos` command deletes them.
+It has to run with the PDS stopped, and it is a dry run unless given `--confirm`:
+
+```sh
+docker compose stop cocoon
+docker compose run --rm cocoon /cocoon gc-repos --dids did:plc:abc,did:plc:def --confirm
+```
+
+SQLite reuses the space freed by deletions for new data, and the file does not shrink. To return the space to the
+disk, run `VACUUM` on the database with the PDS stopped, using the `sqlite3` tool on the host (the image does not
+include it). It needs free space about the size of the database.
+
 ### Key files
 
 `create-rotation-key` and `create-private-jwk` write their files readable by their owner only (mode 600). The rotation

@@ -188,6 +188,11 @@ func (s *Server) kakunaAdminDeleteAccount(e echo.Context) error {
 	}
 	err = s.db.Client().Transaction(func(tx *gorm.DB) error {
 		for _, table := range kakunaAdminDeleteAccountTables {
+			if table == "blobs" {
+				if err := tx.Exec("DELETE FROM blob_parts WHERE blob_id IN (SELECT id FROM blobs WHERE did = ?)", repo.Repo.Did).Error; err != nil {
+					return fmt.Errorf("deleting from blob_parts: %w", err)
+				}
+			}
 			if err := tx.Exec(fmt.Sprintf("DELETE FROM %s WHERE did = ?", table), repo.Repo.Did).Error; err != nil {
 				return fmt.Errorf("deleting from %s: %w", table, err)
 			}

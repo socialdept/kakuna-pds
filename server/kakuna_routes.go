@@ -7,6 +7,7 @@ import "github.com/labstack/echo/v4"
 func (s *Server) kakunaRoutes() {
 	s.kakunaModeration()
 	s.kakunaBackupStatus() // sets the backup metric from the last run
+	go s.kakunaBlobSweepRoutine()
 	s.echo.IPExtractor = s.kakunaLiveIPExtractor()
 	s.echo.Use(s.kakunaSettingsMiddleware)
 	s.echo.Use(s.kakunaWebsocketMiddleware)

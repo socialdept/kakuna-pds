@@ -94,6 +94,11 @@ func (s *Server) handleServerDeleteAccount(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
+	if err := tx.Exec("DELETE FROM blob_parts WHERE blob_id IN (SELECT id FROM blobs WHERE did = ?)", req.Did).Error; err != nil { // kakuna: the bytes go with the blobs
+		logger.Error("error deleting blob parts", "error", err) // kakuna
+		return helpers.ServerError(e, nil)                      // kakuna
+	} // kakuna
+
 	if err := tx.Exec("DELETE FROM blobs WHERE did = ?", req.Did).Error; err != nil {
 		logger.Error("error deleting blobs", "error", err)
 		return helpers.ServerError(e, nil)
