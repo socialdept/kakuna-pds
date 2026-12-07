@@ -220,6 +220,30 @@ SQLite reuses the space freed by deletions for new data, and the file does not s
 disk, run `VACUUM` on the database with the PDS stopped, using the `sqlite3` tool on the host (the image does not
 include it). It needs free space about the size of the database.
 
+### Upgrades
+
+To upgrade a PDS:
+
+1. Stop it (`docker compose stop cocoon`).
+2. Copy the data directory: the database with its `-wal` and `-shm` files, and the key files. With PostgreSQL, take a
+   `pg_dump`.
+3. Pull or build the new version and start it.
+4. Check that `/xrpc/_health` answers 200 and that the log shows no migration error.
+
+kakuna refuses to start when a migration fails, so a failed upgrade shows as a PDS that does not come up, with the
+error in its log. Each of kakuna's own migrations runs in a transaction, so a failed one leaves its tables as they
+were, and the next start tries it again. Cocoon's tables are changed by GORM's AutoMigrate, which only adds tables,
+columns and indexes and is not versioned.
+
+Downgrades are not supported. A database that a newer kakuna has migrated makes an older one refuse to start, with an
+error naming both schema versions. To go back, restore the copy taken before the upgrade.
+
+kakuna's ordered migrations are in `server/kakuna_schema.go`, recorded in `kakuna_schema_migrations`. They are for
+changes AutoMigrate cannot make to kakuna's tables: renames, backfills and drops. A new one goes at the end of
+`kakunaMigrations` with the next version, and a released one is never edited. They run after AutoMigrate, so for a
+rename the new field goes on the model, and the migration copies the old column into it and drops the old column with
+`ALTER TABLE ... DROP COLUMN`.
+
 ### Key files
 
 `create-rotation-key` and `create-private-jwk` write their files readable by their owner only (mode 600). The rotation

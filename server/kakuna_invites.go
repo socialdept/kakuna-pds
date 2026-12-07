@@ -24,10 +24,17 @@ func (s *Server) kakunaMigrate() error {
 }
 
 func kakunaMigrateDB(d *db.DB) error {
+	ctx := context.Background()
+	if err := kakunaCheckSchema(ctx, d, kakunaMigrations); err != nil {
+		return err
+	}
 	if err := d.AutoMigrate(&models.KakunaInviteCode{}, &models.KakunaInviteCodeUse{}, &models.KakunaAccountInvites{}, &models.KakunaRecordTakedown{}, &models.KakunaBlobTakedown{}, &models.KakunaAppPassword{}, &models.KakunaAppPasswordSession{}); err != nil {
 		return err
 	}
-	return kakunaFillInviteCodes(context.Background(), d)
+	if err := kakunaApplyMigrations(ctx, d, kakunaMigrations); err != nil {
+		return err
+	}
+	return kakunaFillInviteCodes(ctx, d)
 }
 
 func (s *Server) kakunaFillInviteCodes(ctx context.Context) error {

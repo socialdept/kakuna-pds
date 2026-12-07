@@ -64,3 +64,11 @@ type KakunaAppPasswordSession struct {
 	Did          string `gorm:"index"`
 	Name         string `gorm:"not null"`
 }
+
+// KakunaSchemaMigration is one of kakuna's ordered migrations that has been applied. It is bookkeeping, like the
+// reference's kysely_migration (name, timestamp), and holds no account data to export.
+type KakunaSchemaMigration struct {
+	Version   int `gorm:"primaryKey;autoIncrement:false"`
+	Name      string
+	AppliedAt time.Time
+}
