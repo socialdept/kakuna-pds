@@ -779,6 +779,8 @@ func (s *Server) Migrate() error {
 		&models.RefreshToken{},
 		&models.Block{},
 		&models.Record{},
+		&models.PublicBlobRef{},
+		&models.PublicBlobIndex{},
 		&models.Blob{},
 		&models.BlobPart{},
 		&models.ReservedKey{},
@@ -887,6 +889,11 @@ func (s *Server) Serve(ctx context.Context) error {
 	if err := s.Migrate(); err != nil {
 		logger.Error("migrations failed", "err", err)
 		return fmt.Errorf("migrations failed: %w", err) // kakuna: refuse to start, like the reference
+	}
+	// Preserve unrelated migration handling, but never serve an incomplete
+	// public blob index for an existing account.
+	if err := s.migratePublicBlobIndexes(ctx); err != nil {
+		return fmt.Errorf("public blob indexing failed: %w", err)
 	}
 
 	logger.Info("starting cocoon")

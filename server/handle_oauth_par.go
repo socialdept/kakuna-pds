@@ -33,8 +33,12 @@ func (s *Server) handleOauthPar(e echo.Context) error {
 		return helpers.InputError(e, nil)
 	}
 
-	if err := kakunaCheckPkceMethod(parRequest.CodeChallengeMethod); err != nil { // kakuna
-		return e.JSON(400, map[string]string{"error": "invalid_request", "error_description": err.Error()})
+	// atproto OAuth requires S256. With plain, the challenge is the verifier.
+	if parRequest.CodeChallengeMethod != "S256" {
+		return e.JSON(400, map[string]string{
+			"error":             "invalid_request",
+			"error_description": "code_challenge_method must be S256",
+		})
 	}
 
 	// TODO: this seems wrong. should be a way to get the entire request url i believe, but this will work for now
