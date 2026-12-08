@@ -316,6 +316,7 @@ func (s *Server) handleAccountSigninPost(e echo.Context) error {
 		}
 		return back("Something went wrong. Please try again.")
 	}
+	s.kakunaRememberPassword(ctx, repo.Repo.Did, repo.Repo.Password, req.Password) // kakuna
 
 	res, err := s.checkSecondFactor(ctx, repo, req.AuthFactorToken)
 	pending := pendingSignin{Did: repo.Repo.Did, SessionVersion: repo.SessionVersion, Return: req.QueryParams}

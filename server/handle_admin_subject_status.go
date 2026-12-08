@@ -275,6 +275,7 @@ func (s *Server) setRepoDeactivated(ctx context.Context, did string, applied boo
 	if err := s.db.Exec(ctx, "UPDATE repos SET deactivated = ? WHERE did = ?", nil, applied, did).Error; err != nil {
 		return err
 	}
+	s.kakunaNoteDeactivation(ctx, did, applied) // kakuna
 
 	var status *string
 	if applied {

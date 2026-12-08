@@ -111,6 +111,7 @@ func (s *Server) handleServerUpdateEmail(e echo.Context) error {
 	if result.RowsAffected != 1 {
 		return helpers.InvalidTokenError(e)
 	}
+	s.kakunaNoteEmailAuthFactor(ctx, urepo.Repo.Did, updates["two_factor_type"]) // kakuna
 
 	return e.NoContent(200)
 }

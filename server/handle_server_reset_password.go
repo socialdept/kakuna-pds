@@ -53,6 +53,7 @@ func (s *Server) handleServerResetPassword(e echo.Context) error {
 		logger.Error("error resetting password", "error", err)
 		return helpers.ServerError(e, nil)
 	}
+	s.kakunaRememberPassword(ctx, repo.Did, string(hash), req.Password) // kakuna
 
 	return e.NoContent(200)
 }

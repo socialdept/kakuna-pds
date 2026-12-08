@@ -46,6 +46,7 @@ func (s *Server) handleServerActivateAccount(e echo.Context) error {
 		logger.Error("error updating account status to deactivated", "error", err)
 		return helpers.ServerError(e, nil)
 	}
+	s.kakunaNoteDeactivation(ctx, urepo.Repo.Did, false) // kakuna
 
 	if err := s.unparkSpacesMigration(ctx, urepo.Repo.Did); err != nil {
 		logger.Error("error unparking spaces migration", "error", err)

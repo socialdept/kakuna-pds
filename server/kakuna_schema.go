@@ -22,7 +22,9 @@ type kakunaMigration struct {
 
 // kakunaMigrations is the ordered list. Versions start at 1, increase by one and are never reused or edited once
 // released. A new migration is added at the end.
-var kakunaMigrations = []kakunaMigration{}
+var kakunaMigrations = []kakunaMigration{
+	{1, "fill deactivation and email sign-in code times", kakunaFillAccountDates},
+}
 
 // kakunaSchemaVersion is the highest migration applied, or 0 when none has been.
 func kakunaSchemaVersion(ctx context.Context, d *db.DB) (int, error) {

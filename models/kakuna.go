@@ -72,3 +72,29 @@ type KakunaSchemaMigration struct {
 	Name      string
 	AppliedAt time.Time
 }
+
+// KakunaAccountPassword is the reference's account.passwordScrypt. Cocoon keeps a bcrypt hash, which the reference
+// cannot check, so kakuna also keeps the reference's scrypt hash, made whenever the password is in hand: at sign-up,
+// at a password reset or change, and at sign-in. BcryptHash is repos.password at the time the row was written, so a
+// row whose BcryptHash no longer matches repos.password is out of date and is not exported. An account without a
+// current row has to reset its password after an export.
+type KakunaAccountPassword struct {
+	Did            string `gorm:"primaryKey"`
+	PasswordScrypt string `gorm:"not null"`
+	BcryptHash     string `gorm:"not null"`
+}
+
+// KakunaAccountDeactivation is the reference's actor.deactivatedAt. A row exists while repos.deactivated is set. An
+// account created deactivated (a migration in) has no row, and exports its repos.created_at, as the reference sets
+// deactivatedAt to createdAt for such an account.
+type KakunaAccountDeactivation struct {
+	Did           string    `gorm:"primaryKey"`
+	DeactivatedAt time.Time `gorm:"not null"`
+}
+
+// KakunaEmailAuthFactor is the reference's account_email_auth_factor: a row exists while email sign-in codes
+// (repos.two_factor_type "email") are on.
+type KakunaEmailAuthFactor struct {
+	Did                      string    `gorm:"primaryKey"`
+	EmailAuthFactorEnabledAt time.Time `gorm:"not null"`
+}

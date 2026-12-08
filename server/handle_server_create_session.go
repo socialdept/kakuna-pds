@@ -99,6 +99,7 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 		}
 		ctx = kakunaWithAppPassword(ctx, ap)
 	}
+	s.kakunaRememberPassword(ctx, repo.Repo.Did, repo.Repo.Password, req.Password) // kakuna
 
 	if repo.Repo.TakenDown() {
 		return e.JSON(401, map[string]string{"error": "AccountTakedown"})

@@ -11,6 +11,7 @@ import (
 
 func TestKakunaMigrationsRunOnceInOrder(t *testing.T) {
 	s := newTestServer(t)
+	kakunaForgetMigrations(t, s)
 	ctx := context.Background()
 	var ran []string
 	migrations := []kakunaMigration{
@@ -32,6 +33,7 @@ func TestKakunaMigrationsRunOnceInOrder(t *testing.T) {
 
 func TestKakunaMigrationFailureRollsBack(t *testing.T) {
 	s := newTestServer(t)
+	kakunaForgetMigrations(t, s)
 	ctx := context.Background()
 	if err := s.db.Exec(ctx, "CREATE TABLE kakuna_test_things (name TEXT)", nil).Error; err != nil {
 		t.Fatal(err)
@@ -70,6 +72,7 @@ func TestKakunaMigrationFailureRollsBack(t *testing.T) {
 
 func TestKakunaSchemaRefusesANewerDatabase(t *testing.T) {
 	s := newTestServer(t)
+	kakunaForgetMigrations(t, s)
 	ctx := context.Background()
 	if err := s.db.Exec(ctx, "INSERT INTO kakuna_schema_migrations (version, name) VALUES (1, 'a'), (2, 'b')", nil).Error; err != nil {
 		t.Fatal(err)
@@ -94,6 +97,7 @@ func TestKakunaMigrationsRefuseAGap(t *testing.T) {
 // The shape of a rename: AutoMigrate has added the new column, and the migration copies into it and drops the old one.
 func TestKakunaMigrationRenamesAColumn(t *testing.T) {
 	s := newTestServer(t)
+	kakunaForgetMigrations(t, s)
 	ctx := context.Background()
 	if err := s.db.Exec(ctx, "CREATE TABLE kakuna_test_renames (id INTEGER PRIMARY KEY, old_name TEXT, new_name TEXT)", nil).Error; err != nil {
 		t.Fatal(err)
@@ -127,5 +131,13 @@ func TestKakunaMigrateRefusesANewerDatabase(t *testing.T) {
 	}
 	if err := kakunaMigrateDB(s.db); err == nil {
 		t.Fatal("kakuna migrated a database from a newer version")
+	}
+}
+
+// kakunaForgetMigrations clears the migrations a new test server has applied, for tests that run their own list.
+func kakunaForgetMigrations(t *testing.T, s *Server) {
+	t.Helper()
+	if err := s.db.Exec(context.Background(), "DELETE FROM kakuna_schema_migrations", nil).Error; err != nil {
+		t.Fatal(err)
 	}
 }

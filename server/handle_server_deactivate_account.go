@@ -36,6 +36,7 @@ func (s *Server) handleServerDeactivateAccount(e echo.Context) error {
 		logger.Error("error updating account status to deactivated", "error", err)
 		return helpers.ServerError(e, nil)
 	}
+	s.kakunaNoteDeactivation(ctx, urepo.Repo.Did, true) // kakuna
 
 	s.evtman.AddEvent(context.TODO(), &events.XRPCStreamEvent{
 		RepoAccount: &atproto.SyncSubscribeRepos_Account{

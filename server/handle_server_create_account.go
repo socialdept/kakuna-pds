@@ -332,7 +332,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		}
 	}
 
-	s.kakunaRecordInviteUse(ctx, request.InviteCode, signupDid) // kakuna
+	s.kakunaAccountCreated(ctx, request.InviteCode, signupDid, urepo.Password, request.Password) // kakuna
 
 	sess, err := s.createSession(ctx, &urepo)
 	if err != nil {
