@@ -1,4 +1,4 @@
-# The development image ditto runs: the Dockerfile at the root, plus a movable wall clock (kakuna_clock.go). Build it
+# The development image ditto runs: kakuna.Dockerfile plus a movable wall clock (kakuna_clock.go). Build it
 # from the repo root with `docker build -f kakuna-dev/Dockerfile -t kakuna:dev .`. Never deploy it.
 
 ### Compile stage
@@ -15,8 +15,7 @@ WORKDIR /dockerbuild
 ADD . .
 
 RUN GIT_VERSION=$(git describe --tags --long --always || echo "dev-local") && \
-    go mod tidy && \
-    go build -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon
+    go build -mod=readonly -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon
 
 ### Run stage
 FROM debian:bookworm-slim AS run

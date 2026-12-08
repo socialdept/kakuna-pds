@@ -1,62 +1,57 @@
 # Installation
 
-kakuna is set up the way Cocoon is. Follow the
-[Quick Start in Cocoon's README](https://github.com/haileyok/cocoon#quick-start-with-docker-compose): copy `.env.example` to `.env`, fill
-in the required settings, and start it with Docker Compose. `init-keys` writes the rotation key and the JWK to
-`./keys`, readable by their owner only, and the database goes in `./data`.
-
-## Changes to the compose file
-
-The compose files are Cocoon's, so a few lines of `docker-compose.yaml` need changing before the first start.
-
-### Build the image
-
-Each service names Cocoon's published image, `ghcr.io/haileyok/cocoon:latest`, beside its `build:` section. Build it
-from this checkout before starting:
+kakuna runs with Docker Compose, from a checkout of this repository. Copy `.env.example` to `.env`, fill in the
+required settings (`COCOON_DID`, `COCOON_HOSTNAME`, `COCOON_CONTACT_EMAIL`, `COCOON_ADMIN_PASSWORD` and
+`COCOON_SESSION_SECRET`), and start it:
 
 ```sh
-docker compose build
 docker compose up -d
 ```
 
-> [!WARNING]
-> Never run `docker compose pull`. It replaces the local build with Cocoon's own image, which runs Cocoon in place of
-> kakuna on the same data.
+`compose.yaml` builds the `kakuna` image from the checkout and runs it with SQLite, behind Caddy, which gets the TLS
+certificates. `init-keys` writes the rotation key and the JWK to `./keys`, readable by their owner only, and the
+database goes in `./data`. A first invite code is written to `./keys/initial-invite-code.txt`.
 
-### Keep the app and metrics off the network
+The image is always built from the checkout and never pulled, so `docker compose pull` only updates Caddy. The
+checkout also has Cocoon's `docker-compose.yaml`, which runs Cocoon's published image. Compose reads `compose.yaml`
+first, so a plain `docker compose` command uses kakuna's file.
 
-The `cocoon` service uses the host's network, so its listeners are reachable on every interface of the host. Bind both
-to loopback, where Caddy and the health check reach them:
+## What the compose file sets
 
-```yaml
-    environment:
-      COCOON_ADDR: "127.0.0.1:8080"
-      METRICS_LISTEN_ADDRESS: "127.0.0.1:6009"
-```
-
-`COCOON_ADDR: ":8080"` serves the PDS to anyone who can reach port 8080, past Caddy and its HTTPS. The metrics listener
-defaults to `0.0.0.0:6009` and also serves Go's pprof profiler.
-
-### Pass kakuna's settings
-
-Compose only passes the variables listed under the service's `environment:`. Add each `KAKUNA_*` setting the PDS uses
-there, the same way as the `COCOON_*` ones:
-
-```yaml
-    environment:
-      KAKUNA_BACKUP_PASSWORD: ${KAKUNA_BACKUP_PASSWORD:-}
-      KAKUNA_RATE_LIMITS_ENABLED: ${KAKUNA_RATE_LIMITS_ENABLED:-false}
-```
-
-[Configuration](configuration.md) lists them all.
+- **Every setting in `.env` reaches the PDS**, so a `KAKUNA_*` setting only needs adding to `.env`.
+  [Configuration](configuration.md) lists them all.
+- **The PDS listens on `127.0.0.1:8080` and its metrics on `127.0.0.1:6009`.** The service uses the host's network,
+  and Caddy serves the PDS to the internet with HTTPS. The metrics listener also serves Go's pprof profiler, so it
+  stays on loopback.
+- **Shutdown gets 10 seconds**, which covers `KAKUNA_SHUTDOWN_TIMEOUT`'s default of 8. Raise `stop_grace_period`
+  with the timeout. See [Startup and shutdown](../running/startup-and-shutdown.md).
 
 ## With PostgreSQL
 
-`docker-compose.postgres.yaml` runs the PDS against PostgreSQL. Its app service publishes port 8080 on every interface,
-past Caddy, so remove the `ports:` entry under `cocoon`. Caddy reaches the app over the compose network without it.
-Set `KAKUNA_STATE_DIR` to `/data/cocoon`, the directory that file keeps on a volume, since there is no SQLite database
-directory to default to. Back up PostgreSQL yourself, since kakuna's S3 backups cover SQLite only. See
+```sh
+docker compose -f compose.postgres.yaml up -d
+```
+
+Set `POSTGRES_PASSWORD` in `.env` as well. The PDS, PostgreSQL and Caddy share a compose network, and only Caddy
+publishes ports. `KAKUNA_STATE_DIR` is set to `/data/cocoon`, the folder kept on a volume, since there is no SQLite
+database folder to default to. Back up PostgreSQL yourself, since kakuna's S3 backups cover SQLite only. See
 [Backups and restore](../storage/backups.md).
+
+The database and its user are both named `kakuna`. A database created with Cocoon's `docker-compose.postgres.yaml`
+uses `cocoon` for both, so set `POSTGRES_USER=cocoon` and `POSTGRES_DB=cocoon` in `.env` to keep using it.
+
+## Moving from Cocoon's compose file
+
+kakuna's compose files use the same `./data` and `./keys` folders and the same `.env`. Stop the old services, then
+start kakuna's:
+
+```sh
+docker compose -f docker-compose.yaml down
+docker compose up -d
+```
+
+The services are named `kakuna`, `init-keys`, `create-invite` and `caddy`, so commands that named `cocoon` name
+`kakuna` now. Both files take their project name from the checkout's folder, so Caddy keeps its certificates.
 
 ## After the first start
 

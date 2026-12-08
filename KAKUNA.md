@@ -23,9 +23,12 @@ it. These rules keep the fork small enough to carry.
    It is never rebased or force-pushed. Work happens on `feature/*` or `bug/*` branches and lands on `main` as one
    squashed commit per fix, named for what it fixes and removing its own `.ditto.yml` entries. A single commit can be
    read, reverted or sent upstream on its own.
-7. **Upstream files stay as they are.** The README, AGENTS.md, `docs/agents.md`, `docs/spaces.md`, compose files and
-   Dockerfile are upstream's. The fork's own material lives in new files: this one, `CLAUDE.md`, `.ditto.yml` and the
-   operator docs under `docs/`. The Dockerfile's `COPY ./.ditto.yml /` line is the one exception.
+7. **Upstream files stay as they are.** The README, AGENTS.md, `docs/agents.md`, `docs/spaces.md`, Cocoon's
+   `docker-compose*.yaml` files, Caddyfiles and the root Dockerfile are upstream's. The fork's own material lives in new
+   files: this one, `CLAUDE.md`, `.ditto.yml`, the operator docs under `docs/`, and how kakuna is built and deployed:
+   `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml` and `kakuna.Caddyfile`. A change upstream makes to its
+   own Dockerfile or compose files is not picked up by kakuna's, so a sync checks them for anything kakuna's should
+   copy.
 8. **Dependencies stay as they are.** A new Go module is added only when a fix needs one.
 9. **Our settings start with `KAKUNA_`.** Every environment variable the fork adds is named `KAKUNA_<NAME>`, so it
    never collides with a `COCOON_` one and it is clear which settings upstream does not know. Our code reads them
@@ -51,7 +54,8 @@ git switch -c feature/sync-upstream main
 git merge upstream/main
 ```
 
-Conflicts should only come from hooks. Resolve them, then check every touch point with `grep -rn '// kakuna'`.
+Conflicts should only come from hooks. Resolve them, then check every touch point with `grep -rn '// kakuna'`. If the
+merge changed Cocoon's `Dockerfile`, `docker-compose*.yaml` or `Caddyfile*`, carry what applies over to kakuna's own.
 `git diff upstream/main...main` shows everything the fork changes at any time.
 
 ```sh
@@ -90,8 +94,8 @@ from any port. ditto's stub services live on a private Docker network over `http
 
 ## Development image
 
-`kakuna-dev/Dockerfile` builds the image ditto runs. It is the root Dockerfile plus a movable wall clock, for ditto's
-scenarios that need time to pass, such as token and session lifetimes. Never deploy it.
+`kakuna-dev/Dockerfile` builds the image ditto runs. It is `kakuna.Dockerfile` plus `.ditto.yml` and a movable wall
+clock, for ditto's scenarios that need time to pass, such as token and session lifetimes. Never deploy it.
 
 Go reads the clock straight from the kernel, so libfaketime cannot move it, and Cocoon calls `time.Now` in too many
 places to hook. The development build adds `kakuna-dev/kakuna_clock.go` to the Go standard library's `time` package

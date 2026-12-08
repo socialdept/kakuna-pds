@@ -20,8 +20,6 @@ COPY --from=build-env /dockerbuild/cocoon /
 
 COPY ./init-keys.sh /
 COPY ./create-initial-invite.sh /
-# ditto reads the expectations and OAuth sign-in for this build from here.
-COPY ./.ditto.yml /
 
 CMD ["/cocoon", "run"]
 

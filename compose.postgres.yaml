@@ -1,0 +1,117 @@
+# kakuna with PostgreSQL. Set POSTGRES_PASSWORD in .env as well as the required settings, then run
+# `docker compose -f compose.postgres.yaml up -d`. The image is built here from this checkout and never pulled.
+# POSTGRES_USER and POSTGRES_DB default to kakuna. A database made with Cocoon's docker-compose.postgres.yaml uses
+# cocoon for both, so set them to cocoon in .env to keep using it.
+
+x-kakuna: &kakuna
+  build:
+    context: .
+    dockerfile: kakuna.Dockerfile
+  image: kakuna:latest
+  pull_policy: build
+  env_file:
+    - path: .env
+      required: false
+
+x-database: &database
+  COCOON_DB_TYPE: postgres
+  COCOON_DATABASE_URL: postgres://${POSTGRES_USER:-kakuna}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-kakuna}?sslmode=disable
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kakuna-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kakuna}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-kakuna}
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kakuna} -d ${POSTGRES_DB:-kakuna}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  init-keys:
+    <<: *kakuna
+    container_name: kakuna-init-keys
+    volumes:
+      - ./keys:/keys
+      - ./init-keys.sh:/init-keys.sh:ro
+    environment:
+      COCOON_ROTATION_KEY_PATH: /keys/rotation.key
+      COCOON_JWK_PATH: /keys/jwk.key
+      COCOON_RELAYS: ${COCOON_RELAYS:-https://bsky.network}
+    entrypoint: ["/bin/sh", "/init-keys.sh"]
+    restart: "no"
+
+  kakuna:
+    <<: *kakuna
+    container_name: kakuna-pds
+    depends_on:
+      init-keys:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    # No published ports: Caddy reaches the PDS over the compose network.
+    volumes:
+      - ./data:/data/cocoon
+      - ./keys/rotation.key:/keys/rotation.key:ro
+      - ./keys/jwk.key:/keys/jwk.key:ro
+    environment:
+      <<: *database
+      COCOON_ROTATION_KEY_PATH: /keys/rotation.key
+      COCOON_JWK_PATH: /keys/jwk.key
+      COCOON_RELAYS: ${COCOON_RELAYS:-https://bsky.network}
+      COCOON_ADDR: :8080
+      METRICS_LISTEN_ADDRESS: 127.0.0.1:6009
+      KAKUNA_STATE_DIR: /data/cocoon
+    stop_grace_period: 10s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/xrpc/_health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  create-invite:
+    <<: *kakuna
+    container_name: kakuna-create-invite
+    volumes:
+      - ./keys:/keys
+      - ./create-initial-invite.sh:/create-initial-invite.sh:ro
+    environment:
+      <<: *database
+      COCOON_ROTATION_KEY_PATH: /keys/rotation.key
+      COCOON_JWK_PATH: /keys/jwk.key
+    depends_on:
+      kakuna:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/create-initial-invite.sh"]
+    restart: "no"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: kakuna-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./kakuna.Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    environment:
+      GODEBUG: multipathtcp=0
+      COCOON_HOSTNAME: ${COCOON_HOSTNAME}
+      CADDY_ACME_EMAIL: ${COCOON_CONTACT_EMAIL:-}
+      KAKUNA_APP: kakuna:8080
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

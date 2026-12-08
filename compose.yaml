@@ -1,0 +1,93 @@
+# kakuna with SQLite. Copy .env.example to .env, fill in the required settings, then run `docker compose up -d`.
+# Compose reads this file before Cocoon's docker-compose.yaml. The image is built here from this checkout and never
+# pulled, so `docker compose pull` cannot replace kakuna with another image.
+
+x-kakuna: &kakuna
+  build:
+    context: .
+    dockerfile: kakuna.Dockerfile
+  image: kakuna:latest
+  pull_policy: build
+  env_file:
+    - path: .env
+      required: false
+
+services:
+  init-keys:
+    <<: *kakuna
+    container_name: kakuna-init-keys
+    volumes:
+      - ./keys:/keys
+      - ./data:/data/cocoon
+      - ./init-keys.sh:/init-keys.sh:ro
+    environment:
+      COCOON_ROTATION_KEY_PATH: /keys/rotation.key
+      COCOON_JWK_PATH: /keys/jwk.key
+      COCOON_RELAYS: ${COCOON_RELAYS:-https://bsky.network}
+    entrypoint: ["/bin/sh", "/init-keys.sh"]
+    restart: "no"
+
+  kakuna:
+    <<: *kakuna
+    container_name: kakuna-pds
+    network_mode: host
+    depends_on:
+      init-keys:
+        condition: service_completed_successfully
+    volumes:
+      - ./data:/data/cocoon
+      - ./keys/rotation.key:/keys/rotation.key:ro
+      - ./keys/jwk.key:/keys/jwk.key:ro
+    environment:
+      COCOON_ROTATION_KEY_PATH: /keys/rotation.key
+      COCOON_JWK_PATH: /keys/jwk.key
+      COCOON_RELAYS: ${COCOON_RELAYS:-https://bsky.network}
+      COCOON_DB_NAME: ${COCOON_DB_NAME:-/data/cocoon/cocoon.db}
+      # The PDS and its metrics listen on this machine only. Caddy, on the same host network, serves the PDS to the
+      # internet with TLS.
+      COCOON_ADDR: 127.0.0.1:8080
+      METRICS_LISTEN_ADDRESS: 127.0.0.1:6009
+    stop_grace_period: 10s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/xrpc/_health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  create-invite:
+    <<: *kakuna
+    container_name: kakuna-create-invite
+    network_mode: host
+    volumes:
+      - ./keys:/keys
+      - ./data:/data/cocoon
+      - ./create-initial-invite.sh:/create-initial-invite.sh:ro
+    environment:
+      COCOON_ROTATION_KEY_PATH: /keys/rotation.key
+      COCOON_JWK_PATH: /keys/jwk.key
+      COCOON_DB_NAME: ${COCOON_DB_NAME:-/data/cocoon/cocoon.db}
+    depends_on:
+      kakuna:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/create-initial-invite.sh"]
+    restart: "no"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: kakuna-caddy
+    network_mode: host
+    volumes:
+      - ./kakuna.Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    environment:
+      GODEBUG: multipathtcp=0
+      COCOON_HOSTNAME: ${COCOON_HOSTNAME}
+      CADDY_ACME_EMAIL: ${COCOON_CONTACT_EMAIL:-}
+
+volumes:
+  caddy_data:
+  caddy_config:

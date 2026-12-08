@@ -18,8 +18,8 @@ Repo blocks that no longer belong to a repo's current state are not swept. Cocoo
 It has to run with the PDS stopped, and it is a dry run unless given `--confirm`:
 
 ```sh
-docker compose stop cocoon
-docker compose run --rm cocoon /cocoon gc-repos --dids did:plc:abc,did:plc:def --confirm
+docker compose stop kakuna
+docker compose run --rm kakuna /cocoon gc-repos --dids did:plc:abc,did:plc:def --confirm
 ```
 
 ## Shrinking the database

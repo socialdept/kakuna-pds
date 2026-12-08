@@ -1,0 +1,21 @@
+# Caddy for kakuna's compose files. KAKUNA_APP is where the PDS listens: localhost:8080 with compose.yaml, which runs
+# on the host network, and kakuna:8080 with compose.postgres.yaml, which runs on a compose network.
+{
+	on_demand_tls {
+		ask http://{$KAKUNA_APP:localhost:8080}/tls-check
+	}
+}
+
+{$COCOON_HOSTNAME}, *.{$COCOON_HOSTNAME} {
+	tls {
+		on_demand
+	}
+	reverse_proxy {$KAKUNA_APP:localhost:8080}
+
+	encode gzip
+
+	log {
+		output file /data/access.log
+		format json
+	}
+}
