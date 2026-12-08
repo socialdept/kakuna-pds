@@ -32,6 +32,7 @@ func (s *Server) kakunaRoutes() {
 	session := []echo.MiddlewareFunc{s.handleLegacySessionMiddleware, s.handleOauthSessionMiddleware}
 	s.echo.POST("/xrpc/com.atproto.server.createAppPassword", s.kakunaCreateAppPassword, session...)
 	s.echo.GET("/xrpc/com.atproto.server.listAppPasswords", s.kakunaListAppPasswords, session...)
+	s.echo.GET("/xrpc/com.atproto.server.getAccountInviteCodes", s.kakunaGetAccountInviteCodes, session...)
 	s.echo.POST("/xrpc/com.atproto.server.revokeAppPassword", s.kakunaRevokeAppPassword, session...)
 	s.kakunaWrongMethodRoutes()
 }

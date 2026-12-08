@@ -51,7 +51,8 @@ func kakunaFillInviteCodes(ctx context.Context, d *db.DB) error {
 func (s *Server) kakunaInviteCodesCreated(ctx context.Context, useCount int, codes ...string) {
 	now := time.Now().UTC()
 	for _, code := range codes {
-		if err := s.db.Create(ctx, &models.KakunaInviteCode{Code: code, AvailableUses: useCount, CreatedBy: "admin", CreatedAt: now}, nil).Error; err != nil {
+		// A listing may have filled the row in the meantime, from the same code and use count.
+		if err := s.db.Client().WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&models.KakunaInviteCode{Code: code, AvailableUses: useCount, CreatedBy: "admin", CreatedAt: now}).Error; err != nil {
 			s.logger.Error("error recording invite code", "error", err)
 		}
 	}
@@ -99,10 +100,11 @@ type kakunaInviteCodeRow struct {
 }
 
 // available is the use count the code was made with, as the reference reports it. What is left is available minus the
-// uses.
-const kakunaInviteCodeSelect = `SELECT i.code, i.did, COALESCE(k.available_uses, i.remaining_use_count) AS available,
-	COALESCE(k.disabled, false) AS disabled, k.created_by, k.created_at
-	FROM invite_codes i LEFT JOIN kakuna_invite_codes k ON k.code = i.code`
+// uses. Only codes with a kakuna row are listed, since the row holds createdAt: createInviteCode writes the code first
+// and its row right after, and a listing in between leaves the code for the next one. Listings fill missing rows
+// first with kakunaFillInviteCodes, so a code whose row was never written still shows up.
+const kakunaInviteCodeSelect = `SELECT i.code, i.did, k.available_uses AS available, k.disabled, k.created_by, k.created_at
+	FROM invite_codes i JOIN kakuna_invite_codes k ON k.code = i.code`
 
 // kakunaInviteCodeViews adds each code's uses to the rows.
 func (s *Server) kakunaInviteCodeViews(ctx context.Context, rows []kakunaInviteCodeRow) ([]kakunaInviteCodeView, error) {
@@ -165,6 +167,10 @@ func (s *Server) kakunaAdminGetInviteCodes(e echo.Context) error {
 		return helpers.InputError(e, nil)
 	}
 
+	if err := s.kakunaFillInviteCodes(ctx); err != nil {
+		s.logger.Error("error recording invite codes", "error", err)
+		return helpers.ServerError(e, nil)
+	}
 	var rows []kakunaInviteCodeRow
 	if err := s.db.Raw(ctx, kakunaInviteCodeSelect+" ORDER BY "+order+" LIMIT ? OFFSET ?", nil, limit, offset).Scan(&rows).Error; err != nil {
 		s.logger.Error("error listing invite codes", "error", err)
@@ -241,6 +247,9 @@ func (s *Server) kakunaAccountInvites(ctx context.Context, v *kakunaAccountView)
 	}
 	v.InvitesDisabled = len(disabled) > 0 && disabled[0]
 
+	if err := s.kakunaFillInviteCodes(ctx); err != nil {
+		return err
+	}
 	var rows []kakunaInviteCodeRow
 	if err := s.db.Raw(ctx, kakunaInviteCodeSelect+" WHERE i.did = ? ORDER BY k.created_at DESC", nil, v.Did).Scan(&rows).Error; err != nil {
 		return err
@@ -261,4 +270,53 @@ func (s *Server) kakunaAccountInvites(ctx context.Context, v *kakunaAccountView)
 		v.InvitedBy = &by[0]
 	}
 	return nil
+}
+
+// kakunaGetAccountInviteCodes is com.atproto.server.getAccountInviteCodes: the codes made for the signed-in account,
+// without disabled ones. The reference also makes new codes for the account when PDS_INVITE_INTERVAL is set, and
+// kakuna has no such setting, so createAvailable is accepted and does nothing, as on a reference PDS without it.
+func (s *Server) kakunaGetAccountInviteCodes(e echo.Context) error {
+	ctx := e.Request().Context()
+	if e.Get("credentialKind") != credentialLegacyAccess {
+		return e.JSON(403, map[string]string{"error": "Forbidden", "message": "OAuth credentials are not supported for this endpoint"})
+	}
+	repo := e.Get("repo").(*models.RepoActor)
+	if repo.Repo.TakenDown() {
+		return e.JSON(401, map[string]string{"error": "AccountTakedown", "message": "Account has been taken down"})
+	}
+	includeUsed := true
+	for name, dst := range map[string]*bool{"includeUsed": &includeUsed, "createAvailable": new(bool)} {
+		if v := e.QueryParam(name); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil || (v != "true" && v != "false") {
+				return helpers.InputError(e, nil)
+			}
+			*dst = b
+		}
+	}
+
+	if err := s.kakunaFillInviteCodes(ctx); err != nil {
+		s.logger.Error("error recording invite codes", "error", err)
+		return helpers.ServerError(e, nil)
+	}
+	var rows []kakunaInviteCodeRow
+	if err := s.db.Raw(ctx, kakunaInviteCodeSelect+" WHERE i.did = ? AND k.disabled = ? ORDER BY k.created_at DESC, i.code DESC", nil, repo.Repo.Did, false).Scan(&rows).Error; err != nil {
+		s.logger.Error("error listing account invite codes", "error", err)
+		return helpers.ServerError(e, nil)
+	}
+	codes, err := s.kakunaInviteCodeViews(ctx, rows)
+	if err != nil {
+		s.logger.Error("error listing invite code uses", "error", err)
+		return helpers.ServerError(e, nil)
+	}
+	if !includeUsed {
+		open := codes[:0]
+		for _, c := range codes {
+			if len(c.Uses) < c.Available {
+				open = append(open, c)
+			}
+		}
+		codes = open
+	}
+	return e.JSON(200, map[string]any{"codes": codes})
 }

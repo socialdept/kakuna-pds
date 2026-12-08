@@ -1,8 +1,14 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/haileyok/cocoon/models"
 )
 
 func kakunaInviteCodeOf(t *testing.T, s *Server, useCount string) string {
@@ -138,5 +144,94 @@ func TestKakunaAccountInvites(t *testing.T) {
 	}
 	if info()["invitesDisabled"] != false {
 		t.Fatal("invitesDisabled is not false after enableAccountInvites")
+	}
+}
+
+// getAccountInviteCodes lists the signed-in account's codes, leaves out disabled ones, and with includeUsed false
+// leaves out used ones too.
+func TestKakunaGetAccountInviteCodes(t *testing.T) {
+	s, acct := endpointTestServer(t)
+	make := func() string {
+		t.Helper()
+		status, res := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.server.createInviteCode", `{"useCount":1,"forAccount":"`+acct.Did+`"}`)
+		c, _ := res["code"].(string)
+		if status != http.StatusOK || c == "" {
+			t.Fatalf("createInviteCode: %d %v", status, res)
+		}
+		return c
+	}
+	open, used, disabled := make(), make(), make()
+	kakunaInviteCodeOf(t, s, "1") // the admin's own, not listed
+	if status, res := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.disableInviteCodes", `{"codes":["`+disabled+`"]}`); status != http.StatusOK {
+		t.Fatalf("disableInviteCodes: %d %v", status, res)
+	}
+	s.kakunaRecordInviteUse(context.Background(), used, "did:plc:invitedaccountaaaaaaaaaa")
+
+	call := func(token, query string) (int, map[string]any) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/xrpc/com.atproto.server.getAccountInviteCodes"+query, nil)
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		s.echo.ServeHTTP(w, r)
+		out := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	listed := func(res map[string]any) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		codes, _ := res["codes"].([]any)
+		for _, c := range codes {
+			m := c.(map[string]any)
+			out[m["code"].(string)] = m
+		}
+		return out
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/xrpc/com.atproto.server.createSession", strings.NewReader(`{"identifier":"`+acct.Did+`","password":"`+acct.Password+`"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.echo.ServeHTTP(w, r)
+	var session struct{ AccessJwt string }
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil || session.AccessJwt == "" {
+		t.Fatalf("createSession: %d %s", w.Code, w.Body.String())
+	}
+
+	status, res := call(session.AccessJwt, "?createAvailable=false")
+	all := listed(res)
+	if status != http.StatusOK || len(all) != 2 || all[open] == nil || all[used] == nil {
+		t.Fatalf("getAccountInviteCodes: %d %v", status, res)
+	}
+	if uses, _ := all[used]["uses"].([]any); len(uses) != 1 || all[used]["forAccount"] != acct.Did || all[used]["createdAt"] == "" {
+		t.Fatalf("the used code is listed as %v", all[used])
+	}
+	status, res = call(session.AccessJwt, "?includeUsed=false&createAvailable=false")
+	if unused := listed(res); status != http.StatusOK || len(unused) != 1 || unused[open] == nil {
+		t.Fatalf("with includeUsed false: %d %v", status, res)
+	}
+	if status, _ := call("", ""); status != http.StatusUnauthorized {
+		t.Fatalf("without auth: %d", status)
+	}
+	if status, res := call(session.AccessJwt, "?includeUsed=maybe"); status != http.StatusBadRequest {
+		t.Fatalf("a bad includeUsed: %d %v", status, res)
+	}
+}
+
+// A code whose kakuna row is not written yet is listed with its creation time, never an empty one.
+func TestKakunaInviteCodeWithoutARowIsListedWithATime(t *testing.T) {
+	s, _ := endpointTestServer(t)
+	if err := s.db.Client().Create(&models.InviteCode{Code: "mid-creation", Did: "admin", RemainingUseCount: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	got := kakunaListedCode(t, s, "?limit=500", "mid-creation")
+	if got == nil || got["createdAt"] == "" || got["createdAt"] == nil {
+		t.Fatalf("listed as %v", got)
+	}
+	// The create handler's own write that follows does not fail on the row the listing made.
+	s.kakunaInviteCodesCreated(context.Background(), 1, "mid-creation")
+	var n int64
+	if err := s.db.Client().Model(&models.KakunaInviteCode{}).Where("code = ?", "mid-creation").Count(&n).Error; err != nil || n != 1 {
+		t.Fatalf("%d rows (%v)", n, err)
 	}
 }
