@@ -237,3 +237,22 @@ func TestKakunaParseS3BlobKey(t *testing.T) {
 		}
 	}
 }
+
+// The sweep loop returns when the server shuts down.
+func TestKakunaBlobSweepStopsAtShutdown(t *testing.T) {
+	s := newTestServer(t)
+	s.httpd = &http.Server{}
+	returned := make(chan struct{})
+	go func() {
+		s.kakunaBlobSweepRoutine()
+		close(returned)
+	}()
+	if err := s.kakunaShutdown(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the sweep loop kept running after shutdown")
+	}
+}

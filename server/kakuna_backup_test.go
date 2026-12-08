@@ -386,3 +386,92 @@ func kakunaCounterValue(t *testing.T) float64 {
 	}
 	return m.GetCounter().GetValue()
 }
+
+// Shutdown cancels a backup that is uploading, waits for it to return and leaves no folder behind. A backup does not
+// start once shutdown has begun.
+func TestKakunaShutdownCancelsABackup(t *testing.T) {
+	uploading, release := make(chan struct{}, 1), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			return
+		}
+		select {
+		case uploading <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	s := newTestServer(t)
+	s.httpd = &http.Server{}
+	s.s3Config = &S3Config{BackupsEnabled: true, Region: "us-east-1", Bucket: "backups", AccessKey: "a", SecretKey: "s", Endpoint: srv.URL}
+	env, _ := kakunaBackupEnv(t, "")
+	for k, v := range env {
+		t.Setenv(k, v)
+	}
+	state := t.TempDir()
+	t.Setenv("KAKUNA_STATE_DIR", state)
+	t.Setenv("KAKUNA_SHUTDOWN_TIMEOUT", "5")
+
+	finished := make(chan struct{})
+	go func() {
+		s.kakunaBackup()
+		close(finished)
+	}()
+	select {
+	case <-uploading:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the backup never reached the upload")
+	}
+	if err := s.kakunaShutdown(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-finished:
+	default:
+		t.Fatal("shutdown returned before the backup did")
+	}
+	if left, _ := filepath.Glob(filepath.Join(state, "kakuna-backup-*")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
+	}
+	if _, err := os.Stat(filepath.Join(state, "last-backup.txt")); err == nil {
+		t.Fatal("a cancelled backup was recorded as a success")
+	}
+
+	s.kakunaBackup()
+	select {
+	case <-uploading:
+		t.Fatal("a backup started after shutdown")
+	default:
+	}
+}
+
+// A backup folder left by a kill is removed at the next start.
+func TestKakunaRemovesBackupLeftovers(t *testing.T) {
+	s := newTestServer(t)
+	state := t.TempDir()
+	t.Setenv("KAKUNA_STATE_DIR", state)
+	left := filepath.Join(state, "kakuna-backup-1234")
+	if err := os.MkdirAll(left, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(left, "cocoon.db"), []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(state, "last-backup.txt")
+	if err := os.WriteFile(keep, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.kakunaRemoveBackupLeftovers()
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Fatalf("the leftover folder is still there: %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal("removed a file that is not a leftover")
+	}
+}

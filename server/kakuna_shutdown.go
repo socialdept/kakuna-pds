@@ -14,8 +14,8 @@ import (
 )
 
 // Graceful shutdown. When the PDS is asked to stop, it stops accepting connections, lets the requests in flight finish,
-// sends every firehose subscriber a close frame and waits for the background workers, all within
-// KAKUNA_SHUTDOWN_TIMEOUT. Whatever is still running then is closed.
+// sends every firehose subscriber a close frame, cancels a backup or blob sweep that is running and waits for the
+// background workers, all within KAKUNA_SHUTDOWN_TIMEOUT. Whatever is still running then is closed.
 
 // kakunaDefaultShutdownTimeout fits inside Docker's default ten seconds between SIGTERM and SIGKILL.
 const kakunaDefaultShutdownTimeout = 8 * time.Second
@@ -35,6 +35,33 @@ type kakunaShutdownState struct {
 	closing bool
 	stop    chan struct{}
 	sockets sync.WaitGroup
+	work    sync.WaitGroup
+}
+
+// kakunaStartWork registers a background job that shutdown cancels and waits for, such as a backup. Its context ends
+// when shutdown begins, and done must be called when the job returns. It returns false once shutdown has begun, and
+// the job should not start.
+func (s *Server) kakunaStartWork() (ctx context.Context, done func(), ok bool) {
+	st := s.kakunaShutdownState()
+	st.mu.Lock()
+	if st.closing {
+		st.mu.Unlock()
+		return nil, nil, false
+	}
+	st.work.Add(1)
+	st.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		select {
+		case <-st.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		cancel()
+		st.work.Done()
+	}, true
 }
 
 var kakunaShutdownStates sync.Map
@@ -113,6 +140,7 @@ func (s *Server) kakunaShutdown() error {
 	workers := make(chan struct{})
 	go func() {
 		s.stopSpaceWorkers()
+		st.work.Wait()
 		close(workers)
 	}()
 	select {

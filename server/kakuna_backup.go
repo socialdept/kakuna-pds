@@ -60,10 +60,15 @@ func (s *Server) kakunaBackup() bool {
 		return true
 	}
 	defer lock.Unlock()
+	ctx, done, ok := s.kakunaStartWork()
+	if !ok {
+		return true
+	}
+	defer done()
 
 	start := time.Now()
 	logger.Info("beginning backup to s3...")
-	archive, cleanup, missing, err := s.kakunaBackupArchive(context.Background(), os.Getenv)
+	archive, cleanup, missing, err := s.kakunaBackupArchive(ctx, os.Getenv)
 	if err != nil {
 		kakunaBackupFailures.Inc()
 		logger.Error("error creating backup archive", "err", err)
@@ -75,7 +80,7 @@ func (s *Server) kakunaBackup() bool {
 	}
 
 	key := "cocoon-backup-" + time.Now().Format("2006-01-02_15-04-05") + ".zip"
-	if err := s.kakunaBackupUpload(key, archive); err != nil {
+	if err := s.kakunaBackupUpload(ctx, key, archive); err != nil {
 		kakunaBackupFailures.Inc()
 		logger.Error("error uploading file to s3", "err", err)
 		return true
@@ -126,7 +131,7 @@ func (s *Server) kakunaBackupStatus() map[string]any {
 // kakunaBackupArchive writes the zip to a temporary directory and returns its path, a function that removes it, and
 // the key files it could not include.
 func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) string) (string, func(), []string, error) {
-	dir, err := os.MkdirTemp("", "kakuna-backup-*")
+	dir, err := os.MkdirTemp(kakunaStateDir(s.dbName), kakunaBackupTempPattern)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -184,7 +189,7 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 	return path, cleanup, missing, nil
 }
 
-func (s *Server) kakunaBackupUpload(key, path string) error {
+func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error {
 	config := &aws.Config{
 		Region:      aws.String(s.s3Config.Region),
 		Credentials: credentials.NewStaticCredentials(s.s3Config.AccessKey, s.s3Config.SecretKey, ""),
@@ -202,11 +207,25 @@ func (s *Server) kakunaBackupUpload(key, path string) error {
 		return err
 	}
 	defer f.Close()
-	_, err = s3.New(sess).PutObject(&s3.PutObjectInput{
+	_, err = s3.New(sess).PutObjectWithContext(ctx, &s3.PutObjectInput{
 		Bucket:      aws.String(s.s3Config.Bucket),
 		Key:         aws.String(key),
 		Body:        f,
 		ContentType: aws.String("application/zip"),
 	})
 	return err
+}
+
+// A backup is built in a folder in the state directory, so a run cut off by a kill leaves it where the next start
+// finds it.
+const kakunaBackupTempPattern = "kakuna-backup-*"
+
+// kakunaRemoveBackupLeftovers removes the folders of backups that were cut off, at startup, before any backup runs.
+func (s *Server) kakunaRemoveBackupLeftovers() {
+	dirs, _ := filepath.Glob(filepath.Join(kakunaStateDir(s.dbName), kakunaBackupTempPattern))
+	for _, dir := range dirs {
+		if err := os.RemoveAll(dir); err != nil {
+			s.logger.Error("error removing an unfinished backup", "dir", dir, "err", err)
+		}
+	}
 }

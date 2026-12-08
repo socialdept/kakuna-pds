@@ -14,7 +14,9 @@ Each run uploads `cocoon-backup-<time>.zip`, holding:
 The rotation key controls every did:plc the PDS created, so a backup without it cannot fully restore the PDS. A key
 file that cannot be read is left out and logged.
 
-The zip is built on disk and streamed to S3, and a run that starts while the last one is still going is skipped.
+The zip is built in a `kakuna-backup-*` folder in the state directory (`KAKUNA_STATE_DIR`, or the database's folder)
+and streamed to S3, and a run that starts while the last one is still going is skipped. The folder needs room for
+one copy of the database. A folder left by a killed process is removed at the next start.
 Backups are never deleted. Set a lifecycle rule on the bucket to expire old ones.
 
 ## Encryption

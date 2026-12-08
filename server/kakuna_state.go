@@ -15,11 +15,7 @@ import (
 // kakunaStateFile is where the PDS keeps the small file name. A copy left in the working directory by an older version
 // is moved there the first time it is asked for.
 func kakunaStateFile(dbName, name string) string {
-	dir := strings.TrimSpace(os.Getenv("KAKUNA_STATE_DIR"))
-	if dir == "" {
-		dir = filepath.Dir(dbName)
-	}
-	path := filepath.Join(dir, name)
+	path := filepath.Join(kakunaStateDir(dbName), name)
 	if filepath.Clean(path) == filepath.Clean(name) {
 		return path
 	}
@@ -61,4 +57,12 @@ func kakunaMoveFile(from, to string) error {
 		return err
 	}
 	return os.Remove(from)
+}
+
+// kakunaStateDir is KAKUNA_STATE_DIR, or the database's folder when it is not set.
+func kakunaStateDir(dbName string) string {
+	if dir := strings.TrimSpace(os.Getenv("KAKUNA_STATE_DIR")); dir != "" {
+		return dir
+	}
+	return filepath.Dir(dbName)
 }

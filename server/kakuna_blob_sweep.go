@@ -34,10 +34,21 @@ type kakunaSweepResult struct {
 }
 
 func (s *Server) kakunaBlobSweepRoutine() {
-	time.Sleep(kakunaBlobSweepDelay)
+	stop := s.kakunaShutdownState().stop
+	wait := kakunaBlobSweepDelay
 	for {
-		s.kakunaSweepBlobsAndLog(context.Background())
-		time.Sleep(kakunaBlobSweepInterval)
+		select {
+		case <-stop:
+			return
+		case <-time.After(wait):
+		}
+		ctx, done, ok := s.kakunaStartWork()
+		if !ok {
+			return
+		}
+		s.kakunaSweepBlobsAndLog(ctx)
+		done()
+		wait = kakunaBlobSweepInterval
 	}
 }
 
