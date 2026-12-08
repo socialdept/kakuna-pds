@@ -1,0 +1,42 @@
+# Introduction
+
+kakuna is an AT Protocol PDS, a fork of [Cocoon](https://github.com/haileyok/cocoon) that is held to the reference
+PDS's behavior by the [ditto](https://github.com/socialdept/ditto) conformance harness. It runs from Cocoon's image,
+compose files and settings, and adds what an operator needs to run it in production.
+
+On top of Cocoon, kakuna:
+
+- stops gracefully on SIGTERM, refuses to start on a failed migration, and checks the database in its health check
+- puts both key files in each S3 backup, can encrypt the backup with a password, and reports a stale backup
+- deletes blob data left behind by deleted accounts and blobs no record uses
+- versions its own tables, and refuses to start on a database a newer version has upgraded
+- changes some settings while it runs, through two admin methods
+- trusts a moderation service (Ozone) and sends reports to it, with record and blob takedowns
+- has app passwords, with the reference's limits on what a session made with one can do
+- refuses the reference's reserved handles
+- has the `com.atproto.admin` account and invite methods
+- applies the reference PDS's rate limits
+- can hand every email to a signed webhook in place of SMTP
+- validates records against their lexicons, and refuses records that point at blobs the account does not hold
+- answers with the reference's error names, listed in [Matching the reference PDS](compatibility.md)
+
+Every setting kakuna adds starts with `KAKUNA_`. Cocoon's `COCOON_*` settings work as Cocoon's README describes.
+
+## Documentation
+
+Start with [Installation](getting-started/installation.md), then [Configuration](getting-started/configuration.md).
+The docs are grouped by area, and each group has an index of its own:
+
+- **[Getting started](getting-started/README.md)**: [Installation](getting-started/installation.md),
+  [Configuration](getting-started/configuration.md)
+- **[Running a PDS](running/README.md)**: [Startup and shutdown](running/startup-and-shutdown.md),
+  [Monitoring](running/monitoring.md), [Live settings](running/live-settings.md), [Upgrades](running/upgrades.md)
+- **[Data](storage/README.md)**: [Backups and restore](storage/backups.md), [Keys and state files](storage/keys.md),
+  [Disk space](storage/disk-space.md)
+- **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md)
+- **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md)
+- **[Services](services/README.md)**: [Moderation](services/moderation.md), [Rate limits](services/rate-limits.md),
+  [Mail webhook](services/mail-webhook.md)
+- **[Matching the reference PDS](compatibility.md)**: The fixes to Cocoon's answers that clients may notice.
+- **[Spaces](spaces.md)**: permissioned data, matching the reference PDS 0.6.0.
+- **[Agents](agents.md)**: Cocoon's agent accounts, which act for a principal account.

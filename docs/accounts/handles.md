@@ -1,0 +1,23 @@
+# Handles
+
+## Reserved names
+
+A handle on one of the PDS's own handle domains (`COCOON_HANDLE_DOMAINS`, or the hostname when it is unset) cannot use a
+reserved name. The request is answered `HandleNotAvailable`, as the reference PDS answers it.
+
+The list is the reference PDS's own, about a thousand names: atproto and service terms such as `admin`, `support` and
+`abuse`, and the names of well-known people and organizations. It is in `server/kakuna_reserved_handles.txt` and is
+built into the binary. Updating the list requires a full rebuild.
+
+The check runs on `com.atproto.server.createAccount` and `com.atproto.identity.updateHandle`. An admin's
+`com.atproto.admin.updateAccountHandle` goes through the same check, so a reserved name cannot be given to an account
+at all.
+
+Handles on other domains, which the account proves through DNS or `/.well-known/atproto-did`, are not checked against
+the list.
+
+## Taken handles
+
+Two sign-ups that ask for the same handle or email address at the same moment both pass the availability check.
+kakuna creates the account in one transaction, so the second one is answered with the same error the check gives,
+`HandleNotAvailable` for a handle and `InvalidRequest` for an email address, and leaves nothing behind.
