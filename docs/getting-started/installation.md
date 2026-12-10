@@ -34,7 +34,7 @@ docker compose -f compose.postgres.yaml up -d
 
 Set `POSTGRES_PASSWORD` in `.env` as well. The PDS, PostgreSQL and Caddy share a compose network, and only Caddy
 publishes ports. `KAKUNA_STATE_DIR` is set to `/data/cocoon`, the folder kept on a volume, since there is no SQLite
-database folder to default to. Back up PostgreSQL yourself, since kakuna's S3 backups cover SQLite only. See
+database folder to default to. S3 backups dump the database with `pg_dump`. See
 [Backups and restore](../storage/backups.md).
 
 The database and its user are both named `kakuna`. A database created with Cocoon's `docker-compose.postgres.yaml`

@@ -218,14 +218,6 @@ func TestKakunaBackupSkipsWhileOneRuns(t *testing.T) {
 	}
 }
 
-func TestKakunaBackupSkipsPostgres(t *testing.T) {
-	s := newTestServer(t)
-	s.dbType = "postgres"
-	if !s.kakunaBackup() {
-		t.Fatal("the run was not handled")
-	}
-}
-
 func kakunaGetRepo(t *testing.T, s *Server, did string) []byte {
 	t.Helper()
 	ctx, w := newRequestContext("GET", "/xrpc/com.atproto.sync.getRepo?did="+did, "", nil)

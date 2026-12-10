@@ -16,9 +16,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// S3 backups. Cocoon uploads the database alone. kakuna uploads one zip holding the database and both key files,
-// since losing the rotation key loses control of every did:plc the PDS created, and encrypts it when
-// KAKUNA_BACKUP_PASSWORD is set. The zip is built on disk and streamed, and runs never overlap.
+// S3 backups. Cocoon uploads the SQLite database alone and skips PostgreSQL. kakuna uploads one zip holding the
+// database, or a pg_dump of it (kakuna_backup_postgres.go), and both key files, since losing the rotation key loses
+// control of every did:plc the PDS created, and encrypts it when KAKUNA_BACKUP_PASSWORD is set. The zip is built on
+// disk and streamed, and runs never overlap.
 
 var kakunaBackupLocks sync.Map
 
@@ -47,10 +48,6 @@ var kakunaBackupKeys = []struct{ env, name string }{
 // kakunaBackup takes the place of Cocoon's doBackup. It returns true to say the run was handled.
 func (s *Server) kakunaBackup() bool {
 	logger := s.logger.With("name", "doBackup")
-	if s.dbType == "postgres" {
-		logger.Info("skipping S3 backup - PostgreSQL backups should be handled externally (pg_dump, managed database backups, etc.)")
-		return true
-	}
 	l, _ := kakunaBackupLocks.LoadOrStore(s, &sync.Mutex{})
 	lock := l.(*sync.Mutex)
 	if !lock.TryLock() {
@@ -95,8 +92,7 @@ func (s *Server) kakunaBackup() bool {
 // kakunaBackupsOn reports whether Cocoon's backup routine runs, with the same checks it makes.
 func (s *Server) kakunaBackupsOn() bool {
 	c := s.kakunaS3Config()
-	return c != nil && c.BackupsEnabled && c.Region != "" && c.Bucket != "" && c.AccessKey != "" && c.SecretKey != "" &&
-		s.dbType != "postgres"
+	return c != nil && c.BackupsEnabled && c.Region != "" && c.Bucket != "" && c.AccessKey != "" && c.SecretKey != ""
 }
 
 // kakunaLastBackup is when the last backup finished, or the zero time when none has.
@@ -139,9 +135,18 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 		return "", nil, nil, err
 	}
 
-	// VACUUM INTO copies the database as of one read transaction, so writes made meanwhile are wholly in or wholly out.
-	db := filepath.Join(dir, "cocoon.db")
-	if err := s.db.Exec(ctx, "VACUUM INTO ?", nil, db).Error; err != nil {
+	// VACUUM INTO copies the database as of one read transaction, and pg_dump reads one snapshot, so writes made
+	// meanwhile are wholly in or wholly out.
+	dbFile := "cocoon.db"
+	if s.dbType == "postgres" {
+		dbFile = kakunaBackupPostgresName
+	}
+	db := filepath.Join(dir, dbFile)
+	if s.dbType == "postgres" {
+		if err := s.kakunaDumpPostgres(ctx, db); err != nil {
+			return fail(fmt.Errorf("dumping the database: %w", err))
+		}
+	} else if err := s.db.Exec(ctx, "VACUUM INTO ?", nil, db).Error; err != nil {
 		return fail(fmt.Errorf("copying the database: %w", err))
 	}
 
@@ -162,7 +167,7 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 		defer f.Close()
 		return kakunaZipAdd(zw, dir, name, f, password)
 	}
-	if err := add("cocoon.db", db); err != nil {
+	if err := add(dbFile, db); err != nil {
 		return fail(err)
 	}
 	os.Remove(db)
