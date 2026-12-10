@@ -235,6 +235,7 @@ func main() {
 			runRecommitRepos,
 			runGcRepos,
 			runCreateAgent,
+			kakunaMoveDatabase, // kakuna: move between SQLite and PostgreSQL
 		},
 		ErrWriter: os.Stdout,
 		Version:   Version,
