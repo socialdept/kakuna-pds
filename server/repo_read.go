@@ -14,7 +14,7 @@ import (
 // auth credentials.
 func (s *Server) isAdminBasicAuth(e echo.Context) bool {
 	username, password, ok := e.Request().BasicAuth()
-	return ok && s.config.AdminPassword != "" && username == "admin" && password == s.config.AdminPassword
+	return ok && username == "admin" && s.kakunaAdminPasswordOK(password) // kakuna: the old password works for a while after a change
 }
 
 func (s *Server) handleRepoReadMiddleware(next echo.HandlerFunc) echo.HandlerFunc {

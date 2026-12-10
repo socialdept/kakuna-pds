@@ -24,7 +24,7 @@ import (
 func (s *Server) handleAdminMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(e echo.Context) error {
 		username, password, ok := e.Request().BasicAuth()
-		if !ok || username != "admin" || password != s.config.AdminPassword {
+		if !ok || username != "admin" || !s.kakunaAdminPasswordOK(password) { // kakuna: the old password works for a while after a change
 			return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
 		}
 

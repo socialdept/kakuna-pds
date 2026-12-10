@@ -27,9 +27,21 @@ curl -u admin:$COCOON_ADMIN_PASSWORD https://pds.example.com/xrpc/garden.kakuna.
 | `COCOON_FALLBACK_PROXY` | |
 | `KAKUNA_RATE_LIMITS_ENABLED`, `KAKUNA_RATE_LIMIT_BYPASS_KEY`, `KAKUNA_RATE_LIMIT_BYPASS_IPS`, `KAKUNA_DISABLE_IP_RATE_LIMITS` | Counts carry over. |
 | `KAKUNA_MOD_SERVICE_*`, `KAKUNA_REPORT_SERVICE_*` | |
-| `KAKUNA_MAIL_WEBHOOK_*` | |
+| `KAKUNA_MAIL_WEBHOOK_*` | A new `KAKUNA_MAIL_WEBHOOK_SECRET` signs the next email, so have the receiver accept both secrets until the change is sent. |
 
 Any other name is refused. The rest are read once at startup and need a restart.
+
+## Keys and secrets
+
+| Setting | Note |
+| --- | --- |
+| `COCOON_ROTATION_KEY_PATH` | The PLC rotation key file is read again, even when the path is the same. Write the new key to the volume, add it to each account's rotation keys, then send the path. A file that is missing or does not hold a secp256k1 private key is refused, and the old key stays in use. |
+| `COCOON_ADMIN_PASSWORD` | The old password is still accepted for 1 minute, which covers admin calls already sent with it. |
+| `COCOON_SESSION_SECRET` | New sessions are signed with the new secret. Sessions signed with the old one are still read for 10 minutes, so a sign-in or OAuth approval in progress can finish. After that, everyone signed in to the account pages with the old secret has to sign in again. |
+| `COCOON_S3_ACCESS_KEY`, `COCOON_S3_SECRET_KEY` | The next blob upload, blob read, backup or blob sweep uses them. Neither can be empty while S3 backups or the S3 blobstore are on. The bucket, region and endpoint need a restart. |
+
+The old admin password and session secret are kept in memory, so a restart ends both overlaps. `getSettings` answers
+the rotation key path once an update has set it, and lists these secrets in `secretsSet` without their values.
 
 ## While an update runs
 

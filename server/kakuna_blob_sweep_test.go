@@ -209,7 +209,7 @@ func TestKakunaSweepDeletesS3Orphans(t *testing.T) {
 	defer srv.Close()
 	s.s3Config = &S3Config{BlobstoreEnabled: true, Region: "us-east-1", Bucket: "bucket", AccessKey: "a", SecretKey: "s", Endpoint: srv.URL}
 
-	n, err := s.kakunaSweepS3(context.Background(), time.Now())
+	n, err := s.kakunaSweepS3(context.Background(), s.kakunaS3Config(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

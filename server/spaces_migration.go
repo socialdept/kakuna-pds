@@ -341,7 +341,8 @@ func (s *Server) publishAccountKemKey(ctx context.Context, repo *models.Repo) (s
 func (s *Server) publishPlcKemKey(ctx context.Context, did, kemDidKey, signingDidKey string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, spacesMigrationPlcTimeout)
 	defer cancel()
-	lastOp, lastCid, err := s.plcClient.GetLastOp(ctx, did)
+	plcClient := s.kakunaPlcClient()                      // kakuna: the rotation key can change while this runs
+	lastOp, lastCid, err := plcClient.GetLastOp(ctx, did) // kakuna
 	if err != nil {
 		return "", err
 	}
@@ -352,7 +353,7 @@ func (s *Server) publishPlcKemKey(ctx context.Context, did, kemDidKey, signingDi
 	if lastOp.VerificationMethods["atproto_kem"] == kemDidKey {
 		return "", nil
 	}
-	rotationKey, err := s.plcClient.RotationKeyDID()
+	rotationKey, err := plcClient.RotationKeyDID() // kakuna
 	if err != nil {
 		return "", err
 	}
@@ -378,10 +379,10 @@ func (s *Server) publishPlcKemKey(ctx context.Context, did, kemDidKey, signingDi
 		Prev:                &lastCid,
 	}
 	// SignOp signs with the PDS rotation key; its key argument is unused.
-	if err := s.plcClient.SignOp((*atcrypto.PrivateKeyK256)(nil), &op); err != nil {
+	if err := plcClient.SignOp((*atcrypto.PrivateKeyK256)(nil), &op); err != nil { // kakuna
 		return "", err
 	}
-	return "", s.plcClient.SendOperation(ctx, did, &op)
+	return "", plcClient.SendOperation(ctx, did, &op) // kakuna
 }
 
 // registerSpacesMigration records a new account. One whose genesis operation

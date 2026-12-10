@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/credentials"
-	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -96,7 +94,7 @@ func (s *Server) kakunaBackup() bool {
 
 // kakunaBackupsOn reports whether Cocoon's backup routine runs, with the same checks it makes.
 func (s *Server) kakunaBackupsOn() bool {
-	c := s.s3Config
+	c := s.kakunaS3Config()
 	return c != nil && c.BackupsEnabled && c.Region != "" && c.Bucket != "" && c.AccessKey != "" && c.SecretKey != "" &&
 		s.dbType != "postgres"
 }
@@ -190,15 +188,8 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 }
 
 func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error {
-	config := &aws.Config{
-		Region:      aws.String(s.s3Config.Region),
-		Credentials: credentials.NewStaticCredentials(s.s3Config.AccessKey, s.s3Config.SecretKey, ""),
-	}
-	if s.s3Config.Endpoint != "" {
-		config.Endpoint = aws.String(s.s3Config.Endpoint)
-		config.S3ForcePathStyle = aws.Bool(true)
-	}
-	sess, err := session.NewSession(config)
+	c := s.kakunaS3Config()
+	svc, err := kakunaS3ClientFor(c)
 	if err != nil {
 		return err
 	}
@@ -207,8 +198,8 @@ func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error
 		return err
 	}
 	defer f.Close()
-	_, err = s3.New(sess).PutObjectWithContext(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(s.s3Config.Bucket),
+	_, err = svc.PutObjectWithContext(ctx, &s3.PutObjectInput{
+		Bucket:      aws.String(c.Bucket),
 		Key:         aws.String(key),
 		Body:        f,
 		ContentType: aws.String("application/zip"),

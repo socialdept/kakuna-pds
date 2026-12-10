@@ -41,8 +41,15 @@ func TestKakunaGetSettingsAnswersValuesAndHidesSecrets(t *testing.T) {
 	if strings.Contains(fmtAny(res), "hunter2") {
 		t.Fatalf("a secret value is in the answer: %v", res)
 	}
-	if set, _ := res["secretsSet"].([]any); len(set) != 1 || set[0] != "KAKUNA_MAIL_WEBHOOK_SECRET" {
+	set := map[any]bool{}
+	for _, k := range res["secretsSet"].([]any) {
+		set[k] = true
+	}
+	if !set["KAKUNA_MAIL_WEBHOOK_SECRET"] || !set["COCOON_ADMIN_PASSWORD"] || !set["COCOON_SESSION_SECRET"] || set["KAKUNA_RATE_LIMIT_BYPASS_KEY"] {
 		t.Fatalf("secretsSet is %v", res["secretsSet"])
+	}
+	if strings.Contains(fmtAny(res), s.config.AdminPassword) {
+		t.Fatalf("the admin password is in the answer: %v", res)
 	}
 }
 

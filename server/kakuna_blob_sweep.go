@@ -70,8 +70,8 @@ func (s *Server) kakunaSweepBlobs(ctx context.Context, now time.Time) (kakunaSwe
 	if res.UnusedBlobs, err = s.kakunaSweepUnusedBlobs(ctx, now); err != nil {
 		return res, err
 	}
-	if s.s3Config != nil && s.s3Config.BlobstoreEnabled {
-		if res.S3Objects, err = s.kakunaSweepS3(ctx, now); err != nil {
+	if c := s.kakunaS3Config(); c != nil && c.BlobstoreEnabled {
+		if res.S3Objects, err = s.kakunaSweepS3(ctx, c, now); err != nil {
 			return res, err
 		}
 	}
@@ -175,15 +175,15 @@ func (s *Server) kakunaDeleteUnusedBlobs(ctx context.Context, did string, blobs 
 
 // kakunaSweepS3 deletes blob objects that no blobs row names. That covers deleted accounts, dereferenced blobs and
 // uploads whose row was never written. The S3 objects of the blobs swept above go on the next run.
-func (s *Server) kakunaSweepS3(ctx context.Context, now time.Time) (int64, error) {
-	svc, err := s.s3Client()
+func (s *Server) kakunaSweepS3(ctx context.Context, conf *S3Config, now time.Time) (int64, error) {
+	svc, err := kakunaS3ClientFor(conf)
 	if err != nil {
 		return 0, err
 	}
 	var total int64
 	var sweepErr error
 	err = svc.ListObjectsV2PagesWithContext(ctx, &s3.ListObjectsV2Input{
-		Bucket: aws.String(s.s3Config.Bucket),
+		Bucket: aws.String(conf.Bucket),
 		Prefix: aws.String("blobs/"),
 	}, func(page *s3.ListObjectsV2Output, last bool) bool {
 		for _, obj := range page.Contents {
@@ -194,7 +194,7 @@ func (s *Server) kakunaSweepS3(ctx context.Context, now time.Time) (int64, error
 			if !ok {
 				continue
 			}
-			deleted, err := s.kakunaDeleteS3Orphan(ctx, svc, *obj.Key, did, c)
+			deleted, err := s.kakunaDeleteS3Orphan(ctx, svc, conf.Bucket, *obj.Key, did, c)
 			if err != nil {
 				sweepErr = err
 				return false
@@ -229,7 +229,7 @@ func kakunaParseS3BlobKey(key string) (string, cid.Cid, bool) {
 
 // kakunaDeleteS3Orphan deletes the object when no blobs row names it, under the account's write lock, which an upload
 // holds from writing the object to writing its row.
-func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.S3, key, did string, c cid.Cid) (bool, error) {
+func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.S3, bucket, key, did string, c cid.Cid) (bool, error) {
 	unlock := s.lockRepoWrite(did)
 	defer unlock()
 	var n int64
@@ -239,7 +239,7 @@ func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.S3, key, did 
 	if n > 0 {
 		return false, nil
 	}
-	if _, err := svc.DeleteObjectWithContext(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.s3Config.Bucket), Key: aws.String(key)}); err != nil {
+	if _, err := svc.DeleteObjectWithContext(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}); err != nil {
 		return false, err
 	}
 	return true, nil

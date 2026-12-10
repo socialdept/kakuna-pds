@@ -19,7 +19,8 @@ import (
 // Settings an operator can change while the PDS runs, through garden.kakuna.admin.getSettings and updateSettings. The
 // environment stays the source of truth: whoever runs the PDS writes the new values to its environment and sends the
 // same names and values here, so a restart comes back with what was applied. Values are parsed the way startup parses
-// them. Settings read once at startup (the hostname, the DID, the database, keys and the trusted proxies) are not here.
+// them. Keys and secrets are in kakuna_secrets.go. Settings read once at startup (the hostname, the DID, the database,
+// the JWK and the trusted proxies) are not here.
 
 // kakunaSecretSettings are never answered back. getSettings only says whether each one is set.
 var kakunaSecretSettings = map[string]bool{
@@ -125,7 +126,7 @@ func (s *Server) kakunaCurrentSettings() (map[string]string, []string) {
 		}
 		out[k] = v
 	}
-	return out, secrets
+	return out, s.kakunaCurrentSecrets(out, secrets)
 }
 
 // kakunaSettingsChange is a validated update, built in full before anything is applied.
@@ -137,6 +138,7 @@ type kakunaSettingsChange struct {
 	mail        kakunaMailConfig
 	newRelays   []string
 	limitsMoved bool
+	secrets     kakunaSecretsChange
 }
 
 func kakunaSettingList(v string) []string {
@@ -226,6 +228,12 @@ func (s *Server) kakunaPrepareSettings(update map[string]string) (*kakunaSetting
 		case "COCOON_FALLBACK_PROXY":
 			ch.config.FallbackProxy = strings.TrimSpace(v)
 		default:
+			if ok, err := s.kakunaPrepareSecret(&ch.secrets, k, v); ok {
+				if err != nil {
+					return nil, err
+				}
+				continue
+			}
 			if !slices.Contains(kakunaEnvSettings, k) {
 				return nil, fmt.Errorf("%s cannot be changed while the PDS runs", k)
 			}
@@ -286,6 +294,7 @@ func (s *Server) kakunaApplySettings(ch *kakunaSettingsChange) {
 	if ch.limitsMoved {
 		kakunaIPExtractors.Store(s, s.kakunaIPExtractor())
 	}
+	s.kakunaApplySecrets(&ch.secrets)
 	st.lock.Unlock()
 }
 
@@ -318,6 +327,7 @@ func (s *Server) kakunaAdminUpdateSettings(e echo.Context) error {
 	if err := e.Bind(&in); err != nil || len(in.Settings) == 0 {
 		return kakunaSettingsRefused(e, "settings must name at least one setting")
 	}
+	s.kakunaRememberSessionStore(e)
 	st := s.kakunaSettings()
 	st.update.Lock()
 	ch, err := s.kakunaPrepareSettings(in.Settings)
