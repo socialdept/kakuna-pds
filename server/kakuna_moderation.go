@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
+	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/identity"
 	"github.com/labstack/echo/v4"
 )
@@ -227,4 +228,31 @@ func (s *Server) kakunaModerationProxy(e echo.Context) (endpoint, svcDid, svc st
 		return "", "", "", false
 	}
 	return target.url, target.did, target.did + "#atproto_labeler", true
+}
+
+// kakunaGetPreferences is app.bsky.actor.getPreferences with the reference's authorizationOrModService: the moderation
+// service may read any account's preferences, named with an otherwise undocumented did parameter. Any other token goes
+// through Cocoon's own session checks and handler.
+func (s *Server) kakunaGetPreferences(e echo.Context) error {
+	user := s.handleLegacySessionMiddleware(s.handleOauthSessionMiddleware(s.handleActorGetPreferences))
+	token, ok := kakunaBearer(e)
+	if !ok {
+		return user(e)
+	}
+	if _, err := s.kakunaVerifyModServiceToken(e.Request().Context(), token, "app.bsky.actor.getPreferences"); err != nil {
+		return user(e)
+	}
+	if proxy := e.Request().Header.Get("atproto-proxy"); proxy != "" && proxy != s.config.FallbackProxy {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Moderator requests cannot be proxied to other app views"})
+	}
+	did := e.QueryParam("did")
+	if _, err := syntax.ParseDID(did); err != nil {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Invalid or missing did parameter"})
+	}
+	repo, err := s.getRepoActorByDid(e.Request().Context(), did)
+	if err != nil {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Could not find repo for DID: " + did})
+	}
+	e.Set("repo", repo)
+	return s.handleActorGetPreferences(e)
 }

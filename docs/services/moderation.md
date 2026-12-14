@@ -15,6 +15,8 @@ A URL without its DID stops the PDS at startup.
 - **Ozone calls:** `tools.ozone.*` calls go to the moderation service.
 - **Moderator access:** tokens the moderation service signs for this PDS can call the moderator admin methods below.
   Like the reference, they do not open taken-down or deactivated content to sync, which only the admin password does.
+- **Preferences:** the moderation service can read any account's `app.bsky.actor.getPreferences`, named with a `did`
+  parameter, as on the reference. The call cannot be sent on to another app view with `atproto-proxy`.
 
 ## Takedowns
 

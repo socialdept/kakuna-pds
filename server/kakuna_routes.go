@@ -17,6 +17,8 @@ func (s *Server) kakunaRoutes() {
 	s.echo.Use(s.kakunaRateLimitMiddleware)
 	s.echo.Use(s.kakunaPageOriginMiddleware)
 	admin, moderator := s.handleAdminMiddleware, s.handleModeratorMiddleware
+	// Replaces Cocoon's route, registered earlier, so the moderation service can read preferences too.
+	s.echo.GET("/xrpc/app.bsky.actor.getPreferences", s.kakunaGetPreferences)
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfo", s.kakunaAdminGetAccountInfo, moderator)
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfos", s.kakunaAdminGetAccountInfos, moderator)
 	s.echo.GET("/xrpc/garden.kakuna.admin.getSettings", s.kakunaAdminGetSettings, admin)

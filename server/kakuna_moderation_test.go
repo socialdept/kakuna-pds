@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,5 +190,63 @@ func TestKakunaModerationProxy(t *testing.T) {
 	}
 	if _, _, ok := route("app.bsky.feed.getTimeline", nil); ok {
 		t.Fatal("an app.bsky call went to the moderation service")
+	}
+}
+
+func TestKakunaGetPreferencesForTheModerationService(t *testing.T) {
+	s := newTestServer(t)
+	mod := newTestModService(t)
+	s.kakunaUseModeration(mod.config(nil))
+	acct := s.createTestAccount(t, "alice.pds.test")
+	prefs := `{"preferences":[{"$type":"app.bsky.actor.defs#adultContentPref","enabled":true}]}`
+	if err := s.db.Exec(context.Background(), "UPDATE repos SET preferences = ? WHERE did = ?", nil, []byte(prefs), acct.Did).Error; err != nil {
+		t.Fatal(err)
+	}
+	const lxm = "app.bsky.actor.getPreferences"
+	modToken := signTestToken(t, mod.atproto, modClaims(testModDid, testDid, lxm, time.Minute))
+	get := func(query, token string, headers map[string]string) (int, string) {
+		h := map[string]string{"Authorization": "Bearer " + token}
+		for k, v := range headers {
+			h[k] = v
+		}
+		e, rec := newRequestContext("GET", "/xrpc/"+lxm+query, "", h)
+		_ = s.kakunaGetPreferences(e)
+		return rec.Code, rec.Body.String()
+	}
+
+	if code, body := get("?did="+acct.Did, modToken, nil); code != 200 || !strings.Contains(body, "adultContentPref") {
+		t.Fatalf("the moderation service reads an account's preferences: %d %s", code, body)
+	}
+	if code, body := get("", modToken, nil); code != 400 || !strings.Contains(body, "Invalid or missing did parameter") {
+		t.Fatalf("a missing did: %d %s", code, body)
+	}
+	if code, _ := get("?did=did:plc:unknownunknownunknown", modToken, nil); code != 400 {
+		t.Fatalf("an unknown account: %d", code)
+	}
+	if code, body := get("?did="+acct.Did, modToken, map[string]string{"atproto-proxy": "did:web:other.test#bsky_appview"}); code != 400 || !strings.Contains(body, "cannot be proxied") {
+		t.Fatalf("a proxy to another app view: %d %s", code, body)
+	}
+
+	// Tokens the moderation service did not sign for this method go through the user's session checks.
+	wrongMethod := signTestToken(t, mod.atproto, modClaims(testModDid, testDid, testUpdate, time.Minute))
+	other, _ := atcrypto.GeneratePrivateKeyK256()
+	otherIssuer := signTestToken(t, other, modClaims("did:web:other.test", testDid, lxm, time.Minute))
+	expired := signTestToken(t, mod.atproto, modClaims(testModDid, testDid, lxm, -time.Minute))
+	for name, token := range map[string]string{"another method": wrongMethod, "another issuer": otherIssuer, "expired": expired} {
+		if code, body := get("?did="+acct.Did, token, nil); code == 200 || strings.Contains(body, "adultContentPref") {
+			t.Fatalf("%s read the preferences: %d %s", name, code, body)
+		}
+	}
+}
+
+func TestKakunaGetPreferencesReplacesCocoonsRoute(t *testing.T) {
+	// kakunaRoutes registers the path again after Cocoon, and Echo keeps the later handler.
+	e := echo.New()
+	e.GET("/x", func(c echo.Context) error { return c.String(200, "cocoon") })
+	e.GET("/x", func(c echo.Context) error { return c.String(200, "kakuna") })
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
+	if rec.Body.String() != "kakuna" {
+		t.Fatalf("Echo kept %q", rec.Body.String())
 	}
 }
