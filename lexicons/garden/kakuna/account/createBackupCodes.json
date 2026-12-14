@@ -1,0 +1,78 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.createBackupCodes",
+	"defs": {
+		"main": {
+			"type": "procedure",
+			"description": "Replaces the account's backup codes. The old ones stop working. Needs an authenticator app or YubiKey.",
+			"input": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"did": {
+							"type": "string",
+							"format": "did",
+							"description": "The account signed in on this device."
+						},
+						"password": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 512,
+							"description": "The account's password."
+						},
+						"currentCode": {
+							"type": "string",
+							"maxLength": 64,
+							"description": "A code from a current sign-in method: an authenticator app, a YubiKey or a backup code. Accounts that sign in with emailed codes send the code from requestTwoFactorEmail. Required once the account has any second factor."
+						}
+					},
+					"required": [
+						"did",
+						"password"
+					]
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"backupCodes": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"maxLength": 16
+							}
+						}
+					},
+					"required": [
+						"backupCodes"
+					]
+				}
+			},
+			"errors": [
+				{
+					"name": "InvalidPassword"
+				},
+				{
+					"name": "CodeRequired"
+				},
+				{
+					"name": "InvalidCode"
+				},
+				{
+					"name": "ExpiredCode"
+				},
+				{
+					"name": "RateLimitExceeded",
+					"description": "Too many incorrect codes. Codes are refused for 15 minutes."
+				},
+				{
+					"name": "YubicoUnavailable",
+					"description": "Yubico could not check a YubiKey code."
+				}
+			]
+		}
+	}
+}

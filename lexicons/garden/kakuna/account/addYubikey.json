@@ -1,0 +1,110 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.addYubikey",
+	"defs": {
+		"main": {
+			"type": "procedure",
+			"description": "Adds a YubiKey that types one-time passwords. Signing in then needs a code from it in place of an emailed code. The account's first authenticator app or YubiKey also creates backup codes.",
+			"input": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"did": {
+							"type": "string",
+							"format": "did",
+							"description": "The account signed in on this device."
+						},
+						"password": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 512,
+							"description": "The account's password."
+						},
+						"currentCode": {
+							"type": "string",
+							"maxLength": 64,
+							"description": "A code from a current sign-in method: an authenticator app, a YubiKey or a backup code. Accounts that sign in with emailed codes send the code from requestTwoFactorEmail. Required once the account has any second factor."
+						},
+						"name": {
+							"type": "string",
+							"maxLength": 640,
+							"maxGraphemes": 64
+						},
+						"otp": {
+							"type": "string",
+							"maxLength": 64,
+							"description": "A code the key typed."
+						},
+						"aesKey": {
+							"type": "string",
+							"maxLength": 64,
+							"description": "The slot's secret key, 32 hexadecimal characters, for a slot programmed with one. Without it, the key is checked with Yubico, which needs yubicoCloud."
+						}
+					},
+					"required": [
+						"did",
+						"password",
+						"otp"
+					]
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"method": {
+							"type": "ref",
+							"ref": "garden.kakuna.account.defs#twoFactorMethod"
+						},
+						"backupCodes": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"maxLength": 16
+							},
+							"description": "Only for the first method. Shown once, they are not stored in a readable form."
+						}
+					},
+					"required": [
+						"method"
+					]
+				}
+			},
+			"errors": [
+				{
+					"name": "InvalidNewCode",
+					"description": "The code is not from this key, or Yubico did not accept it."
+				},
+				{
+					"name": "AlreadyAdded"
+				},
+				{
+					"name": "YubicoNotConfigured",
+					"description": "There is no aesKey and this server does not check keys with Yubico."
+				},
+				{
+					"name": "InvalidPassword"
+				},
+				{
+					"name": "CodeRequired"
+				},
+				{
+					"name": "InvalidCode"
+				},
+				{
+					"name": "ExpiredCode"
+				},
+				{
+					"name": "RateLimitExceeded",
+					"description": "Too many incorrect codes. Codes are refused for 15 minutes."
+				},
+				{
+					"name": "YubicoUnavailable",
+					"description": "Yubico could not check a YubiKey code."
+				}
+			]
+		}
+	}
+}

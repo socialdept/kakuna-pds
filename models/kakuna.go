@@ -98,3 +98,32 @@ type KakunaEmailAuthFactor struct {
 	Did                      string    `gorm:"primaryKey"`
 	EmailAuthFactorEnabledAt time.Time `gorm:"not null"`
 }
+
+// KakunaDevice is the reference's device table: a browser, known by the dev-id and ses-id cookies the account and
+// OAuth pages' API sets. Columns map one to one (id, sessionId, userAgent, ipAddress, lastSeenAt).
+type KakunaDevice struct {
+	ID         string `gorm:"primaryKey"`
+	SessionID  string `gorm:"not null;uniqueIndex"`
+	UserAgent  *string
+	IPAddress  string    `gorm:"not null"`
+	LastSeenAt time.Time `gorm:"not null"`
+}
+
+// KakunaAccountDevice is the reference's account_device table: an account signed in on a device with "remember me".
+// UpdatedAt is when it last signed in there, which decides when it has to sign in again.
+type KakunaAccountDevice struct {
+	DeviceID  string `gorm:"primaryKey"`
+	Did       string `gorm:"primaryKey;index"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// KakunaAuthorizedClient is the reference's authorized_client table: an app an account has approved, and the scopes
+// it approved. Data is the same JSON, {"authorizedScopes": [...]}.
+type KakunaAuthorizedClient struct {
+	Did       string `gorm:"primaryKey"`
+	ClientID  string `gorm:"primaryKey"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Data      string `gorm:"not null"`
+}

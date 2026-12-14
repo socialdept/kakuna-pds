@@ -35,6 +35,8 @@ The docs are grouped by area, and each group has an index of its own:
   [Moving between SQLite and PostgreSQL](storage/moving-databases.md), [Disk space](storage/disk-space.md)
 - **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md)
 - **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md)
+- **[Frontends](frontends/README.md)**: [Choosing a frontend](frontends/choosing.md),
+  [Writing a frontend](frontends/contract.md)
 - **[Services](services/README.md)**: [Moderation](services/moderation.md), [Rate limits](services/rate-limits.md),
   [Mail webhook](services/mail-webhook.md)
 - **[Matching the reference PDS](compatibility.md)**: The fixes to Cocoon's answers that clients may notice.

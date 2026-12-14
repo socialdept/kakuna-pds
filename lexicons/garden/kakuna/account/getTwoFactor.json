@@ -1,0 +1,56 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.getTwoFactor",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "The account's second factors. Called by the account pages with the account signed in on the device.",
+			"parameters": {
+				"type": "params",
+				"properties": {
+					"did": {
+						"type": "string",
+						"format": "did",
+						"description": "The account signed in on this device."
+					}
+				},
+				"required": [
+					"did"
+				]
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"methods": {
+							"type": "array",
+							"items": {
+								"type": "ref",
+								"ref": "garden.kakuna.account.defs#twoFactorMethod"
+							}
+						},
+						"emailCodes": {
+							"type": "boolean",
+							"description": "Whether signing in needs an emailed code."
+						},
+						"backupCodesRemaining": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"yubicoCloud": {
+							"type": "boolean",
+							"description": "Whether this server checks factory YubiKeys with Yubico. Without it, a YubiKey needs a slot programmed with a secret key."
+						}
+					},
+					"required": [
+						"methods",
+						"emailCodes",
+						"backupCodesRemaining",
+						"yubicoCloud"
+					]
+				}
+			}
+		}
+	}
+}

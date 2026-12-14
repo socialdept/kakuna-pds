@@ -15,6 +15,7 @@ func (s *Server) kakunaRoutes() {
 	s.echo.Use(s.kakunaSettingsMiddleware)
 	s.echo.Use(s.kakunaWebsocketMiddleware)
 	s.echo.Use(s.kakunaRateLimitMiddleware)
+	s.echo.Use(s.kakunaPageOriginMiddleware)
 	admin, moderator := s.handleAdminMiddleware, s.handleModeratorMiddleware
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfo", s.kakunaAdminGetAccountInfo, moderator)
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfos", s.kakunaAdminGetAccountInfos, moderator)
@@ -34,5 +35,6 @@ func (s *Server) kakunaRoutes() {
 	s.echo.GET("/xrpc/com.atproto.server.listAppPasswords", s.kakunaListAppPasswords, session...)
 	s.echo.GET("/xrpc/com.atproto.server.getAccountInviteCodes", s.kakunaGetAccountInviteCodes, session...)
 	s.echo.POST("/xrpc/com.atproto.server.revokeAppPassword", s.kakunaRevokeAppPassword, session...)
+	s.kakunaFrontendRoutes()
 	s.kakunaWrongMethodRoutes()
 }

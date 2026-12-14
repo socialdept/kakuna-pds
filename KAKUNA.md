@@ -26,14 +26,18 @@ it. These rules keep the fork small enough to carry.
 7. **Upstream files stay as they are.** The README, AGENTS.md, `docs/agents.md`, `docs/spaces.md`, Cocoon's
    `docker-compose*.yaml` files, Caddyfiles and the root Dockerfile are upstream's. The fork's own material lives in new
    files: this one, `CLAUDE.md`, `.ditto.yml`, the operator docs under `docs/`, and how kakuna is built and deployed:
-   `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml` and `kakuna.Caddyfile`. A change upstream makes to its
-   own Dockerfile or compose files is not picked up by kakuna's, so a sync checks them for anything kakuna's should
+   `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml` and `kakuna.Caddyfile`, plus its lexicons in
+   `lexicons-src` and the JSON it emits into `lexicons/garden`. The starter kit's pages live in their own repo,
+   socialdept/kakuna-frontend, and the image builds them at the tag `FRONTEND_VERSION` names. A change upstream makes to
+   its own Dockerfile or compose files is not picked up by kakuna's, so a sync checks them for anything kakuna's should
    copy.
 8. **Dependencies stay as they are.** A new Go module is added only when a fix needs one.
 9. **Our settings start with `KAKUNA_`.** Every environment variable the fork adds is named `KAKUNA_<NAME>`, so it
    never collides with a `COCOON_` one and it is clear which settings upstream does not know. Our code reads them
    itself, so `cmd/cocoon/main.go` and the server's config stay upstream's. Each one is listed in
-   `docs/getting-started/configuration.md`.
+   `docs/getting-started/configuration.md`. The one exception is branding: the account and OAuth pages read the
+   reference PDS's own names (`PDS_SERVICE_NAME`, `PDS_LOGO_URL`, `PDS_*_COLOR` and the rest), so a host that brands a
+   reference PDS brands kakuna with the same settings.
 10. **Our data can be exported to the reference PDS.** kakuna keeps Cocoon's structures and its own, and does not bend
    a feature or a table to match the reference. What it must do is keep every detail the reference PDS stores for the
    same data, so a whole kakuna PDS can one day be dumped in the reference's shape with nothing lost. A table or

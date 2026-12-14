@@ -3,20 +3,32 @@
 # A fail entry whose scenario passes again fails the run until the entry is removed.
 
 oauth:
-  # The server-rendered sign-in and consent forms.
+  # kakuna's pages call the reference's sign-in API, so ditto signs in the way it does on the reference PDS: the
+  # authorize page sets the CSRF cookie, then the page's script calls a JSON API on the same origin.
+  x-api: &api
+    origin: '{oauth.issuer}'
+    referer: '{oauth.authorize_url}'
+    sec-fetch-mode: same-origin
+    sec-fetch-site: same-origin
+    sec-fetch-dest: empty
+    x-csrf-token: '{cookie.csrf-token}'
   sign-in:
     steps:
-      # Not signed in, so the authorize page sends the browser to the sign-in form, keeping the request in the query.
       - get: '{oauth.authorize_url}'
-      # A browser sends Origin on a form POST, and the consent form refuses one without it.
-      - post: '{response.location}'
-        headers: { origin: '{oauth.issuer}' }
-        form: { username: '{account.handle}', password: '{account.password}', query_params: '{response.location.query}' }
-      # Signing in sends it back to the consent page.
-      - get: '{response.location}'
-      - post: /oauth/authorize
-        headers: { origin: '{oauth.issuer}' }
-        form: { request_uri: '{oauth.request_uri}', accept_or_reject: '{oauth.consent}' }
+        headers: { sec-fetch-mode: navigate, sec-fetch-site: none, sec-fetch-dest: document }
+      - post: /@atproto/oauth-provider/~api/sign-in
+        headers: *api
+        json: { locale: en, identifier: '{account.handle}', password: '{account.password}', remember: true }
+      - post: /@atproto/oauth-provider/~api/consent
+        when: accept
+        headers: *api
+        json: { did: '{response.body.account.did}' }
+      - post: /@atproto/oauth-provider/~api/reject
+        when: reject
+        headers: *api
+        json: {}
+    # The consent answer names the redirect page, which carries the code, state and iss.
+    callback: '{response.body.url}'
 
 expectations:
   - scenario: admin.accounts.get-account-info-refuses-a-user-s-own-token

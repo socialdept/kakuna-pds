@@ -11,6 +11,35 @@ ADD . .
 RUN GIT_VERSION=$(git describe --tags --long --always || echo "dev-local") && \
     go build -mod=readonly -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon
 
+### The reference PDS's account and OAuth pages, served with KAKUNA_FRONTEND=reference. They come from npm at the
+### version the reference PDS kakuna is held to ships, and the build stops if the file differs from npm's integrity hash.
+FROM golang:1.26.10-bookworm AS reference-ui
+
+ARG REFERENCE_UI_VERSION=0.11.3
+ARG REFERENCE_UI_INTEGRITY=sha512-dg9NOvQYvB7u/LsSwEu1xpRnp2dYAOaRPPzJLpJg6+vKcfrXHuD8YxzcOFh+5tkj6yGvo2xCcuOg1TyOVgs0xA==
+RUN curl -fsSL -o /tmp/ui.tgz "https://registry.npmjs.org/@atproto/oauth-provider-ui/-/oauth-provider-ui-${REFERENCE_UI_VERSION}.tgz" && \
+    echo "$(echo "${REFERENCE_UI_INTEGRITY#sha512-}" | base64 -d | od -An -v -tx1 | tr -d ' \n')  /tmp/ui.tgz" | sha512sum -c - && \
+    mkdir -p /tmp/ui /out && tar -xzf /tmp/ui.tgz -C /tmp/ui && \
+    cp -r /tmp/ui/package/dist /out/oauth-provider-ui && cp /tmp/ui/package/LICENSE.txt /out/oauth-provider-ui/
+
+### The starter kit's sources, socialdept/kakuna-frontend at the tag kakuna ships. To build a local checkout or a fork
+### instead, pass --build-context frontend-src=<folder>, which replaces this stage.
+FROM scratch AS frontend-src
+ARG FRONTEND_VERSION=v0.1.0
+ADD https://github.com/socialdept/kakuna-frontend.git#${FRONTEND_VERSION} /
+
+### The starter kit's pages, served with KAKUNA_FRONTEND=kakuna. Only the sources are copied, so a node_modules folder
+### in a local checkout never reaches the build.
+FROM oven/bun:1.3.14-alpine AS frontend
+
+WORKDIR /frontend
+COPY --from=frontend-src package.json bun.lock ./
+RUN bun install --frozen-lockfile
+COPY --from=frontend-src src ./src
+COPY --from=frontend-src vite.config.ts svelte.config.js tsconfig.json tsconfig.app.json tsconfig.node.json \
+  po-catalog.ts LICENSE-oauth-provider-ui.txt ./
+RUN bun run build && cp LICENSE-oauth-provider-ui.txt dist/
+
 ### Run stage
 FROM debian:bookworm-slim AS run
 
@@ -28,6 +57,10 @@ ENTRYPOINT ["dumb-init", "--"]
 WORKDIR /
 RUN mkdir -p data/cocoon
 COPY --from=build-env /dockerbuild/cocoon /
+COPY --from=reference-ui /out/oauth-provider-ui /opt/kakuna/oauth-provider-ui
+COPY --from=frontend /frontend/dist /opt/kakuna/frontend
+# The starter kit answers /oauth/authorize and /account. KAKUNA_FRONTEND=cocoon, reference or a path switches it.
+ENV KAKUNA_FRONTEND=kakuna
 
 COPY ./init-keys.sh /
 COPY ./create-initial-invite.sh /

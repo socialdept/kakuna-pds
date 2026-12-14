@@ -1,0 +1,33 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.requestTwoFactorEmail",
+	"defs": {
+		"main": {
+			"type": "procedure",
+			"description": "Emails a sign-in code to an account that signs in with emailed codes. The code confirms adding its first authenticator app or YubiKey.",
+			"input": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"did": {
+							"type": "string",
+							"format": "did",
+							"description": "The account signed in on this device."
+						}
+					},
+					"required": [
+						"did"
+					]
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {}
+				}
+			}
+		}
+	}
+}

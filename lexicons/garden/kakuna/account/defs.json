@@ -1,0 +1,42 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.defs",
+	"defs": {
+		"twoFactorMethod": {
+			"type": "object",
+			"properties": {
+				"methodId": {
+					"type": "string",
+					"maxLength": 32
+				},
+				"kind": {
+					"type": "string",
+					"maxLength": 16,
+					"knownValues": [
+						"totp",
+						"yubikey"
+					]
+				},
+				"name": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64
+				},
+				"createdAt": {
+					"type": "string",
+					"format": "datetime"
+				},
+				"lastUsedAt": {
+					"type": "string",
+					"format": "datetime"
+				}
+			},
+			"required": [
+				"methodId",
+				"kind",
+				"name",
+				"createdAt"
+			]
+		}
+	}
+}

@@ -1,0 +1,11 @@
+{
+	"name": "kakuna-lexicons",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"emit": "prototypey gen-emit ../lexicons './garden.kakuna.*.ts' && bun ./lint.mjs ../lexicons && goat lex lint --lexicons-dir ../lexicons ../lexicons/garden"
+	},
+	"devDependencies": {
+		"prototypey": "0.8.1"
+	}
+}

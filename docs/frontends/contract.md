@@ -1,0 +1,108 @@
+# Writing a frontend
+
+A frontend is the build of a single-page app in the shape `@atproto/oauth-provider-ui` uses. Anything written
+against the reference PDS's pages works on kakuna, and kakuna adds a few calls of its own on top. The
+[starter kit](https://github.com/socialdept/kakuna-frontend) is one frontend built this way, in Svelte, and the
+simplest place to start.
+
+The kit's [conformance suite](https://github.com/socialdept/kakuna-frontend/blob/main/conformance/README.md) runs any
+build through every flow against a running kakuna, with a small driver for the build's own fields and buttons.
+
+## The build
+
+The folder holds a `bundle-manifest.json` and the files it names, all in that folder with no subfolders. The manifest
+maps each file name to its details, as the reference's build plugin writes it:
+
+```json
+{
+  "account-page-B2.js": { "type": "chunk", "name": "account-page", "isEntry": true, "mime": "application/javascript" },
+  "main-E5.css": { "type": "asset", "mime": "text/css" }
+}
+```
+
+Four entry chunks are required, by `name`:
+
+| Entry | Drawn for |
+| --- | --- |
+| `authorization-page` | `/oauth/authorize`: sign-in, account picker, sign-up, consent |
+| `account-page` | `/account` and everything under it |
+| `error-page` | Errors on either route |
+| `cookie-error-page` | A browser that refused the device cookies |
+
+Every file is served under `/@atproto/oauth-provider/~assets/<file>`. Each page loads its own entry scripts and every
+stylesheet in the manifest. Chunks the entries import are fetched by the browser from the same path, so a Vite build
+needs `base: './'`.
+
+## The page
+
+kakuna writes the HTML: one `<div id="root"></div>`, an inline script that sets the hydration data on `window`, then
+the page's module scripts. The content security policy allows scripts and styles from the PDS only, plus that one
+inline script and the branding stylesheet by hash. So:
+
+- no inline `<script>` or `<style>` elements and no `style="..."` attributes. Set styles through the DOM
+  (`element.style.x = ...`), which the policy allows.
+- `connect-src` is the PDS itself. Images may come from anywhere over https.
+- the page cannot be framed.
+
+## Hydration data
+
+Every page gets these on `window`:
+
+| Global | Content |
+| --- | --- |
+| `__customizationData` | The reference's `CustomizationData`: `name`, `logo`, `links`, `availableUserDomains`, `inviteCodeRequired`, `show2FaWarningOnEmailUpdate` |
+| `__kakunaContract` | The version of this contract, a number. It goes up when a change would break a frontend built for the one before, so a frontend can refuse to run or hide what the server does not have. Currently `1`. |
+
+And per page:
+
+| Page | Globals |
+| --- | --- |
+| `authorization-page` | `__authorizeData` (the client, scopes, permission sets, `uiLocales`, `loginHint`), `__sessions` |
+| `account-page` | `__deviceSessions` |
+| `error-page` | `__errorStatus`, `__errorData` (`error`, `error_description`) |
+| `cookie-error-page` | `__continueUrl` |
+
+The shapes are the reference's, from `@atproto/oauth-provider-api` 0.12.2.
+
+## The reference's API
+
+The pages call `/@atproto/oauth-provider/~api/<endpoint>` with JSON, as in `@atproto/oauth-provider-api`:
+
+- sign-in and consent: `sign-in`, `sign-out`, `device-sessions`, `consent`, `reject`
+- accounts: `sign-up`, `verify-handle-availability`, `reset-password-request`, `reset-password-confirm`
+- account management: `update-email-request`, `update-email-confirm`, `verify-email-request`, `verify-email-confirm`,
+  `enable-email-otp`, `disable-email-otp`, `update-handle`, `deactivate-account`, `reactivate-account`,
+  `delete-account-request`, `delete-account-confirm`, `account-sessions`, `oauth-sessions`,
+  `revoke-account-session`, `revoke-oauth-session`
+
+Each call is checked as the reference checks it. A `fetch` from the page passes without extra work, except the CSRF
+token:
+
+- `Sec-Fetch-Mode` and `Sec-Fetch-Site` must be `same-origin`, and the `Referer` must be a page on the PDS.
+- the `csrf-token` cookie goes back in the `x-csrf-token` header.
+- on the authorize page, the `Referer` carries the OAuth request's `request_uri`.
+
+## kakuna's additions
+
+The sign-in call's second factor error carries a `factors` list: `emailOtp`, or any of `totp`, `yubikey` and
+`backupCode`. The code goes back in the `emailOtp` field whichever factor it is, so a frontend that only knows emailed
+codes still works for those accounts.
+
+Authenticator apps, YubiKeys and backup codes are managed through `garden.kakuna.account.*` XRPC methods, checked like
+the reference's API and answering errors as `{"error", "message"}`. Their lexicons are in `lexicons/garden` in the
+kakuna repo, so TypeScript types can be generated from them.
+
+| Method | Does |
+| --- | --- |
+| `getTwoFactor` | The account's methods, whether emailed codes are on, unused backup codes, and whether YubiKeys can be added (`yubicoCloud`) |
+| `requestTwoFactorEmail` | Mails a code that confirms adding the first method to an account with emailed codes |
+| `startTotp`, `addTotp` | Adds an authenticator app |
+| `addYubikey` | Adds a YubiKey |
+| `removeTwoFactor` | Removes a method |
+| `createBackupCodes` | Replaces the backup codes |
+
+## Languages
+
+Calls that lead to an email (sign-up, password reset and the requests for emailed codes) take the page's language
+in a `locale` field, as the reference's API defines them. The authorize page's `uiLocales` carries the app's
+preferred languages.

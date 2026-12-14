@@ -41,6 +41,7 @@ type ParRequest struct {
 	LoginHint           *string `form:"login_hint" query:"login_hint" json:"login_hint,omitempty"`
 	DpopJkt             *string `form:"dpop_jkt" query:"dpop_jkt" json:"dpop_jkt,omitempty"`
 	ResponseMode        *string `form:"response_mode" json:"response_mode,omitempty" query:"response_mode"`
+	UiLocales           *string `form:"ui_locales" json:"ui_locales,omitempty" query:"ui_locales"` // kakuna
 }
 
 func (opr *ParRequest) Scan(value any) error {

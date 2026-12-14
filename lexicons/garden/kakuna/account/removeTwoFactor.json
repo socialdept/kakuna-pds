@@ -1,0 +1,75 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.removeTwoFactor",
+	"defs": {
+		"main": {
+			"type": "procedure",
+			"description": "Removes an authenticator app or YubiKey. Removing the last one also removes the backup codes.",
+			"input": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"did": {
+							"type": "string",
+							"format": "did",
+							"description": "The account signed in on this device."
+						},
+						"password": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 512,
+							"description": "The account's password."
+						},
+						"currentCode": {
+							"type": "string",
+							"maxLength": 64,
+							"description": "A code from a current sign-in method: an authenticator app, a YubiKey or a backup code. Accounts that sign in with emailed codes send the code from requestTwoFactorEmail. Required once the account has any second factor."
+						},
+						"methodId": {
+							"type": "string",
+							"maxLength": 32
+						}
+					},
+					"required": [
+						"did",
+						"password",
+						"methodId"
+					]
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {}
+				}
+			},
+			"errors": [
+				{
+					"name": "NotFound"
+				},
+				{
+					"name": "InvalidPassword"
+				},
+				{
+					"name": "CodeRequired"
+				},
+				{
+					"name": "InvalidCode"
+				},
+				{
+					"name": "ExpiredCode"
+				},
+				{
+					"name": "RateLimitExceeded",
+					"description": "Too many incorrect codes. Codes are refused for 15 minutes."
+				},
+				{
+					"name": "YubicoUnavailable",
+					"description": "Yubico could not check a YubiKey code."
+				}
+			]
+		}
+	}
+}

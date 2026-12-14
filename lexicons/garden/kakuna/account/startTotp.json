@@ -1,0 +1,53 @@
+{
+	"lexicon": 1,
+	"id": "garden.kakuna.account.startTotp",
+	"defs": {
+		"main": {
+			"type": "procedure",
+			"description": "Makes a new authenticator app secret. Nothing is stored until addTotp sends it back with a code from the app.",
+			"input": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"did": {
+							"type": "string",
+							"format": "did",
+							"description": "The account signed in on this device."
+						}
+					},
+					"required": [
+						"did"
+					]
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"properties": {
+						"secret": {
+							"type": "string",
+							"maxLength": 128,
+							"description": "The secret in base32, for typing into the app."
+						},
+						"uri": {
+							"type": "string",
+							"format": "uri",
+							"description": "An otpauth URI with the secret."
+						},
+						"qrCode": {
+							"type": "string",
+							"description": "The URI as a QR code, a PNG data URL."
+						}
+					},
+					"required": [
+						"secret",
+						"uri",
+						"qrCode"
+					]
+				}
+			}
+		}
+	}
+}
