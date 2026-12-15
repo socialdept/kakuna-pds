@@ -131,15 +131,18 @@ func TestClientAssertionClockSkew(t *testing.T) {
 		JWKS: keys,
 	}
 
-	sign := func(t *testing.T, issuedAt time.Time) string {
+	sign := func(t *testing.T, issuedAt time.Time, iss string, aud any) string {
 		t.Helper()
-		token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-			"iss": clientID,
+		claims := jwt.MapClaims{
+			"iss": iss,
 			"sub": clientID,
-			"aud": audience,
 			"jti": "test-jti",
 			"iat": issuedAt.Unix(),
-		})
+		}
+		if aud != nil {
+			claims["aud"] = aud
+		}
+		token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
 		token.Header["kid"] = "test-key"
 		raw, err := token.SignedString(privateKey)
 		if err != nil {
@@ -152,14 +155,29 @@ func TestClientAssertionClockSkew(t *testing.T) {
 	for _, tt := range []struct {
 		name      string
 		issuedAt  time.Time
+		iss       string
+		aud       any
 		wantError bool
 	}{
 		{name: "small positive clock skew", issuedAt: time.Now().Add(10 * time.Second)},
 		{name: "excessive positive clock skew", issuedAt: time.Now().Add(time.Minute), wantError: true},
 		{name: "assertion too old", issuedAt: time.Now().Add(-2 * time.Minute), wantError: true},
+		{name: "audience in an array", issuedAt: time.Now(), aud: []string{"https://other.example", audience}},
+		{name: "missing audience", issuedAt: time.Now(), aud: "", wantError: true},
+		{name: "array without this server", issuedAt: time.Now(), aud: []string{"https://other.example"}, wantError: true},
+		{name: "wrong issuer", issuedAt: time.Now(), iss: "https://other.example/metadata.json", wantError: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assertion := sign(t, tt.issuedAt)
+			iss, aud := tt.iss, tt.aud
+			if iss == "" {
+				iss = clientID
+			}
+			if aud == nil {
+				aud = audience
+			} else if aud == "" {
+				aud = nil
+			}
+			assertion := sign(t, tt.issuedAt, iss, aud)
 			_, err := p.Authenticate(t.Context(), provider.AuthenticateClientRequestBase{
 				ClientID:            clientID,
 				ClientAssertionType: &assertionType,

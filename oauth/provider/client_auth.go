@@ -139,9 +139,14 @@ func (p *Provider) Authenticate(_ context.Context, req AuthenticateClientRequest
 			return nil, errors.New("subject must be client_id")
 		}
 
-		aud, _ := claims["aud"].(string)
-		if aud != "" && aud != "https://"+p.hostname {
-			return nil, fmt.Errorf("audience must be %s, got %s", "https://"+p.hostname, aud)
+		if iss, _ := claims["iss"].(string); iss != metadata.ClientID {
+			return nil, errors.New("issuer must be client_id")
+		}
+
+		// RFC 7523 requires aud, as a string or an array holding this server.
+		issuer := "https://" + p.hostname
+		if !claims.VerifyAudience(issuer, true) {
+			return nil, fmt.Errorf("audience must include %s", issuer)
 		}
 
 		iat, iatOk := claims["iat"].(float64)
