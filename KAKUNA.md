@@ -23,8 +23,10 @@ it. These rules keep the fork small enough to carry.
    It is never rebased or force-pushed. Work happens on `feature/*` or `bug/*` branches and lands on `main` as one
    squashed commit per fix, named for what it fixes and removing its own `.ditto.yml` entries. A single commit can be
    read, reverted or sent upstream on its own.
-7. **Upstream files stay as they are.** The README, AGENTS.md, `docs/agents.md`, `docs/spaces.md`, Cocoon's
-   `docker-compose*.yaml` files, Caddyfiles and the root Dockerfile are upstream's. The fork's own material lives in new
+7. **Upstream files stay as they are.** AGENTS.md, `docs/agents.md`, `docs/spaces.md`, Cocoon's
+   `docker-compose*.yaml` files, Caddyfiles and the root Dockerfile are upstream's. The README is the one exception:
+   it describes kakuna, so a sync keeps kakuna's README when the two conflict, and carries over anything an operator
+   needs from Cocoon's into `docs/`. The fork's own material lives in new
    files: this one, `CLAUDE.md`, `.ditto.yml`, the operator docs under `docs/`, and how kakuna is built and deployed:
    `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml`, `kakuna.Caddyfile` and the image workflow
    `.github/workflows/kakuna-image.yml` (Cocoon's `docker-image.yml` runs only in Cocoon's repo), plus its lexicons in

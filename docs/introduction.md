@@ -1,26 +1,51 @@
 # Introduction
 
 kakuna is an AT Protocol PDS, a fork of [Cocoon](https://github.com/haileyok/cocoon) that is held to the reference
-PDS's behavior by the [ditto](https://github.com/socialdept/ditto) conformance harness. It runs from Cocoon's image,
-compose files and settings, and adds what an operator needs to run it in production.
+PDS's behavior by the [ditto](https://github.com/socialdept/ditto) conformance harness. It keeps Cocoon's settings and
+data, and has its own image and compose files with what an operator needs to run it in production.
 
 On top of Cocoon, kakuna:
 
 - stops gracefully on SIGTERM, refuses to start on a failed migration, and checks the database in its health check
 - puts both key files in each S3 backup, can encrypt the backup with a password, and reports a stale backup
+- writes a backup on demand, and restores one into an empty database
+- moves a whole PDS to and from the reference PDS's data directory, and between SQLite and PostgreSQL
 - deletes blob data left behind by deleted accounts and blobs no record uses
 - versions its own tables, and refuses to start on a database a newer version has upgraded
 - changes some settings while it runs, through two admin methods
 - trusts a moderation service (Ozone) and sends reports to it, with record and blob takedowns
 - has app passwords, with the reference's limits on what a session made with one can do
+- serves the reference PDS's own sign-in, consent and account pages, a starter kit of its own, or any frontend built
+  to its contract
 - refuses the reference's reserved handles
 - has the `com.atproto.admin` account and invite methods
 - applies the reference PDS's rate limits
 - can hand every email to a signed webhook in place of SMTP
 - validates records against their lexicons, and refuses records that point at blobs the account does not hold
-- answers with the reference's error names, listed in [Matching the reference PDS](compatibility.md)
+- answers with the reference's error names
 
-Every setting kakuna adds starts with `KAKUNA_`. Cocoon's `COCOON_*` settings work as Cocoon's README describes.
+Every setting kakuna adds starts with `KAKUNA_`. Cocoon's `COCOON_*` settings work as they do in Cocoon, and
+[Configuration](getting-started/configuration.md#cocoons-settings) lists them.
+
+## A first look
+
+Start a PDS with SQLite behind Caddy, after filling in `.env`:
+
+```sh
+docker compose up -d
+```
+
+Write a backup, with the database and both key files, to a zip:
+
+```sh
+docker compose exec kakuna /cocoon backup --out /data/cocoon/backup.zip
+```
+
+Serve the reference PDS's own sign-in, consent and account pages by setting this in `.env`:
+
+```sh
+KAKUNA_FRONTEND=reference
+```
 
 ## Documentation
 
