@@ -287,3 +287,26 @@ func TestHandleOauthParRejectsPlainPkce(t *testing.T) {
 		t.Fatalf("expected no authorization request rows, got %d", n)
 	}
 }
+
+func TestHandleOauthAuthorizeRejectsPlainPkce(t *testing.T) {
+	s := newTestServer(t)
+	attachOauthProvider(t, s)
+
+	form, err := url.ParseQuery(parForm("http://127.0.0.1/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form.Set("code_challenge_method", "plain")
+
+	c, rec := newRequestContext(http.MethodGet, "/oauth/authorize?"+form.Encode(), "", nil)
+	if err := s.handleOauthAuthorizeGet(c); err != nil {
+		c.Error(err)
+	}
+
+	if n := countAuthRequests(t, s); n != 0 {
+		t.Fatalf("expected no authorization request rows, got %d", n)
+	}
+	if rec.Code != 400 {
+		t.Fatalf("expected 400 for the plain PKCE method, got %d (body %s)", rec.Code, rec.Body.String())
+	}
+}
