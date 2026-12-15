@@ -56,6 +56,11 @@ func (s *Server) handleServerGetServiceAuth(e echo.Context) error {
 	if req.Lxm == "com.atproto.server.getServiceAuth" {
 		return helpers.InputError(e, to.StringPtr("may not generate auth tokens recursively"))
 	}
+	if req.Lxm != "" {
+		if _, err := syntax.ParseNSID(req.Lxm); err != nil || protectedServiceAuthMethods[req.Lxm] {
+			return helpers.InputError(e, nil)
+		}
+	}
 
 	badExpiration := func(msg string) error {
 		return e.JSON(400, map[string]string{"error": "BadExpiration", "message": msg})
@@ -165,4 +170,25 @@ func validServiceAuthAudience(aud string) bool {
 		return false
 	}
 	return true
+}
+
+// protectedServiceAuthMethods manage the account and must be called directly,
+// never with a service token. Same list as the reference PDS.
+var protectedServiceAuthMethods = map[string]bool{
+	"com.atproto.admin.sendEmail":                       true,
+	"com.atproto.identity.requestPlcOperationSignature": true,
+	"com.atproto.identity.signPlcOperation":             true,
+	"com.atproto.identity.updateHandle":                 true,
+	"com.atproto.server.activateAccount":                true,
+	"com.atproto.server.confirmEmail":                   true,
+	"com.atproto.server.createAppPassword":              true,
+	"com.atproto.server.deactivateAccount":              true,
+	"com.atproto.server.getAccountInviteCodes":          true,
+	"com.atproto.server.getSession":                     true,
+	"com.atproto.server.listAppPasswords":               true,
+	"com.atproto.server.requestAccountDelete":           true,
+	"com.atproto.server.requestEmailConfirmation":       true,
+	"com.atproto.server.requestEmailUpdate":             true,
+	"com.atproto.server.revokeAppPassword":              true,
+	"com.atproto.server.updateEmail":                    true,
 }

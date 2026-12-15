@@ -38,6 +38,8 @@ func TestGetServiceAuthPermissions(t *testing.T) {
 		{"chat excludes other RPCs", "transition:chat.bsky", "did:web:appview.test", method, false, 403},
 		{"email grants no RPC", "transition:email", "did:web:appview.test", method, false, 403},
 		{"legacy unchanged", "", "did:web:appview.test", method, true, 200},
+		{"protected method", "", testDid, "com.atproto.server.updateEmail", true, 400},
+		{"lxm not an NSID", "", testDid, "?x=/app.bsky.actor.getProfile", true, 400},
 		{"service ref exact grant", "rpc:town.delve.actor.getPreferences?aud=did:web:api.delve.town%23bsky_appview", "did:web:api.delve.town#bsky_appview", "town.delve.actor.getPreferences", false, 200},
 		{"membership exact grant", "rpc:town.delve.membership.getMembership?aud=did:web:api.delve.town%23bsky_appview", "did:web:api.delve.town#bsky_appview", "town.delve.membership.getMembership", false, 200},
 		{"different service grant", "rpc:" + method + "?aud=did:web:appview.test%23other", "did:web:appview.test#view", method, false, 403},
