@@ -159,7 +159,14 @@ func (s *Server) kakunaAdminUpdateAccountEmail(e echo.Context) error {
 	if holder != "" {
 		return helpers.InputError(e, nil)
 	}
-	if err := s.db.Exec(ctx, "UPDATE repos SET email = ?, email_confirmed_at = NULL WHERE did = ?", nil, email, repo.Repo.Did).Error; err != nil {
+	// As updateEmail and the reference's updateAccountEmail: the email factor and every code sent to the old mailbox
+	// go with the address.
+	codes := ""
+	for _, field := range []string{"email_update", "email_verification", "password_reset", "plc_operation", "account_delete", "two_factor"} {
+		codes += ", " + field + "_code = NULL, " + field + "_code_expires_at = NULL"
+	}
+	if err := s.db.Exec(ctx, "UPDATE repos SET email = ?, email_confirmed_at = NULL, two_factor_type = CASE WHEN two_factor_type = ? THEN ? ELSE two_factor_type END"+codes+" WHERE did = ?",
+		nil, email, models.TwoFactorTypeEmail, models.TwoFactorTypeNone, repo.Repo.Did).Error; err != nil {
 		s.logger.Error("error updating email", "error", err)
 		return helpers.ServerError(e, nil)
 	}

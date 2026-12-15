@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/haileyok/cocoon/models"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -71,7 +73,8 @@ func TestKakunaAdminUpdateAccountEmail(t *testing.T) {
 	s, a := endpointTestServer(t)
 	b := s.createTestAccount(t, "other.pds.test")
 	ctx := context.Background()
-	if err := s.db.Exec(ctx, "UPDATE repos SET email_confirmed_at = CURRENT_TIMESTAMP WHERE did = ?", nil, a.Did).Error; err != nil {
+	if err := s.db.Exec(ctx, "UPDATE repos SET email_confirmed_at = CURRENT_TIMESTAMP, two_factor_type = ?, password_reset_code = ?, password_reset_code_expires_at = ? WHERE did = ?",
+		nil, models.TwoFactorTypeEmail, "reset-1", time.Now().Add(time.Hour), a.Did).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,6 +84,9 @@ func TestKakunaAdminUpdateAccountEmail(t *testing.T) {
 	repo, err := s.getRepoActorByDid(ctx, a.Did)
 	if err != nil || repo.Repo.Email != "new@example.test" || repo.Repo.EmailConfirmedAt != nil {
 		t.Fatalf("email not replaced: %+v %v", repo, err)
+	}
+	if repo.Repo.TwoFactorType != models.TwoFactorTypeNone || repo.Repo.PasswordResetCode != nil {
+		t.Fatalf("the email factor or a code sent to the old address is still there: %s %v", repo.Repo.TwoFactorType, repo.Repo.PasswordResetCode)
 	}
 	if code, _ := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.updateAccountEmail", `{"account":"`+b.Did+`","email":"new@example.test"}`); code != http.StatusBadRequest {
 		t.Fatalf("a taken email: got %d, want 400", code)
