@@ -235,6 +235,10 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 	if err != nil {
 		return refuse("invalid_scope", "Unable to retrieve permission sets")
 	}
+	spaces, spaceHandles, err := s.kakunaConsentSpaces(ctx, req.Parameters.Scope)
+	if err != nil {
+		return refuse("invalid_scope", "Unable to retrieve space declarations")
+	}
 	data := map[string]any{
 		"requestUri":       requestURI,
 		"clientId":         client.Metadata.ClientID,
@@ -243,8 +247,8 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 		"clientFirstParty": false,
 		"scope":            req.Parameters.Scope,
 		"permissionSets":   permissionSets,
-		"spaces":           map[string]any{},
-		"spaceHandles":     map[string]any{},
+		"spaces":           spaces,
+		"spaceHandles":     spaceHandles,
 	}
 	if hint != "" {
 		data["loginHint"] = s.kakunaLoginHint(ctx, hint)
