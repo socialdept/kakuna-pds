@@ -150,7 +150,7 @@ func (s *Server) getSessionRepoAndAccountsFromSessionOrErr(e echo.Context, ctx c
 	}
 
 	for i := range accounts {
-		if accounts[i].Repo.Did == did {
+		if accounts[i].Repo.Did == did && !accounts[i].Repo.TakenDown() {
 			return &accounts[i], sess, accounts, nil
 		}
 	}
@@ -315,6 +315,9 @@ func (s *Server) handleAccountSigninPost(e echo.Context) error {
 			return back("Handle or password is incorrect.")
 		}
 		return back("Something went wrong. Please try again.")
+	}
+	if repo.Repo.TakenDown() {
+		return back("This account has been taken down.")
 	}
 	s.kakunaRememberPassword(ctx, repo.Repo.Did, repo.Repo.Password, req.Password) // kakuna
 

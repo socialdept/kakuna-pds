@@ -682,3 +682,23 @@ func TestDescribeScopes(t *testing.T) {
 		t.Fatal("full access should be marked sensitive, identity should not")
 	}
 }
+
+func TestSigninRefusesTakenDownAccount(t *testing.T) {
+	s, acct, cookie := manageServer(t)
+	if err := s.db.Exec(context.Background(), "UPDATE repos SET takedown_ref = ? WHERE did = ?", nil, "takedown-1", acct.Did).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if w := browserDo(s, cookie, "GET", "/account", nil); w.Code == 200 {
+		t.Fatal("a taken-down account's browser session still opens the dashboard")
+	}
+
+	w := browserDo(s, nil, "GET", "/account/signin", nil)
+	fresh := sessionCookieFrom(s, w, nil)
+	w = browserDo(s, fresh, "POST", "/account/signin", url.Values{
+		"username": {acct.Handle}, "password": {acct.Password}, "query_params": {testOAuthQuery},
+	})
+	if loc := w.Header().Get("Location"); w.Code != 303 || !strings.HasPrefix(loc, "/account/signin") {
+		t.Fatalf("taken-down sign-in: %d %q", w.Code, loc)
+	}
+}
