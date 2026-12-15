@@ -82,4 +82,4 @@ await xrpc('com.atproto.admin.updateSubjectStatus', {
 // Deactivate bob.
 await xrpc('com.atproto.server.deactivateAccount', { auth: bob.auth, body: {} })
 
-console.log(JSON.stringify({ accounts: accounts.map(({ auth, ...a }) => a), invite: invite.code, takenDown: taken.uri }, null, 2))
+console.log(JSON.stringify({ accounts: accounts.map(({ auth, ...a }) => a), invite: invite.code, takenDown: [taken.uri] }, null, 2))

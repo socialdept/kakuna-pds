@@ -10,8 +10,10 @@
 #
 #   kakuna-dev/roundtrip/roundtrip.sh [work directory]
 #
-# Needs Docker, Bun and Go. Everything it starts is removed at the end. The work directory, a new temporary one by
-# default, keeps the data directories, the kakuna database and the snapshots.
+# Needs Docker, Bun, Go and a checkout of ditto (github.com/socialdept/ditto) with its packages installed, at DITTO_DIR or
+# ../ditto beside this repo. ditto's snapshot command reads what each PDS holds. Everything it starts is removed at the
+# end. The work directory, a new temporary one by default, keeps the data directories, the kakuna database and the
+# snapshots.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -26,6 +28,9 @@ kakuna_port=${ROUNDTRIP_KAKUNA_PORT:-2584}
 kakuna_url=http://127.0.0.1:$kakuna_port
 plc_url=http://127.0.0.1:${ROUNDTRIP_PLC_PORT:-2582}
 kakuna_pid=
+ditto="${DITTO_DIR:-$repo/../ditto}"
+[ -f "$ditto/src/cli.ts" ] || { echo "No ditto checkout at $ditto. Set DITTO_DIR." >&2; exit 1; }
+snapshot() { bun "$ditto/src/cli.ts" snapshot "$1" "$2" --admin-password "$admin"; }
 
 compose() { docker compose -f "$here/compose.yml" "$@" >/dev/null 2>&1; }
 cleanup() {
@@ -96,7 +101,7 @@ PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX=$rotation_hex
 EOF
 reference_on "$work/original"
 bun "$here/populate.ts" "$ref_url" "$admin" "$host" >"$work/accounts.json"
-bun "$here/snapshot.ts" "$ref_url" "$admin" "$work/accounts.json" >"$work/snapshot-original.json"
+snapshot "$ref_url" "$work/accounts.json" >"$work/snapshot-original.json"
 reference_off
 
 echo "Importing it into kakuna"
@@ -110,9 +115,9 @@ kakuna_flags=(--db-name "$work/kakuna.db" --hostname "$host" --did "did:web:$hos
 echo "Checking kakuna"
 cp "$work/kakuna.db" "$work/kakuna-run.db"
 kakuna_on "$work/kakuna-run.db"
-bun "$here/snapshot.ts" "$kakuna_url" "$admin" "$work/accounts.json" >"$work/snapshot-kakuna.json"
+snapshot "$kakuna_url" "$work/accounts.json" >"$work/snapshot-kakuna.json"
 same "$work/snapshot-original.json" "$work/snapshot-kakuna.json"
-bun "$here/snapshot.ts" "$kakuna_url" "$admin" "$work/accounts.json" --write 2>&1 >/dev/null | sed 's/^/  /'
+bun "$here/write.ts" "$kakuna_url" "$work/accounts.json" | sed 's/^/  /'
 kakuna_off
 
 echo "Exporting kakuna's data"
@@ -122,9 +127,9 @@ rm -rf "$work/exported"
 
 echo "Checking the reference on the export"
 reference_on "$work/exported"
-bun "$here/snapshot.ts" "$ref_url" "$admin" "$work/accounts.json" >"$work/snapshot-exported.json"
+snapshot "$ref_url" "$work/accounts.json" >"$work/snapshot-exported.json"
 same "$work/snapshot-original.json" "$work/snapshot-exported.json"
-bun "$here/snapshot.ts" "$ref_url" "$admin" "$work/accounts.json" --write 2>&1 >/dev/null | sed 's/^/  /'
+bun "$here/write.ts" "$ref_url" "$work/accounts.json" | sed 's/^/  /'
 reference_off
 
 echo "Pass 2: kakuna to reference"
@@ -132,7 +137,7 @@ echo "Filling a new kakuna PDS"
 rm -f "$work/native.db"
 kakuna_on "$work/native.db"
 bun "$here/populate.ts" "$kakuna_url" "$admin" "$host" >"$work/native-accounts.json"
-bun "$here/snapshot.ts" "$kakuna_url" "$admin" "$work/native-accounts.json" >"$work/snapshot-native.json"
+snapshot "$kakuna_url" "$work/native-accounts.json" >"$work/snapshot-native.json"
 kakuna_off
 
 echo "Exporting it"
@@ -142,9 +147,9 @@ rm -rf "$work/native-exported"
 
 echo "Checking the reference on the export"
 reference_on "$work/native-exported"
-bun "$here/snapshot.ts" "$ref_url" "$admin" "$work/native-accounts.json" >"$work/snapshot-native-exported.json"
+snapshot "$ref_url" "$work/native-accounts.json" >"$work/snapshot-native-exported.json"
 same "$work/snapshot-native.json" "$work/snapshot-native-exported.json"
-bun "$here/snapshot.ts" "$ref_url" "$admin" "$work/native-accounts.json" --write 2>&1 >/dev/null | sed 's/^/  /'
+bun "$here/write.ts" "$ref_url" "$work/native-accounts.json" | sed 's/^/  /'
 reference_off
 
 echo "The round trip holds. The files are in $work."

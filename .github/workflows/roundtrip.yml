@@ -1,0 +1,44 @@
+name: Reference round trip
+
+# Moves a reference PDS's data into kakuna and back with the import and export commands, and checks that ditto's
+# snapshot of every account is the same after each move (kakuna-dev/roundtrip/roundtrip.sh).
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "1"
+      DITTO_DIR: ${{ github.workspace }}/ditto
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout ditto
+        uses: actions/checkout@v4
+        with:
+          repository: socialdept/ditto
+          ref: ${{ vars.DITTO_REF || 'main' }}
+          path: ditto
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install ditto's packages
+        run: bun install --frozen-lockfile
+        working-directory: ditto
+
+      - name: Round trip
+        run: kakuna-dev/roundtrip/roundtrip.sh "$RUNNER_TEMP/roundtrip"

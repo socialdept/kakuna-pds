@@ -69,4 +69,8 @@ COPY ./.ditto.yml /
 ENV KAKUNA_CLOCK_FILE=/clock/candidate
 LABEL ditto.clock=/clock/candidate
 
+# ditto's persistence scenarios back the PDS up and restore it with kakuna's own commands, through /ditto-backup.
+LABEL ditto.backup="/cocoon backup --out /ditto-backup/backup.zip"
+LABEL ditto.restore="/cocoon import --from /ditto-backup/backup.zip"
+
 CMD ["/cocoon", "run"]
