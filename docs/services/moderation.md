@@ -23,6 +23,8 @@ A URL without its DID stops the PDS at startup.
 `com.atproto.admin.updateSubjectStatus` takes down an account, a record or a blob, and `getSubjectStatus` reads it
 back.
 
+- **A taken-down account** cannot sign in, through the API or the account and OAuth pages, and its invite codes are
+  refused at sign-up.
 - **A taken-down record** is not found by `getRecord` and is left out of `listRecords`. `sync.getRecord` and `getRepo`
   still serve it, since it is still in the repo.
 - **A taken-down blob** is not found by `getBlob` and cannot be uploaded again. `listBlobs` still lists it.
@@ -42,3 +44,7 @@ password only.
 | `com.atproto.admin.updateAccountHandle`, `updateAccountEmail`, `updateAccountPassword` | admin |
 | `com.atproto.admin.deleteAccount` | admin |
 | `garden.kakuna.admin.getSettings`, `updateSettings` | admin, see [Live settings](../running/live-settings.md) |
+
+`updateAccountHandle` runs the same checks as `com.atproto.identity.updateHandle`, reserved names included.
+`updateAccountEmail` stores the address in lowercase, marks it unconfirmed, clears every email code sent to the old
+address and turns off the email sign-in code.

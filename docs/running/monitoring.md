@@ -12,11 +12,14 @@ files use it as the container's health check. While S3 backups are on, it also r
 `stale` is true when no backup has finished in the last 2 hours. The health check still answers 200, so a supervisor
 does not restart a PDS that is otherwise fine. Alert on `stale`, or on the backup metrics.
 
+Until `COCOON_SPACES_MIGRATION` is `complete`, the health check also reports the Spaces key migration's progress in
+`spacesMigration`.
+
 ## Metrics
 
 Prometheus metrics are served at `/metrics` on `METRICS_LISTEN_ADDRESS`, `0.0.0.0:6009` by default. The same listener
 serves Go's pprof profiler, so keep it on loopback or a private network. See
-[Installation](../getting-started/installation.md#keep-the-app-and-metrics-off-the-network).
+[Installation](../getting-started/installation.md#what-the-compose-file-sets).
 
 | Metric | What it measures |
 | --- | --- |
@@ -26,7 +29,8 @@ serves Go's pprof profiler, so keep it on loopback or a private network. See
 | `cocoon_relay_sends` | Events sent to each relay. |
 | `cocoon_repo_operations` | Repo operations. |
 
-The Go runtime and process metrics (`go_*`, `process_*`) are served too.
+Every HTTP request is counted and timed under the `cocoon_` prefix, such as `cocoon_requests_total` and
+`cocoon_request_duration_seconds`. The Go runtime and process metrics (`go_*`, `process_*`) are served too.
 
 ## What to watch
 

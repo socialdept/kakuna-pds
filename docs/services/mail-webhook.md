@@ -7,7 +7,9 @@ through its own mail provider. The PDS's email templates are never edited or rep
 is kept in the host app.
 
 With `KAKUNA_MAIL_WEBHOOK_URL` set, every email the PDS would send is POSTed there as JSON and SMTP is not used.
-`KAKUNA_MAIL_WEBHOOK_SECRET` is required with it.
+`KAKUNA_MAIL_WEBHOOK_SECRET` is required with it. Without the secret, or with a URL that is not `http` or `https`, the
+PDS still starts and every email fails. Both settings can be changed while the PDS runs, see
+[Live settings](../running/live-settings.md).
 
 A response outside 2xx, or no response within 10 seconds, is an error, handled the same way as a failed SMTP send.
 There are no retries, since the person can ask for a new code.

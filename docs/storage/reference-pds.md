@@ -98,4 +98,5 @@ kind of data above. `kakuna-dev/roundtrip/roundtrip.sh` checks both directions a
    codes. kakuna and the reference on the export must also take writes.
 2. It fills a kakuna PDS through its API, exports it and compares the reference on the export with it.
 
-It needs Docker, Bun and Go, and removes everything it starts.
+It needs Docker, Bun, Go and a checkout of [ditto](https://github.com/socialdept/ditto) at `DITTO_DIR` or `../ditto`
+beside this repo, and removes everything it starts.

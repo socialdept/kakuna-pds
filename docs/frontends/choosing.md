@@ -10,6 +10,10 @@ The routes, the API behind the pages and their safety checks stay the same which
 | An absolute path | Any other frontend, built into that folder. See [Writing a frontend](contract.md). |
 | `cocoon` | Cocoon's server-rendered pages. The default for a binary built without the image, since it has no other pages. |
 
+With any value other than `cocoon`, the authorize page handles the OAuth `prompt` parameter as the reference does:
+`none`, `login`, `consent`, `select_account` and `create`. A public client, one that does not authenticate to the PDS,
+is asked for consent on every request and cannot use `prompt=none`. Cocoon's pages ignore `prompt`.
+
 ## The reference pages
 
 kakuna answers every call the reference pages make the way the reference PDS does, so they work for signing in, signing
@@ -26,7 +30,8 @@ frontend](contract.md#kakunas-additions).
 
 ## Serving your own build
 
-Fork the starter kit or write a frontend from scratch, build it, and put the output in an image built from kakuna's:
+Fork the starter kit or write a frontend from scratch, build it, and put the output in an image built from kakuna's
+(`kakuna:latest` is the tag `compose.yaml` builds):
 
 ```dockerfile
 FROM kakuna
@@ -34,9 +39,12 @@ COPY dist /opt/my-frontend
 ENV KAKUNA_FRONTEND=/opt/my-frontend
 ```
 
-A volume works the same way. kakuna reads the build when it starts and stops with an error naming the setting when the
-folder has no `bundle-manifest.json` or a page is missing. With `KAKUNA_DEV_MODE` on, a new build shows up on the next
+A volume works the same way. kakuna reads the build when it starts and stops with an error when the folder has no
+`bundle-manifest.json` or one of the four pages is missing. With `KAKUNA_DEV_MODE` on, a new build shows up on the next
 page load, so `vite build --watch` into a mounted folder works as a development loop.
+
+A fork of the starter kit can also replace the one the image builds. Build `kakuna.Dockerfile` with
+`--build-context frontend-src=<folder of the fork>`, and `KAKUNA_FRONTEND=kakuna` serves it.
 
 Branding comes from the reference's `PDS_*` settings in [Configuration](../getting-started/configuration.md#branding-the-reference-pages)
 whichever frontend is set.

@@ -1,8 +1,8 @@
 # Configuration
 
-Every setting kakuna adds starts with `KAKUNA_`, and Cocoon's `COCOON_*` settings work as its
-[README](https://github.com/haileyok/cocoon#readme) describes. Settings are read from the environment at startup, and some can also change while
-the PDS runs. See [Live settings](../running/live-settings.md).
+Every setting kakuna adds starts with `KAKUNA_`. The `COCOON_*` settings it keeps from Cocoon are listed under
+[Cocoon's settings](#cocoons-settings). Settings are read from the environment at startup, and some can also change
+while the PDS runs. See [Live settings](../running/live-settings.md).
 
 | Variable | Purpose |
 | --- | --- |
@@ -25,6 +25,41 @@ the PDS runs. See [Live settings](../running/live-settings.md).
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. A new build of a frontend other than the reference shows up on the next page load. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
 
+## Cocoon's settings
+
+The first five are required, and the PDS does not start without them. The compose files set the addresses, the key
+paths and the database for the container. See [Installation](installation.md).
+
+| Variable | Purpose |
+| --- | --- |
+| `COCOON_DID` | The PDS's own DID, such as `did:web:pds.example.com`. |
+| `COCOON_HOSTNAME` | The hostname the PDS is served at. |
+| `COCOON_CONTACT_EMAIL` | The contact address `describeServer` answers. The compose files also give it to Caddy for its certificates. |
+| `COCOON_ADMIN_PASSWORD` | The password of the admin methods, sent as the `admin` user with HTTP basic auth. |
+| `COCOON_SESSION_SECRET` | Signs the sessions of the sign-in and account pages. |
+| `COCOON_ROTATION_KEY_PATH`, `COCOON_JWK_PATH` | The PLC rotation key and the JWK files. See [Keys and state files](../storage/keys.md). |
+| `COCOON_ADDR` | Where the PDS listens. Defaults to `:8080`. A value starting with `unix:` listens on that Unix socket in place of TCP. |
+| `METRICS_LISTEN_ADDRESS` | Where the metrics and the pprof profiler listen. Defaults to `0.0.0.0:6009`. See [Monitoring](../running/monitoring.md#metrics). |
+| `COCOON_DB_TYPE` | `sqlite`, the default, or `postgres`. |
+| `COCOON_DB_NAME` | The SQLite database file. Defaults to `cocoon.db`. |
+| `COCOON_DATABASE_URL` | The PostgreSQL connection string, required with `postgres`. `DATABASE_URL` works too. |
+| `COCOON_HANDLE_DOMAINS` | Comma-separated domains handles live under, each starting with a dot. Defaults to `.<hostname>`. |
+| `COCOON_REQUIRE_INVITE` | Sign-up needs an invite code. Defaults to `true`. |
+| `COCOON_RELAYS` | Comma-separated relays asked to crawl the PDS. The compose files default it to `https://bsky.network`. |
+| `COCOON_FALLBACK_PROXY` | The service, as `<did>#<id>`, that calls without an `atproto-proxy` header go to. |
+| `COCOON_PLC_URL` | The PLC directory. Defaults to `https://plc.directory`. |
+| `COCOON_BLOB_UPLOAD_LIMIT` | The largest blob upload, in bytes. Defaults to 314572800 (300 MiB). |
+| `COCOON_SMTP_HOST`, `COCOON_SMTP_PORT`, `COCOON_SMTP_USER`, `COCOON_SMTP_PASS`, `COCOON_SMTP_EMAIL`, `COCOON_SMTP_NAME` | The mail server and sender. With any of them missing, SMTP is off. [Mail webhook](../services/mail-webhook.md) sends email without SMTP. |
+| `COCOON_S3_BACKUPS_ENABLED` | Hourly backups to S3. See [Backups and restore](../storage/backups.md). |
+| `COCOON_S3_BLOBSTORE_ENABLED` | Stores blobs in S3 in place of the database. |
+| `COCOON_S3_REGION`, `COCOON_S3_BUCKET`, `COCOON_S3_ENDPOINT`, `COCOON_S3_ACCESS_KEY`, `COCOON_S3_SECRET_KEY` | The S3 bucket and its credentials. |
+| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there. |
+| `COCOON_SESSION_COOKIE_KEY` | The name of the session cookie. Defaults to `session`. |
+| `COCOON_YUBICO_CLIENT_ID`, `COCOON_YUBICO_API_KEY` | Yubico API credentials, so a YubiKey can be added by touching it. |
+| `COCOON_AGENT_PRINCIPALS`, `COCOON_AGENTS_PER_HOUR` | The accounts that may create agent accounts, and how many each may create an hour (120 by default). See [Agents](../agents.md). |
+| `COCOON_SPACES_MIGRATION` | Publishing existing accounts' Spaces keys: `enabled`, the default, `disabled` or `complete`. The other `COCOON_SPACES_MIGRATION_*` settings are in [Spaces](../spaces.md#spaces-migration). |
+| `COCOON_LOG_LEVEL` | `debug`, `info`, the default, `warn` or `error`. `LOG_LEVEL` works too. |
+
 ## Branding the reference pages
 
 With `KAKUNA_FRONTEND=reference`, the sign-in, consent and account pages are the reference PDS's own
@@ -46,6 +81,6 @@ The reference pages sign in, sign up, approve apps, reset passwords, and manage 
 verification, emailed sign-in codes, handle, devices, apps, deactivation and deletion. Each change runs the same checks
 as the XRPC method an app would call. Accounts with an authenticator app or a security key enter its code in the field
 the pages label as the emailed code. The reference pages have no screens to set up an authenticator app or a security
-key, so only accounts that set one up before the switch have one. kakuna answers those changes through its own
+key, so only accounts that set one up before the switch have one. The `kakuna` pages set them up through kakuna's own
 `garden.kakuna.account.*` methods, which only the account pages can call. Their lexicons are in
 `lexicons/garden/kakuna`, written in TypeScript in `lexicons-src` and emitted with `bun run emit` there.

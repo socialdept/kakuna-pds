@@ -12,7 +12,8 @@ docker compose up -d
 certificates. `init-keys` writes the rotation key and the JWK to `./keys`, readable by their owner only, and the
 database goes in `./data`. A first invite code is written to `./keys/initial-invite-code.txt`.
 
-The image is always built from the checkout and never pulled, so `docker compose pull` only updates Caddy. The
+The image is always built from the checkout and never pulled, so `docker compose pull` only updates Caddy. A release
+tag (`v*`) also publishes the image as `ghcr.io/socialdept/kakuna-pds`, which the compose files do not use. The
 checkout also has Cocoon's `docker-compose.yaml`, which runs Cocoon's published image. Compose reads `compose.yaml`
 first, so a plain `docker compose` command uses kakuna's file.
 
@@ -22,7 +23,7 @@ first, so a plain `docker compose` command uses kakuna's file.
   [Configuration](configuration.md) lists them all.
 - **The PDS listens on `127.0.0.1:8080` and its metrics on `127.0.0.1:6009`.** The service uses the host's network,
   and Caddy serves the PDS to the internet with HTTPS. The metrics listener also serves Go's pprof profiler, so it
-  stays on loopback.
+  listens on loopback only.
 - **Shutdown gets 10 seconds**, which covers `KAKUNA_SHUTDOWN_TIMEOUT`'s default of 8. Raise `stop_grace_period`
   with the timeout. See [Startup and shutdown](../running/startup-and-shutdown.md).
 
@@ -50,6 +51,9 @@ start kakuna's:
 docker compose -f docker-compose.yaml down
 docker compose up -d
 ```
+
+With PostgreSQL, stop the old services with `-f docker-compose.postgres.yaml` and start kakuna's with
+`-f compose.postgres.yaml`, keeping `POSTGRES_USER=cocoon` and `POSTGRES_DB=cocoon` as above.
 
 The services are named `kakuna`, `init-keys`, `create-invite` and `caddy`, so commands that named `cocoon` name
 `kakuna` now. Both files take their project name from the checkout's folder, so Caddy keeps its certificates.

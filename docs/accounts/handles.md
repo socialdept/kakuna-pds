@@ -21,3 +21,6 @@ the list.
 Two sign-ups that ask for the same handle or email address at the same moment both pass the availability check.
 kakuna creates the account in one transaction, so the second one is answered with the same error the check gives,
 `HandleNotAvailable` for a handle and `InvalidRequest` for an email address, and leaves nothing behind.
+
+A new account's email address is stored in lowercase and matched in any case, so `Alice@example.com` and
+`alice@example.com` are the same address.

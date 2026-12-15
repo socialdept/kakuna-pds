@@ -10,8 +10,8 @@ has them too, with the same methods, password format and rules.
 | `com.atproto.server.listAppPasswords` | Lists the account's app passwords by name, newest first. |
 | `com.atproto.server.revokeAppPassword` | Deletes one by name and ends every session made with it. |
 
-These three need a session made with the account password. An OAuth session gets 403, and a session made with an app
-password gets `InvalidToken`. Each name can be used once per account.
+An OAuth session gets 403 on all three. `createAppPassword` also needs a session made with the account password, and a
+session made with an app password gets `InvalidToken`. Each name can be used once per account.
 
 ## What a session made with one can do
 
@@ -20,7 +20,8 @@ password, with these differences:
 
 - The session's scope is `com.atproto.appPass`, or `com.atproto.appPassPrivileged` for a privileged password.
 - The email sign-in code is not asked for, even when the account has it turned on.
-- A refreshed session keeps the app password it was made with.
+- A refreshed session keeps the app password it was made with. A refresh after the app password was revoked is
+  refused with `InvalidToken`.
 - These methods answer `InvalidToken` (Bad token scope):
   - `com.atproto.server.createAppPassword`
   - `com.atproto.server.activateAccount`
@@ -31,7 +32,13 @@ password, with these differences:
   - `com.atproto.repo.importRepo`
   - `com.atproto.identity.signPlcOperation`
   - `com.atproto.identity.requestPlcOperationSignature`
-- Without the privileged flag, `com.atproto.server.getServiceAuth` refuses tokens for `chat.bsky.*` methods and for
+  - `com.atproto.server.updateEmail`
+  - Every `com.atproto.space.*` and `com.atproto.memberspace.*` method except `listWriters`, `authorizeSpaceSync`,
+    `notifyRepoUpdate` and `notifyCredentialsRevoked`
+- `app.bsky.actor.getPreferences` leaves out `personalDetailsPref`, and `putPreferences` refuses it with
+  `InvalidRequest`. Only a session made with the account password reads or sets it.
+- Without the privileged flag, `chat.bsky.*` calls through the PDS's proxy are refused with `InvalidToken` (Bad token
+  method), and `com.atproto.server.getServiceAuth` refuses tokens for `chat.bsky.*` methods and for
   `com.atproto.server.createAccount`. This is what keeps an app password out of direct messages.
 
 ## Storage

@@ -1,7 +1,7 @@
 # Backups and restore
 
 Backups are Cocoon's hourly S3 backups, turned on with `COCOON_S3_BACKUPS_ENABLED` and the `COCOON_S3_*` settings as
-its [README](https://github.com/haileyok/cocoon#s3-storage) describes. They cover SQLite and PostgreSQL.
+[Configuration](../getting-started/configuration.md#cocoons-settings) lists. They cover SQLite and PostgreSQL.
 
 ## What a backup holds
 
@@ -46,13 +46,14 @@ not. It encrypts with `--password` or `KAKUNA_BACKUP_PASSWORD`, and replaces the
 complete. It needs no S3 settings, so it also suits a backup taken by cron or before an upgrade.
 
 ```sh
-docker compose exec cocoon /cocoon backup --out /data/cocoon/backup.zip
+docker compose exec kakuna /cocoon backup --out /data/cocoon/backup.zip
 ```
 
 ## Restoring
 
 `cocoon import --from <backup.zip>` restores a backup into the PDS's database, which must be empty, and writes the
-key files to `COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. The PDS has to be stopped while it runs.
+key files to `COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. The PDS has to be stopped while it runs. It unpacks the
+database in a `kakuna-restore-*` folder beside the zip, which needs room for one copy of it.
 
 | Backup | Restores into |
 | --- | --- |
@@ -62,25 +63,28 @@ key files to `COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. The PDS has to be
 An encrypted backup takes its password from `--password` or `KAKUNA_BACKUP_PASSWORD`. The import refuses to run, and
 writes nothing, when:
 
-- the password is wrong, or an entry fails its authentication check
+- the backup is encrypted and no password is given, the password is wrong, or an entry fails its authentication check
+- the backup holds a key file and that key's path setting is empty
 - a key path already holds a different key than the backup's. A key that matches is left as it is
 - the database has rows in any table, or, for `cocoon.dump`, any table at all
 
-The compose files mount the key files read-only, so the restore writes them through a mount of `./keys`. With the
-backup at `./data/backup.zip`:
+The compose files mount the key files read-only, so the restore writes them to a new folder, `./keys-restored`. The
+old files remain in `./keys` while it runs, since Docker creates an empty directory in place of a mounted key file
+that is missing. With the backup at `./data/backup.zip`:
 
 1. Stop the PDS: `docker compose stop kakuna`. On PostgreSQL, use `-f compose.postgres.yaml` in each command.
 2. Move the old database aside, or create a new PostgreSQL database. On SQLite, move `./data/cocoon.db` with its
-   `-wal` and `-shm` files. Move the old key files aside too, unless they are the backup's.
+   `-wal` and `-shm` files.
 3. Restore:
 
    ```sh
-   docker compose run --rm --no-deps -v ./keys:/restore-keys --entrypoint /cocoon kakuna \
+   docker compose run --rm --no-deps -v ./keys-restored:/restore-keys --entrypoint /cocoon kakuna \
      --rotation-key-path /restore-keys/rotation.key --jwk-path /restore-keys/jwk.key \
      import --from /data/cocoon/backup.zip
    ```
 
-4. Start the PDS and check `/xrpc/_health`.
+4. Move `./keys` aside and rename `./keys-restored` to `./keys`.
+5. Start the PDS and check `/xrpc/_health`.
 
 The import also reads a reference PDS's data directory, see [Moving to and from the reference PDS](reference-pds.md).
 

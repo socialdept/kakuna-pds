@@ -57,12 +57,17 @@ And per page:
 
 | Page | Globals |
 | --- | --- |
-| `authorization-page` | `__authorizeData` (the client, scopes, permission sets, `uiLocales`, `loginHint`), `__sessions` |
+| `authorization-page` | `__authorizeData` (the client, scopes, permission sets, `spaces`, `spaceHandles`, and when set `uiLocales`, `loginHint`, `promptMode` and `selectedDid`), `__sessions` |
 | `account-page` | `__deviceSessions` |
 | `error-page` | `__errorStatus`, `__errorData` (`error`, `error_description`) |
 | `cookie-error-page` | `__continueUrl` |
 
 The shapes are the reference's, from `@atproto/oauth-provider-api` 0.12.2.
+
+`spaces` holds the declaration of each space type the requested scopes name, by NSID, and `spaceHandles` the verified
+handle of each space authority DID, so the consent screen can describe `space:` grants. `promptMode` is the request's
+OAuth `prompt` value. A public client always gets `consent`, unless it asked for `create`. `selectedDid` is the signed-in
+account the login hint names.
 
 ## The reference's API
 

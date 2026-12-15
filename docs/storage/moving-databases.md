@@ -85,3 +85,5 @@ Both compose files keep the database and the state files in `./data`, so `KAKUNA
 `TestKakunaMoveDatabaseBetweenSQLiteAndPostgres` moves a PDS with an account, a post and a blob from SQLite to a live
 PostgreSQL and back, and checks every row, the repo export, and that PostgreSQL numbers new blobs after the copied
 ones. It runs when `KAKUNA_TEST_POSTGRES_URL` names a server it can create databases on.
+`TestKakunaMoveDatabaseLargerThanThePageCache` moves a SQLite database larger than SQLite's page cache, whose write
+transaction spills to disk and locks the target file.

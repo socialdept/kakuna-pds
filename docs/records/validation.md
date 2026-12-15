@@ -2,7 +2,7 @@
 
 Every record a write creates or updates is checked against its lexicon before it is stored, as the reference PDS
 checks it. A record that fails is refused with 400 `InvalidRequest`, and the message names what failed: the record
-key, a missing field or a wrong type. Cocoon answered `validationStatus: valid` for every record without checking it.
+key, a missing field or a wrong type.
 
 ## The lexicons
 
@@ -15,7 +15,7 @@ published on the network for a collection outside the set is not used.
 | `chat.bsky` | `chat.bsky.actor.declaration` |
 | `site.standard` | Publications, documents, subscriptions, recommendations and themes |
 | `social.grain` | Photos, galleries, gallery items and favorites |
-| `place.stream` | Livestreams and chat profiles |
+| `place.stream` | Livestreams, chat profiles and pinned chat records |
 
 The full list is the `"type": "record"` files under `server/kakuna_lexicons`.
 
