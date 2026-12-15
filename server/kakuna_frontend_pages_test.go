@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -430,5 +432,124 @@ func TestKakunaReferenceAuthorizeUiLocales(t *testing.T) {
 	_, _, data, _ = b.navigate(kakunaAuthorizeURL("req-no-locales"), "cross-site")
 	if _, ok := data["__authorizeData"].(map[string]any)["uiLocales"]; ok {
 		t.Fatal("a request without ui_locales sends none")
+	}
+}
+
+// insertPromptRequest adds a request from a confidential client with a login hint and a prompt.
+func insertPromptRequest(t *testing.T, s *Server, id, hint, prompt string, confidential bool) {
+	t.Helper()
+	insertLoopbackRequest(t, s, id, &hint)
+	updates := map[string]any{}
+	if prompt != "" {
+		var req provider.OauthAuthorizationRequest
+		s.db.Raw(context.Background(), "SELECT * FROM oauth_authorization_requests WHERE request_id = ?", nil, id).Scan(&req)
+		req.Parameters.Prompt = &prompt
+		updates["parameters"] = req.Parameters
+	}
+	if confidential {
+		updates["client_auth"] = provider.ClientAuth{Method: "private_key_jwt", Alg: "ES256", Kid: "k"}
+	}
+	for col, v := range updates {
+		if err := s.db.Exec(context.Background(), "UPDATE oauth_authorization_requests SET "+col+" = ? WHERE request_id = ?", nil, v, id).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestKakunaReferenceAuthorizePrompt(t *testing.T) {
+	s, acct := kakunaReferenceTestServer(t, nil)
+	b := newKakunaBrowser(t, s)
+	b.signIn(acct, true)
+	did := acct.Did
+
+	errorOf := func(loc string) string {
+		u, _ := url.Parse(loc)
+		return u.Query().Get("error")
+	}
+
+	// Before the app was approved, prompt=none cannot show the consent page.
+	insertPromptRequest(t, s, "p-none-new", did, "none", true)
+	if code, _, _, loc := b.navigate(kakunaAuthorizeURL("p-none-new"), "cross-site"); code != 303 || errorOf(loc) != "consent_required" {
+		t.Fatalf("prompt=none before consent: %d %s", code, loc)
+	}
+
+	// Approve the app once.
+	insertPromptRequest(t, s, "p-first", did, "", true)
+	b.navigate(kakunaAuthorizeURL("p-first"), "cross-site")
+	b.referer = "https://" + testHostname + kakunaAuthorizeURL("p-first")
+	if code, _ := b.call("POST", "/consent", map[string]any{"did": did}); code != 200 {
+		t.Fatal("consent failed")
+	}
+
+	// prompt=none for an approved app and a signed-in account answers with a code and no page.
+	insertPromptRequest(t, s, "p-none", did, "none", true)
+	code, _, _, loc := b.navigate(kakunaAuthorizeURL("p-none"), "cross-site")
+	if u, _ := url.Parse(loc); code != 303 || u.Query().Get("code") == "" {
+		t.Fatalf("prompt=none: %d %s", code, loc)
+	}
+
+	// prompt=none for an account with no session on this device needs a sign-in.
+	insertPromptRequest(t, s, "p-none-other", "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa", "none", true)
+	if code, _, _, loc := b.navigate(kakunaAuthorizeURL("p-none-other"), "cross-site"); code != 303 || errorOf(loc) != "login_required" {
+		t.Fatalf("prompt=none without a session: %d %s", code, loc)
+	}
+
+	// prompt=login shows the page and asks for the password again.
+	insertPromptRequest(t, s, "p-login", did, "login", true)
+	code, _, data, _ := b.navigate(kakunaAuthorizeURL("p-login"), "cross-site")
+	authz, _ := data["__authorizeData"].(map[string]any)
+	if code != 200 || authz["promptMode"] != "login" || authz["selectedDid"] != did || data["__sessions"].([]any)[0].(map[string]any)["loginRequired"] != true {
+		t.Fatalf("prompt=login: %d %v %v", code, authz, data["__sessions"])
+	}
+
+	// prompt=consent shows the page though the app was approved.
+	insertPromptRequest(t, s, "p-consent", did, "consent", true)
+	if code, _, data, _ := b.navigate(kakunaAuthorizeURL("p-consent"), "cross-site"); code != 200 || data["__authorizeData"].(map[string]any)["promptMode"] != "consent" {
+		t.Fatalf("prompt=consent: %d", code)
+	}
+
+	// prompt=select_account shows the page with no account chosen.
+	insertPromptRequest(t, s, "p-select", did, "select_account", true)
+	if code, _, data, _ := b.navigate(kakunaAuthorizeURL("p-select"), "cross-site"); code != 200 || data["__authorizeData"].(map[string]any)["selectedDid"] != nil {
+		t.Fatalf("prompt=select_account: %d", code)
+	}
+
+	// With no session on the device, prompt=select_account has nothing to offer.
+	fresh := newKakunaBrowser(t, s)
+	insertPromptRequest(t, s, "p-select-none", did, "select_account", true)
+	if code, _, _, loc := fresh.navigate(kakunaAuthorizeURL("p-select-none"), "cross-site"); code != 303 || errorOf(loc) != "account_selection_required" {
+		t.Fatalf("prompt=select_account without sessions: %d %s", code, loc)
+	}
+
+	// A public client cannot sign in silently.
+	insertPromptRequest(t, s, "p-public-none", did, "none", false)
+	if code, _, _, loc := b.navigate(kakunaAuthorizeURL("p-public-none"), "cross-site"); code != 303 || errorOf(loc) != "consent_required" {
+		t.Fatalf("a public client with prompt=none: %d %s", code, loc)
+	}
+}
+
+func TestKakunaParPrompt(t *testing.T) {
+	s := newTestServer(t)
+	attachOauthProvider(t, s)
+	post := func(prompt string) *httptest.ResponseRecorder {
+		form, _ := url.ParseQuery(parScopeForm("atproto"))
+		form.Set("prompt", prompt)
+		proof := newTestDpopProof(t, s, http.MethodPost, "https://"+testHostname+"/oauth/par", nil)
+		c, rec := newRequestContext(http.MethodPost, "/oauth/par", form.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "DPoP": proof})
+		if err := s.handleOauthPar(c); err != nil {
+			c.Error(err)
+		}
+		return rec
+	}
+	if rec := post("sometimes"); rec.Code != 400 {
+		t.Fatalf("an unknown prompt: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("login"); rec.Code != 201 {
+		t.Fatalf("prompt=login: %d %s", rec.Code, rec.Body.String())
+	}
+	var req provider.OauthAuthorizationRequest
+	s.db.Raw(context.Background(), "SELECT * FROM oauth_authorization_requests ORDER BY created_at DESC LIMIT 1", nil).Scan(&req)
+	if req.Parameters.Prompt == nil || *req.Parameters.Prompt != "login" {
+		t.Fatalf("the prompt was not kept: %+v", req.Parameters)
 	}
 }

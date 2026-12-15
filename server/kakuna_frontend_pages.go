@@ -161,32 +161,73 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 		return hint != "" && (sess.Account.Did == hint || sess.Account.Handle == hint)
 	}
 
-	// Cocoon's request has no prompt parameter, so this is the reference's path for a request without one: a login
-	// hint naming a single active account that needs neither a new sign-in nor consent is approved straight away.
+	// The reference's prompt handling (oauth-provider.ts authorize), with the public client rule from its request
+	// manager: a client that is not confidential cannot sign in silently and always sees consent, unless it asks to
+	// create an account.
+	prompt := ""
+	if req.Parameters.Prompt != nil {
+		prompt = *req.Parameters.Prompt
+	}
+	if req.ClientAuth.Method == "" || req.ClientAuth.Method == "none" {
+		if prompt == "none" {
+			return refuse("consent_required", "Public clients are not allowed to use silent-sign-on")
+		}
+		if prompt != "create" {
+			prompt = "consent"
+		}
+	}
+	for i := range sessions {
+		if prompt == "login" {
+			sessions[i].LoginRequired = true
+		}
+	}
+	if prompt == "select_account" && len(sessions) == 0 {
+		return refuse("account_selection_required", "Account selection required")
+	}
 	var hinted []kakunaSession
 	for _, sess := range sessions {
 		if matches(sess) && !sess.Account.Deactivated {
 			hinted = append(hinted, sess)
 		}
 	}
-	if len(hinted) == 1 && !hinted[0].LoginRequired {
-		consent, err := s.kakunaConsentRequired(ctx, hinted[0].Account.Did, &req)
+	approve := func(sess kakunaSession) error {
+		account, err := s.getRepoActorByDid(ctx, sess.Account.Did)
+		if err != nil {
+			return err
+		}
+		code, err := s.kakunaSetAuthorized(ctx, &req, account, req.Parameters.Scope, e.RealIP(), device.ID)
+		if errors.Is(err, errKakunaAlreadyAuthorized) {
+			return refuse("access_denied", "This request was already authorized")
+		}
+		if err != nil {
+			return err
+		}
+		return e.Redirect(http.StatusSeeOther, s.authorizeRedirectURL(&req, url.Values{"code": {code}}))
+	}
+	if prompt == "none" {
+		switch {
+		case len(hinted) > 1:
+			return refuse("account_selection_required", "Account selection required")
+		case len(hinted) < 1 || hinted[0].LoginRequired:
+			return refuse("login_required", "Login is required")
+		}
+		consent, err := s.kakunaConsentRequired(ctx, hinted[0].Account.Did, &req, prompt)
+		if err != nil {
+			return err
+		}
+		if consent {
+			return refuse("consent_required", "User consent required")
+		}
+		return approve(hinted[0])
+	}
+	// Automatic sign-in when the hint names a single session that needs neither a new sign-in nor consent.
+	if prompt == "" && hint != "" && len(hinted) == 1 && !hinted[0].LoginRequired {
+		consent, err := s.kakunaConsentRequired(ctx, hinted[0].Account.Did, &req, prompt)
 		if err != nil {
 			return err
 		}
 		if !consent {
-			account, err := s.getRepoActorByDid(ctx, hinted[0].Account.Did)
-			if err != nil {
-				return err
-			}
-			code, err := s.kakunaSetAuthorized(ctx, &req, account, req.Parameters.Scope, e.RealIP(), device.ID)
-			if errors.Is(err, errKakunaAlreadyAuthorized) {
-				return refuse("access_denied", "This request was already authorized")
-			}
-			if err != nil {
-				return err
-			}
-			return e.Redirect(http.StatusSeeOther, s.authorizeRedirectURL(&req, url.Values{"code": {code}}))
+			return approve(hinted[0])
 		}
 	}
 
@@ -211,8 +252,11 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 	if l := req.Parameters.UiLocales; l != nil && *l != "" {
 		data["uiLocales"] = *l
 	}
+	if prompt != "" {
+		data["promptMode"] = prompt
+	}
 	for _, sess := range sessions {
-		if matches(sess) {
+		if (prompt == "" || prompt == "login" || prompt == "consent") && matches(sess) {
 			data["selectedDid"] = sess.Account.Did
 			break
 		}
@@ -224,10 +268,9 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 }
 
 // kakunaConsentRequired is the reference's checkConsentRequired: consent is needed unless the account approved every
-// requested scope for this app before. A public client always needs it, as in the reference's atproto extension, since
-// anyone can send a request in its name.
-func (s *Server) kakunaConsentRequired(ctx context.Context, did string, req *provider.OauthAuthorizationRequest) (bool, error) {
-	if req.ClientAuth.Method == "" || req.ClientAuth.Method == "none" {
+// requested scope for this app before, and the app did not ask for consent with prompt=consent.
+func (s *Server) kakunaConsentRequired(ctx context.Context, did string, req *provider.OauthAuthorizationRequest, prompt string) (bool, error) {
+	if prompt == "consent" {
 		return true, nil
 	}
 	var row struct{ Data string }

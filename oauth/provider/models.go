@@ -42,6 +42,8 @@ type ParRequest struct {
 	DpopJkt             *string `form:"dpop_jkt" query:"dpop_jkt" json:"dpop_jkt,omitempty"`
 	ResponseMode        *string `form:"response_mode" json:"response_mode,omitempty" query:"response_mode"`
 	UiLocales           *string `form:"ui_locales" json:"ui_locales,omitempty" query:"ui_locales"` // kakuna
+
+	Prompt *string `form:"prompt" json:"prompt,omitempty" query:"prompt" validate:"omitempty,oneof=none login consent select_account create"` // kakuna
 }
 
 func (opr *ParRequest) Scan(value any) error {
