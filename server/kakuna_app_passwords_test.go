@@ -98,6 +98,17 @@ func TestKakunaAppPasswords(t *testing.T) {
 	if code, res := call(http.MethodPost, "/xrpc/com.atproto.server.deactivateAccount", appAccess, `{}`); code != 400 || res["error"] != "InvalidToken" {
 		t.Fatalf("deactivateAccount from the app password session: %d %v", code, res)
 	}
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodPost, "/xrpc/com.atproto.server.updateEmail", `{"email":"new@test.invalid"}`},
+		{http.MethodPost, "/xrpc/com.atproto.space.createSpace", `{"spaceType":"com.example.space","skey":"x"}`},
+		{http.MethodGet, "/xrpc/com.atproto.space.listSpaces", ""},
+		{http.MethodGet, "/xrpc/com.atproto.space.getRecord?space=ats://" + account.Did + "/com.example.space/x&collection=com.example.r&rkey=1", ""},
+		{http.MethodPost, "/xrpc/com.atproto.memberspace.putMembers", `{}`},
+	} {
+		if code, res := call(c.method, c.path, appAccess, c.body); code != 400 || res["error"] != "InvalidToken" {
+			t.Fatalf("%s from the app password session: %d %v", c.path, code, res)
+		}
+	}
 	if code, res := call(http.MethodGet, "/xrpc/com.atproto.server.getServiceAuth?aud=did:web:chat.test&lxm=chat.bsky.convo.listConvos", appAccess, ""); code != 400 {
 		t.Fatalf("getServiceAuth for chat from the app password session: %d %v", code, res)
 	}
