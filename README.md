@@ -9,9 +9,8 @@ encrypted backups with the keys in them, moves to and from the reference PDS and
 moderation through Ozone, the reference's rate limits, app passwords, and a choice of sign-in and account pages. To
 learn all about it, head over to [the documentation](https://socialde.pt/docs/kakuna-pds).
 
-> [!IMPORTANT]
-> kakuna is in beta. Read the release notes before you upgrade, since a new version can upgrade the database in a way
-> an older one cannot read.
+> [!WARNING]
+> kakuna is in beta. Use it with caution, and avoid running it in production with accounts and data people depend on.
 
 Here are a few short examples of what you can do.
 
