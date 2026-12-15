@@ -59,6 +59,9 @@ func (p *Provider) AuthenticateClient(ctx context.Context, req AuthenticateClien
 	}
 
 	clientAuth, err := p.Authenticate(ctx, req, client)
+	if err == nil && kakunaDpopKeyIsAssertionKey(clientAuth, proof) { // kakuna
+		return nil, nil, errKakunaDpopAssertionKey // kakuna
+	} // kakuna
 	if err == nil {
 		err = kakunaCheckAssertionReplay(req.ClientID, clientAuth) // kakuna
 	}

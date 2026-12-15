@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -137,7 +140,17 @@ func authorizationCodeRequest(t *testing.T, s *Server, form url.Values) *http.Re
 // independently of the provider's authentication result.
 func confidentialClientFixture(t *testing.T, s *Server, form url.Values, grantTypes []string) provider.ClientAuth {
 	t.Helper()
-	key, err := jwk.FromRaw(s.privateKey.Public())
+	// The client's own key: a DPoP proof must be signed with a different one.
+	clientKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return confidentialClientFixtureWithKey(t, form, grantTypes, clientKey)
+}
+
+func confidentialClientFixtureWithKey(t *testing.T, form url.Values, grantTypes []string, clientKey *ecdsa.PrivateKey) provider.ClientAuth {
+	t.Helper()
+	key, err := jwk.FromRaw(clientKey.Public())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +180,7 @@ func confidentialClientFixture(t *testing.T, s *Server, form url.Values, grantTy
 		"iat": time.Now().Unix(), "exp": exp, "jti": "current-client-assertion",
 	})
 	assertion.Header["kid"] = "client-key"
-	signed, err := assertion.SignedString(s.privateKey)
+	signed, err := assertion.SignedString(clientKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -667,5 +680,24 @@ func TestOauthClientAuthBinding(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A client must not sign its DPoP proofs with its client assertion key.
+func TestOauthTokenRefusesDpopSignedWithAssertionKey(t *testing.T) {
+	s, account := endpointTestServer(t)
+	auth, form := authorizationCodeFixture(t, s, account)
+	// authorizationCodeRequest signs the DPoP proof with s.privateKey, so the client uses it too.
+	auth.ClientAuth = confidentialClientFixtureWithKey(t, form, []string{"authorization_code"}, s.privateKey)
+	auth.ClientId = form.Get("client_id")
+	auth.Parameters.RedirectURI = "https://example.com/callback"
+	form.Set("redirect_uri", auth.Parameters.RedirectURI)
+	if err := s.db.Create(t.Context(), &auth, nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.echo.ServeHTTP(w, authorizationCodeRequest(t, s, form))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "different key than the client assertion") {
+		t.Fatalf("a DPoP proof signed with the client assertion key: %d %s", w.Code, w.Body.String())
 	}
 }

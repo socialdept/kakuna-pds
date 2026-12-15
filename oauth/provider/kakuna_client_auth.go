@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/haileyok/cocoon/oauth/constants"
+	"github.com/haileyok/cocoon/oauth/dpop"
 )
 
 // KakunaInvalidClientError marks a client authentication failure: a missing, malformed or wrongly signed client
@@ -62,4 +63,12 @@ func kakunaCheckAssertionReplay(clientID string, auth *ClientAuth) error {
 	}
 	kakunaAssertions[key] = until
 	return nil
+}
+
+var errKakunaDpopAssertionKey = errors.New("the DPoP proof must be signed with a different key than the client assertion")
+
+// kakunaDpopKeyIsAssertionKey reports whether a confidential client signed its DPoP proof with its client assertion
+// key, which the reference refuses: the two keys must differ.
+func kakunaDpopKeyIsAssertionKey(auth *ClientAuth, proof *dpop.Proof) bool {
+	return auth != nil && proof != nil && auth.Method == "private_key_jwt" && auth.Jkt != "" && auth.Jkt == proof.JKT
 }
