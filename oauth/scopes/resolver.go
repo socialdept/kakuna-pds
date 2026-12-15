@@ -247,6 +247,38 @@ func (r *IndigoResolver) store(nsid string, ps *lexicon.SchemaPermissionSet, err
 		ttl = r.negTTL
 	}
 	r.mu.Lock()
+	r.pruneLocked()
 	r.cache[nsid] = cacheEntry{ps: ps, err: err, expires: time.Now().Add(ttl)}
 	r.mu.Unlock()
+}
+
+// maxCacheEntries bounds each cache. Any client can name a permission set in
+// a pushed authorization request, so without a bound every new name it makes
+// up adds an entry that is never removed.
+const maxCacheEntries = 10000
+
+// pruneLocked drops expired entries once a cache is full, and empties it if
+// that frees nothing. The caller holds r.mu.
+func (r *IndigoResolver) pruneLocked() {
+	now := time.Now()
+	if len(r.cache) >= maxCacheEntries {
+		for k, e := range r.cache {
+			if now.After(e.expires) {
+				delete(r.cache, k)
+			}
+		}
+		if len(r.cache) >= maxCacheEntries {
+			clear(r.cache)
+		}
+	}
+	if len(r.spaceCache) >= maxCacheEntries {
+		for k, e := range r.spaceCache {
+			if now.After(e.expires) {
+				delete(r.spaceCache, k)
+			}
+		}
+		if len(r.spaceCache) >= maxCacheEntries {
+			clear(r.spaceCache)
+		}
+	}
 }

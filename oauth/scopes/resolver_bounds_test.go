@@ -153,3 +153,16 @@ func TestProofCBORPreflight(t *testing.T) {
 		})
 	}
 }
+
+func TestResolverCacheIsBounded(t *testing.T) {
+	r := NewIndigoResolverWithDirectory(nil)
+	for i := range maxCacheEntries + 50 {
+		r.store(fmt.Sprintf("com.example.set%d", i), nil, fmt.Errorf("not found"))
+	}
+	if n := len(r.cache); n > maxCacheEntries {
+		t.Fatalf("cache holds %d entries, more than %d", n, maxCacheEntries)
+	}
+	if _, ok := r.lookup(fmt.Sprintf("com.example.set%d", maxCacheEntries+49)); !ok {
+		t.Fatal("the newest entry was not cached")
+	}
+}

@@ -38,6 +38,7 @@ func (r *IndigoResolver) ResolveSpacePermissions(ctx context.Context, nsidStr st
 	if r.spaceCache == nil {
 		r.spaceCache = map[string]spaceCacheEntry{}
 	}
+	r.pruneLocked()
 	r.spaceCache[key] = spaceCacheEntry{permissions: perms, err: err, expires: time.Now().Add(ttl)}
 	r.mu.Unlock()
 	return perms, err
