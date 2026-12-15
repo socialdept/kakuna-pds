@@ -12,6 +12,12 @@ sweep deletes:
 
 Each run logs what it deleted, as `swept blobs`.
 
+With S3 blob storage, a blob's S3 object is also deleted as soon as a record change removes the last record that
+points at it, and deleting an account deletes its objects in batches of 500. While such a delete is running, an upload
+of the same file is answered 503 `BlobPendingDeletion`, and the client uploads it again a moment later. Back up the
+bucket alongside the database, since a database backup cannot bring back a deleted object, and never expire `blobs/`
+by age, since old blobs may still be in use.
+
 ## Old repo blocks
 
 Repo blocks that no longer belong to a repo's current state are not swept. Cocoon's `gc-repos` command deletes them.

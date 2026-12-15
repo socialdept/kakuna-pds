@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/haileyok/cocoon/oauth/scopes"
 	"github.com/labstack/echo/v4"
@@ -25,7 +24,7 @@ func (s *Server) repoWriteAuthorization(e echo.Context) func(string, string) err
 // An omitted method requests an unrestricted token and requires lxm=*.
 func (s *Server) hasRPCScope(e echo.Context, aud, lxm string) bool {
 	kind := e.Get("credentialKind")
-	if kind == credentialLegacyAccess || kind == credentialService {
+	if kind == credentialLegacyAccess {
 		return true
 	}
 	if kind != credentialOAuth {
@@ -44,7 +43,7 @@ func (s *Server) hasRPCScope(e echo.Context, aud, lxm string) bool {
 			continue
 		}
 		if sc.Resource == scopes.ResourceTransition {
-			chat := strings.HasPrefix(lxm, "chat.bsky.")
+			chat := isChatMethod(lxm)
 			if (sc.Transition == "generic" && !chat) || (sc.Transition == "chat.bsky" && chat) {
 				return true
 			}
@@ -77,7 +76,7 @@ func actionForOpType(t OpType) string {
 // hasRepoScope checks write permission for a collection and action.
 func (s *Server) hasRepoScope(e echo.Context, collection, action string) bool {
 	kind := e.Get("credentialKind")
-	if kind == credentialLegacyAccess || kind == credentialService {
+	if kind == credentialLegacyAccess {
 		return true
 	}
 	if kind != credentialOAuth {

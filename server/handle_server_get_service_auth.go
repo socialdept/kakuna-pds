@@ -30,13 +30,19 @@ func (s *Server) handleServerGetServiceAuth(e echo.Context) error {
 	logger := s.logger.With("name", "handleServerGetServiceAuth")
 
 	var req ServerGetServiceAuthRequest
-	if err := e.Bind(&req); err != nil {
+	if err := bindQuery(e, &req); err != nil {
 		logger.Error("could not bind service auth request", "error", err)
 		return helpers.ServerError(e, nil)
 	}
 
 	if err := e.Validate(req); err != nil || !validServiceAuthAudience(req.Aud) {
 		return helpers.InputError(e, nil)
+	}
+
+	// As in the reference PDS, a taken-down account may only mint the token it
+	// needs to create its account elsewhere.
+	if e.Get("takendownSession") == true && req.Lxm != "com.atproto.server.createAccount" {
+		return e.JSON(400, map[string]string{"error": "InvalidToken", "message": "Bad token scope"})
 	}
 
 	if !s.hasRPCScope(e, req.Aud, req.Lxm) {
@@ -53,8 +59,25 @@ func (s *Server) handleServerGetServiceAuth(e echo.Context) error {
 		exp = now + 60 // default
 	}
 
+	if req.Lxm != "" {
+		if _, err := syntax.ParseNSID(req.Lxm); err != nil {
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "lxm must be a valid NSID"})
+		}
+		if isProtectedMethod(req.Lxm) {
+			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "cannot request a service auth token for the following protected method: " + req.Lxm})
+		}
+	}
+
 	if req.Lxm == "com.atproto.server.getServiceAuth" {
 		return helpers.InputError(e, to.StringPtr("may not generate auth tokens recursively"))
+	}
+
+	// A createAccount token proves control of the DID to the PDS an account
+	// is moving to. This PDS already hosts the account, so a token for it
+	// has no legitimate use and would only let the holder impersonate the
+	// account owner at signup.
+	if audDid, _, _ := strings.Cut(req.Aud, "#"); audDid == s.config.Did && req.Lxm == "com.atproto.server.createAccount" {
+		return helpers.InputError(e, to.StringPtr("may not generate createAccount tokens for this server"))
 	}
 	if req.Lxm != "" {
 		if _, err := syntax.ParseNSID(req.Lxm); err != nil || protectedServiceAuthMethods[req.Lxm] {

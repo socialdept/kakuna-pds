@@ -18,13 +18,12 @@ type ComAtprotoServerDescribeServerResponse struct {
 	Links                     ComAtprotoServerDescribeServerResponseLinks   `json:"links"`
 	Contact                   ComAtprotoServerDescribeServerResponseContact `json:"contact"`
 	Did                       string                                        `json:"did"`
-	BlobUploadLimit           int64                                         `json:"blobUploadLimit,omitempty"`
+	BlobUploadLimit           int64                                         `json:"blobUploadLimit"`
 }
 
 func (s *Server) handleDescribeServer(e echo.Context) error {
 	return e.JSON(200, ComAtprotoServerDescribeServerResponse{
 		InviteCodeRequired:        s.config.RequireInvite,
-		BlobUploadLimit:           s.config.BlobUploadLimit,
 		PhoneVerificationRequired: false,
 		AvailableUserDomains:      s.handleDomains(),
 		Links: ComAtprotoServerDescribeServerResponseLinks{
@@ -34,6 +33,7 @@ func (s *Server) handleDescribeServer(e echo.Context) error {
 		Contact: ComAtprotoServerDescribeServerResponseContact{
 			Email: s.config.ContactEmail,
 		},
-		Did: s.config.Did,
+		Did:             s.config.Did,
+		BlobUploadLimit: s.blobUploadLimit(),
 	})
 }

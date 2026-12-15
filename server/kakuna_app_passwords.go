@@ -191,8 +191,11 @@ func kakunaAppPasswordFrom(ctx context.Context) *models.KakunaAppPassword {
 }
 
 // kakunaSessionScope is the scope of an access token made in ctx.
-func kakunaSessionScope(ctx context.Context) string {
+func kakunaSessionScope(ctx context.Context, accessScope string) string {
 	switch ap := kakunaAppPasswordFrom(ctx); {
+	case accessScope != kakunaScopeAccess:
+		// A narrower scope Cocoon chose, such as the one for a taken-down account.
+		return accessScope
 	case ap == nil:
 		return kakunaScopeAccess
 	case ap.Privileged:

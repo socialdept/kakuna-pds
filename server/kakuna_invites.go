@@ -19,7 +19,11 @@ import (
 // accounts whose invites are disabled.
 
 // kakunaMigrate creates kakuna's tables and gives every invite code made before them a row.
-func (s *Server) kakunaMigrate() error {
+// kakunaMigrate runs kakuna's migrations after Cocoon's, unless the server stopped during those.
+func (s *Server) kakunaMigrate(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return kakunaMigrateDB(s.db)
 }
 

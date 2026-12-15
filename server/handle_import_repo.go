@@ -10,8 +10,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
 	atp "github.com/bluesky-social/indigo/atproto/repo"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/db"
@@ -53,11 +53,25 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
-	r, importedBlocks, records, err := readRepoImport(ctx, b, urepo.Repo.Did, sqlite_blockstore.NewReadOnly(urepo.Repo.Did, s.db))
+	r, importedBlocks, records, sourceRev, err := readRepoImport(ctx, b, urepo.Repo.Did, sqlite_blockstore.NewReadOnly(urepo.Repo.Did, s.db))
 	if err != nil {
 		logger.Error("invalid repository import", "error", err)
 		return helpers.InputError(e, nil)
 	}
+	// Match Indigo's relay drift tolerance. Adopting an arbitrarily future
+	// clock can make the repository uneditable once its timestamp is exhausted.
+	if syntax.TID(sourceRev).Time().After(time.Now().Add(5 * time.Minute)) {
+		return helpers.InputError(e, nil)
+	}
+	// Replacing an existing repository must not move its revision backwards,
+	// including when either side has commits ahead of the local wall clock.
+	// Malformed legacy revisions are not ordering boundaries.
+	floor := sourceRev
+	if isValidRev(urepo.Rev) {
+		floor = max(floor, urepo.Rev)
+	}
+	clock := syntax.ClockFromTID(syntax.TID(floor))
+	r.Clock = &clock
 	refs, err := countBlobRefs(records)
 	if err != nil {
 		return helpers.InputError(e, nil)
@@ -79,6 +93,14 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 				return err
 			}
 		}
+		// Preserve Cocoon's policy of re-signing with the destination key.
+		root, rev, err := commitRepo(ctx, bs, r, urepo.Repo.SigningKey)
+		if err != nil {
+			return err
+		}
+		if rev <= floor {
+			return fmt.Errorf("import revision cannot advance beyond %s", floor)
+		}
 		if len(records) > 0 {
 			if err := tx.Client().WithContext(ctx).CreateInBatches(&records, 100).Error; err != nil {
 				return err
@@ -90,7 +112,7 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 			return err
 		}
 		for _, record := range records {
-			if _, err := replacePublicBlobRefs(ctx, tx, record); err != nil {
+			if _, err := replacePublicBlobRefs(ctx, tx, record, rev); err != nil {
 				return err
 			}
 		}
@@ -104,11 +126,6 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 			if err := tx.Exec(ctx, "UPDATE blobs SET ref_count = ? WHERE did = ? AND cid = ?", nil, count, urepo.Repo.Did, c.Bytes()).Error; err != nil {
 				return err
 			}
-		}
-		// Preserve Cocoon's policy of re-signing with the destination key.
-		root, rev, err := commitRepo(ctx, bs, r, urepo.Repo.SigningKey)
-		if err != nil {
-			return err
 		}
 		// The import replaces every block, so all of them belong to its commit.
 		if err := tx.Exec(ctx, "UPDATE blocks SET rev = ? WHERE did = ?", nil, rev, urepo.Repo.Did).Error; err != nil {
@@ -133,68 +150,67 @@ func (s *Server) handleRepoImportRepo(e echo.Context) error {
 	return e.NoContent(http.StatusOK)
 }
 
-// Validate against the CAR alone, not blocks left over from an earlier repo.
 // A CAR may hold only the blocks that changed since the repo stored here, as a
 // getRepo with since returns. The blocks it leaves out are read from existing.
-func readRepoImport(ctx context.Context, body []byte, did string, existing atp.RepoBlockSource) (*atp.Repo, []blocks.Block, []models.Record, error) {
+func readRepoImport(ctx context.Context, body []byte, did string, existing atp.RepoBlockSource) (*atp.Repo, []blocks.Block, []models.Record, string, error) {
 	// go-car can return EOF for truncated or empty sections as well as clean EOF.
 	for remaining := body; len(remaining) > 0; {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, "", err
 		}
 		size, n := binary.Uvarint(remaining)
 		if n <= 0 || size == 0 || size > uint64(len(remaining)-n) {
-			return nil, nil, nil, fmt.Errorf("invalid CAR section length")
+			return nil, nil, nil, "", fmt.Errorf("invalid CAR section length")
 		}
 		remaining = remaining[n+int(size):]
 	}
 	cs, err := car.NewCarReader(bytes.NewReader(body))
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	if len(cs.Header.Roots) != 1 {
-		return nil, nil, nil, fmt.Errorf("expected one CAR root")
+		return nil, nil, nil, "", fmt.Errorf("expected one CAR root")
 	}
 	bs := &importBlockSource{car: atp.NewTinyBlockstore(), existing: existing}
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, "", err
 		}
 		block, err := cs.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, "", err
 		}
 		if err := bs.car.Put(ctx, block); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, "", err
 		}
 		bs.blocks = append(bs.blocks, block)
 	}
 	root, err := bs.car.Get(ctx, cs.Header.Roots[0])
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	var commit atp.Commit
 	if err := commit.UnmarshalCBOR(bytes.NewReader(root.RawData())); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	if err := commit.VerifyStructure(); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	if commit.DID != did {
-		return nil, nil, nil, fmt.Errorf("commit DID does not match account")
+		return nil, nil, nil, "", fmt.Errorf("commit DID does not match account")
 	}
 	r, err := openRepo(ctx, bs, cs.Header.Roots[0], did)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	if r.MST.IsPartial() {
-		return nil, nil, nil, fmt.Errorf("incomplete repository tree")
+		return nil, nil, nil, "", fmt.Errorf("incomplete repository tree")
 	}
 	if err := r.MST.Verify(); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
 	var records []models.Record
 	clock := syntax.NewTIDClock(0)
@@ -221,7 +237,7 @@ func readRepoImport(ctx context.Context, body []byte, did string, existing atp.R
 		if err != nil {
 			return err
 		}
-		if _, err := atdata.UnmarshalCBOR(block.RawData()); err != nil {
+		if _, err := unmarshalRecordCBOR(block.RawData()); err != nil {
 			return err
 		}
 		records = append(records, models.Record{
@@ -231,9 +247,9 @@ func readRepoImport(ctx context.Context, body []byte, did string, existing atp.R
 		return nil
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, "", err
 	}
-	return r, bs.blocks, records, nil
+	return r, bs.blocks, records, commit.Rev, nil
 }
 
 // importBlockSource reads blocks from the imported CAR, then from the repo

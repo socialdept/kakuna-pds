@@ -50,6 +50,12 @@ type Repo struct {
 	// until which further attempts are refused once too many have failed.
 	TwoFactorFailedAttempts int `gorm:"not null;default:0"`
 	TwoFactorLockedUntil    *time.Time
+	// Agent marks an account created as an automated agent's. It is set when
+	// the account is created and nothing the account can do changes it.
+	Agent bool `gorm:"not null;default:false"`
+	// AgentPrincipal is the DID of the account that created the agent, when
+	// it was created through createAgent; nil for agents created otherwise.
+	AgentPrincipal *string
 }
 
 type TwoFactorCredentialType string
@@ -115,15 +121,17 @@ func (r *Repo) SignFor(ctx context.Context, did string, msg []byte) ([]byte, err
 	return sig, nil
 }
 
+// Status is the account status reported in sessions, getRepoStatus,
+// listRepos and #account events. A takedown outranks deactivation, as in the
+// reference PDS's formatAccountStatus.
 func (r *Repo) Status() *string {
-	var status *string
-	if r.TakedownRef != nil {
+	switch {
+	case r.TakedownRef != nil:
 		return to.StringPtr("takendown")
+	case r.Deactivated:
+		return to.StringPtr("deactivated")
 	}
-	if r.Deactivated {
-		status = to.StringPtr("deactivated")
-	}
-	return status
+	return nil
 }
 
 func (r *Repo) Active() bool {
@@ -180,13 +188,14 @@ type Record struct {
 }
 
 // PublicBlobRef is one public record's reference, independent of whether the
-// blob payload exists. Keeping record identity allows revision metadata to be
-// added later without changing the identity or deduplication of a reference.
+// blob payload exists. Rev is the last commit that wrote the referring record;
+// an empty revision means unknown history and must never be filtered out.
 type PublicBlobRef struct {
-	Did     string `gorm:"primaryKey;index:idx_public_blob_did_cid,priority:1"`
+	Did     string `gorm:"primaryKey;index:idx_public_blob_did_cid_rev,priority:1"`
 	Nsid    string `gorm:"primaryKey"`
 	Rkey    string `gorm:"primaryKey"`
-	BlobCid string `gorm:"primaryKey;index:idx_public_blob_did_cid,priority:2"`
+	BlobCid string `gorm:"primaryKey;index:idx_public_blob_did_cid_rev,priority:2"`
+	Rev     string `gorm:"not null;default:'';index:idx_public_blob_did_cid_rev,priority:3"`
 }
 
 // PublicBlobIndex tracks the durable keyset cursor of the legacy backfill.

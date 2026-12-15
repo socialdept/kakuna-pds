@@ -118,7 +118,7 @@ func KakunaImportReference(ctx context.Context, dir string, to KakunaDatabase, l
 	} else if len(tables) > 0 {
 		return fmt.Errorf("the target is not empty: %s have rows", strings.Join(tables, ", "))
 	}
-	if err := (&Server{db: db.NewDB(g), logger: logger}).Migrate(); err != nil {
+	if err := (&Server{db: db.NewDB(g), logger: logger}).Migrate(context.Background()); err != nil {
 		return fmt.Errorf("migrating the target: %w", err)
 	}
 	if err := g.AutoMigrate(&models.EventRecord{}); err != nil {

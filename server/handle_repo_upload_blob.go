@@ -8,8 +8,8 @@ import (
 	"os"
 
 	"github.com/Azure/go-autorest/autorest/to"
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/haileyok/cocoon/internal/db"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/models"
@@ -22,6 +22,14 @@ const (
 	blockSize                    = 0x10000
 	DefaultBlobUploadLimit int64 = 300 * 1024 * 1024
 )
+
+// blobUploadLimit returns the effective maximum blob size in bytes.
+func (s *Server) blobUploadLimit() int64 {
+	if s.config.BlobUploadLimit == 0 {
+		return DefaultBlobUploadLimit
+	}
+	return s.config.BlobUploadLimit
+}
 
 type ComAtprotoRepoUploadBlobResponse struct {
 	Blob struct {
@@ -48,10 +56,7 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 		mime = "application/octet-stream"
 	}
 
-	limit := s.config.BlobUploadLimit
-	if limit == 0 {
-		limit = DefaultBlobUploadLimit
-	}
+	limit := s.blobUploadLimit()
 	if e.Request().ContentLength > limit {
 		if e.Request().ProtoMajor == 1 {
 			e.Response().Header().Set("Connection", "close")
@@ -125,14 +130,19 @@ func (s *Server) handleRepoUploadBlob(e echo.Context) error {
 	s3Upload := s.s3Config != nil && s.s3Config.BlobstoreEnabled
 	if s3Upload {
 		blob.Storage = "s3"
-		svc, err := s.s3Client()
+		svc, err := s.s3Client(ctx)
 		if err != nil {
 			return helpers.ServerError(e, nil)
+		}
+		// A queued delete of this key would remove the new upload.
+		if s.s3Pending.has(blob.Did, c) {
+			e.Response().Header().Set("Retry-After", "1")
+			return e.JSON(http.StatusServiceUnavailable, map[string]string{"error": "BlobPendingDeletion", "message": "This file is being removed from storage. Try again shortly."})
 		}
 		key := s3BlobKey(blob.Did, c)
 		// Do not delete on failure: a lost PUT/COMMIT acknowledgment or a
 		// concurrent publisher may leave a successful upload using this key.
-		if _, err := svc.PutObjectWithContext(ctx, &s3.PutObjectInput{Bucket: aws.String(s.s3Config.Bucket), Key: aws.String(key), Body: file}); err != nil {
+		if _, err := svc.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(s.s3Config.Bucket), Key: aws.String(key), Body: file}, s3PutObjectOptions); err != nil {
 			logger.Error("error uploading blob to s3", "error", err)
 			return helpers.ServerError(e, nil)
 		}

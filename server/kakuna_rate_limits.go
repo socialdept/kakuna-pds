@@ -407,10 +407,23 @@ var kakunaSigninLimits = struct{ identifierIP, ip []kakunaLimit }{
 	ip:           []kakunaLimit{{"oauth-sign-in-block-2", 5 * kakunaMinute, 100}},
 }
 
+// kakunaLoginAllowed applies Cocoon's loginLimits to createSession while kakuna's limits are off. With them on,
+// kakunaSessionLimits count createSession per identifier with the reference's numbers, and Cocoon's count is left out
+// so an attempt is not counted twice.
+func (s *Server) kakunaLoginAllowed(e echo.Context, identifier string) bool {
+	if s.kakunaRateLimits().config().enabled {
+		return true
+	}
+	return s.loginLimits.allow(e, identifier)
+}
+
 // kakunaSigninLimited counts a sign-in attempt and gives the message to show when it is over a limit.
 func (s *Server) kakunaSigninLimited(e echo.Context, identifier string) string {
 	l := s.kakunaRateLimits()
 	if !l.config().enabled {
+		if !s.loginLimits.allow(e, identifier) { // Cocoon's limit, while kakuna's are off
+			return "Too many sign-in attempts. Try again in a few minutes."
+		}
 		return ""
 	}
 	ip := e.RealIP()

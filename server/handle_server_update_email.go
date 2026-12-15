@@ -31,7 +31,10 @@ func (s *Server) handleServerUpdateEmail(e echo.Context) error {
 		return helpers.InputError(e, nil)
 	}
 
-	req.Email = strings.ToLower(req.Email)
+	req.Email = normalizeEmail(req.Email)
+	if isAgentEmail(req.Email) {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "this email domain is reserved"})
+	}
 	emailFactor := urepo.TwoFactorType == models.TwoFactorTypeEmail
 	// Account creation can preserve mixed case. Compare normalized addresses
 	// for toggles, but retain the stored spelling for the SQL snapshot guard.

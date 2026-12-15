@@ -23,8 +23,7 @@ import (
 
 func (s *Server) handleAdminMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(e echo.Context) error {
-		username, password, ok := e.Request().BasicAuth()
-		if !ok || username != "admin" || !s.kakunaAdminPasswordOK(password) { // kakuna: the old password works for a while after a change
+		if !s.isAdminBasicAuth(e) {
 			return e.JSON(401, map[string]string{"error": "AuthenticationRequired"})
 		}
 
@@ -97,10 +96,18 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 		// service auth tokens
 		lxm, hasLxm := claims["lxm"]
 		if hasLxm {
-			nsid := strings.TrimPrefix(e.Request().URL.Path, "/xrpc/")
-			if lxm != nsid {
-				logger.Error("service auth lxm incorrect", "lxm", lxm, "expected", nsid)
+			// Compare against the method actually routed to, not the raw URL:
+			// its query string could otherwise supply the "method".
+			method, ok := xrpcMethod(e)
+			if !ok || lxm != method {
+				logger.Error("service auth lxm incorrect", "lxm", lxm, "expected", method)
 				return helpers.InputError(e, nil)
+			}
+			if isProtectedMethod(method) {
+				return e.JSON(400, map[string]string{"error": "InvalidToken", "message": "Bad token method"})
+			}
+			if !serviceTokenMethods[method] {
+				return e.JSON(400, map[string]string{"error": "InvalidToken", "message": "Bad token method"})
 			}
 
 			if aud, _ := claims["aud"].(string); aud != s.config.Did {
@@ -194,16 +201,25 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 
 		scope, _ := claims["scope"].(string)
 
-		// deleteSession takes the refresh token, as in the reference PDS, and
-		// still takes the access token.
-		if e.Request().URL.Path == "/xrpc/com.atproto.server.deleteSession" && !hasLxm && scope == "com.atproto.refresh" {
+		// deleteSession revokes the session a refresh token belongs to, as in
+		// the reference PDS, which is what official clients send there. Access
+		// tokens are still accepted on it, and revoke their own session.
+		if !hasLxm && scope == "com.atproto.refresh" && e.Request().URL.Path == "/xrpc/com.atproto.server.deleteSession" {
 			isRefresh = true
 		}
 
+		// A taken-down account signed in with allowTakendown holds a restricted
+		// session, accepted only on the methods the reference PDS opens to its
+		// com.atproto.takendown scope. Endpoint policy is permissive by default,
+		// so the restriction is enforced here, by path, rather than per route.
+		takendown := !hasLxm && !isRefresh && scope == takendownScope
 		if isRefresh && (hasLxm || scope != "com.atproto.refresh") {
 			return helpers.InvalidTokenError(e)
-		} else if !hasLxm && !isRefresh && scope != "com.atproto.access" && !kakunaAppPassScope(scope) { // kakuna
+		} else if !hasLxm && !isRefresh && scope != "com.atproto.access" && !takendown && !kakunaAppPassScope(scope) { // kakuna
 			return helpers.InvalidTokenError(e)
+		}
+		if takendown && !takendownSessionAllowed(e) {
+			return e.JSON(400, map[string]string{"error": "InvalidToken", "message": "Bad token scope"})
 		}
 
 		table := "tokens"
@@ -265,6 +281,9 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 		}
 		e.Set("credentialKind", kind)
 		e.Set("kakunaScope", scope) // kakuna
+		// On the methods it may reach, a takendown session acts as an access
+		// session; getServiceAuth narrows what it may mint.
+		e.Set("takendownSession", takendown)
 
 		// The credential is valid by now, so an error from here on is the
 		// handler's own. Return it as is so echo logs and reports it.
@@ -370,4 +389,32 @@ func (s *Server) handleOauthSessionMiddleware(next echo.HandlerFunc) echo.Handle
 
 		return s.authorizeEndpoint(e, next)
 	}
+}
+
+// takendownSessionAllowed lists what a taken-down account's restricted
+// session may call: the methods the reference PDS opens to its
+// com.atproto.takendown auth scope that cocoon serves. They cover leaving
+// (export the repo and blobs, sign a PLC operation, mint a createAccount
+// token, deactivate), reading preferences, and reporting or appealing.
+//
+// It goes by the route echo matched, not the decoded path, so a
+// percent-encoded name of a local method can't reach the service proxy.
+// Through the proxy, as in the reference's pipethrough, only reports and
+// ozone inbox methods are open.
+func takendownSessionAllowed(e echo.Context) bool {
+	switch e.Path() {
+	case "/xrpc/com.atproto.server.getServiceAuth",
+		"/xrpc/com.atproto.server.deactivateAccount",
+		"/xrpc/com.atproto.identity.requestPlcOperationSignature",
+		"/xrpc/com.atproto.identity.signPlcOperation",
+		"/xrpc/com.atproto.sync.getRepo",
+		"/xrpc/com.atproto.sync.getBlob",
+		"/xrpc/com.atproto.sync.listBlobs",
+		"/xrpc/app.bsky.actor.getPreferences":
+		return true
+	case "/xrpc/*":
+		method, ok := xrpcMethod(e)
+		return ok && (method == "com.atproto.moderation.createReport" || strings.HasPrefix(method, "tools.ozone.inbox."))
+	}
+	return false
 }

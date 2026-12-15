@@ -54,7 +54,7 @@ paths and the database for the container. See [Installation](installation.md).
 | `COCOON_S3_BACKUPS_ENABLED` | Hourly backups to S3. See [Backups and restore](../storage/backups.md). |
 | `COCOON_S3_BLOBSTORE_ENABLED` | Stores blobs in S3 in place of the database. |
 | `COCOON_S3_REGION`, `COCOON_S3_BUCKET`, `COCOON_S3_ENDPOINT`, `COCOON_S3_ACCESS_KEY`, `COCOON_S3_SECRET_KEY` | The S3 bucket and its credentials. |
-| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there. |
+| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there, and the CDN keeps serving a file after kakuna stops. See [Blobs](../records/blobs.md#downloads). |
 | `COCOON_SESSION_COOKIE_KEY` | The name of the session cookie. Defaults to `session`. |
 | `COCOON_YUBICO_CLIENT_ID`, `COCOON_YUBICO_API_KEY` | Yubico API credentials, so a YubiKey can be added by touching it. |
 | `COCOON_AGENT_PRINCIPALS`, `COCOON_AGENTS_PER_HOUR` | The accounts that may create agent accounts, and how many each may create an hour (120 by default). See [Agents](../agents.md). |

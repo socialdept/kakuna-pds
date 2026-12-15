@@ -190,6 +190,9 @@ func TestKakunaBlobTakedown(t *testing.T) {
 	if code, body := upload(); code != http.StatusOK {
 		t.Fatalf("upload: %d %s", code, body)
 	}
+	if code, body := useBlob(blob); code != http.StatusOK { // getBlob serves only blobs a record uses
+		t.Fatalf("a record pointing at the blob: %d %s", code, body)
+	}
 	if code := getBlob(); code != http.StatusOK {
 		t.Fatalf("getBlob before the takedown: %d", code)
 	}

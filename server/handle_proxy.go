@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/google/uuid"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/models"
@@ -27,9 +28,13 @@ func (s *Server) getAtprotoProxyEndpointFromRequest(e echo.Context) (string, str
 		svc = s.config.FallbackProxy
 	}
 
+	// did#serviceId, as the reference PDS's parseProxyHeader requires.
 	svcPts := strings.Split(svc, "#")
-	if len(svcPts) != 2 || !strings.HasPrefix(svcPts[0], "did:") || svcPts[1] == "" { // kakuna
+	if len(svcPts) != 2 || !strings.HasPrefix(svcPts[0], "did:") || svcPts[1] == "" || strings.Contains(svc, " ") { // kakuna
 		return "", "", "", errInvalidProxyHeader // kakuna
+	}
+	if _, err := syntax.ParseDID(svcPts[0]); err != nil {
+		return "", "", "", fmt.Errorf("invalid service header: %w", err)
 	}
 
 	svcDid := svcPts[0]
@@ -59,10 +64,15 @@ func (s *Server) handleProxy(e echo.Context) error {
 
 	repo, isAuthed := e.Get("repo").(*models.RepoActor)
 
-	pts := strings.Split(e.Request().URL.Path, "/")
-	if len(pts) != 3 {
-		return fmt.Errorf("incorrect number of parts")
+	method, ok := xrpcMethod(e)
+	if !ok {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "invalid xrpc method"})
 	}
+	// Account management is never proxied, whoever is asking.
+	if isProtectedMethod(method) {
+		return e.JSON(400, map[string]string{"error": "InvalidToken", "message": "Bad token method"})
+	}
+	pts := []string{"", "xrpc", method}
 
 	endpoint, svcDid, audience, err := s.getAtprotoProxyEndpointFromRequest(e)
 	if isInvalidProxyHeader(err) { // kakuna

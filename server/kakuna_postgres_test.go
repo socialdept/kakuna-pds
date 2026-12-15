@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"net/url"
@@ -67,7 +68,7 @@ func kakunaPostgresServer(t *testing.T) (*Server, string) {
 	s := newTestServer(t)
 	s.db = db.NewDB(kakunaOpenPostgres(t, dsn))
 	s.dbType = "postgres"
-	if err := s.Migrate(); err != nil {
+	if err := s.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return s, dsn

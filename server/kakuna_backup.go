@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,10 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 // S3 backups. Cocoon uploads the SQLite database alone and skips PostgreSQL. kakuna uploads one zip holding the
@@ -47,7 +50,7 @@ var kakunaBackupKeys = []struct{ env, name string }{
 }
 
 // kakunaBackup takes the place of Cocoon's doBackup. It returns true to say the run was handled.
-func (s *Server) kakunaBackup() bool {
+func (s *Server) kakunaBackup(parent context.Context) bool {
 	logger := s.logger.With("name", "doBackup")
 	l, _ := kakunaBackupLocks.LoadOrStore(s, &sync.Mutex{})
 	lock := l.(*sync.Mutex)
@@ -56,15 +59,22 @@ func (s *Server) kakunaBackup() bool {
 		return true
 	}
 	defer lock.Unlock()
-	ctx, done, ok := s.kakunaStartWork()
+	work, done, ok := s.kakunaStartWork()
 	if !ok {
 		return true
 	}
 	defer done()
+	ctx, cancel := context.WithCancel(work)
+	defer cancel()
+	defer context.AfterFunc(parent, cancel)()
 
 	start := time.Now()
 	logger.Info("beginning backup to s3...")
 	archive, cleanup, missing, err := s.kakunaBackupArchive(ctx, os.Getenv)
+	if err != nil && ctx.Err() != nil {
+		logger.Info("backup cancelled")
+		return true
+	}
 	if err != nil {
 		kakunaBackupFailures.Inc()
 		logger.Error("error creating backup archive", "err", err)
@@ -77,8 +87,16 @@ func (s *Server) kakunaBackup() bool {
 
 	key := "cocoon-backup-" + time.Now().Format("2006-01-02_15-04-05") + ".zip"
 	if err := s.kakunaBackupUpload(ctx, key, archive); err != nil {
-		kakunaBackupFailures.Inc()
-		logger.Error("error uploading file to s3", "err", err)
+		switch {
+		case ctx.Err() != nil:
+			logger.Info("backup cancelled")
+		case errors.Is(err, errKakunaBackupStalled):
+			kakunaBackupFailures.Inc()
+			logger.Error("backup upload stalled for an hour")
+		default:
+			kakunaBackupFailures.Inc()
+			logger.Error("error uploading file to s3", "err", err)
+		}
 		return true
 	}
 	logger.Info("finished uploading backup to s3", "key", key, "duration", time.Since(start).Seconds())
@@ -147,7 +165,7 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 		if err := s.kakunaDumpPostgres(ctx, db); err != nil {
 			return fail(fmt.Errorf("dumping the database: %w", err))
 		}
-	} else if err := s.db.Exec(ctx, "VACUUM INTO ?", nil, db).Error; err != nil {
+	} else if err := s.db.Client().Session(&gorm.Session{Context: ctx, Logger: gormlogger.Discard}).Exec("VACUUM INTO ?", db).Error; err != nil {
 		return fail(fmt.Errorf("copying the database: %w", err))
 	}
 
@@ -205,7 +223,7 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 
 func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error {
 	c := s.kakunaS3Config()
-	svc, err := kakunaS3ClientFor(c)
+	svc, err := kakunaS3ClientFor(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -213,15 +231,28 @@ func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = svc.PutObjectWithContext(ctx, &s3.PutObjectInput{
+	closeFile := sync.OnceFunc(func() { f.Close() })
+	defer closeFile()
+	// As in Cocoon's doBackup, an upload that makes no progress for an hour is cancelled, so a stalled S3 does not
+	// hold the backup lock forever.
+	uploadCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	idle := time.AfterFunc(time.Hour, cancel)
+	defer idle.Stop()
+	defer context.AfterFunc(uploadCtx, closeFile)()
+	_, err = svc.PutObject(uploadCtx, &s3.PutObjectInput{
 		Bucket:      aws.String(c.Bucket),
 		Key:         aws.String(key),
-		Body:        f,
+		Body:        &backupBody{ReadSeeker: f, idle: idle},
 		ContentType: aws.String("application/zip"),
-	})
+	}, s3PutObjectOptions)
+	if err != nil && ctx.Err() == nil && uploadCtx.Err() != nil {
+		return errKakunaBackupStalled
+	}
 	return err
 }
+
+var errKakunaBackupStalled = errors.New("backup upload stalled")
 
 // A backup is built in a folder in the state directory, so a run cut off by a kill leaves it where the next start
 // finds it.

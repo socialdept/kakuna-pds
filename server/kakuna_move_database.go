@@ -97,7 +97,7 @@ func KakunaMoveDatabase(ctx context.Context, from, to KakunaDatabase, leaveOut [
 		db   *gorm.DB
 	}{{"source", src}, {"target", dst}} {
 		s := &Server{db: db.NewDB(d.db), logger: logger}
-		if err := s.Migrate(); err != nil {
+		if err := s.Migrate(context.Background()); err != nil {
 			return fmt.Errorf("migrating the %s: %w", d.name, err)
 		}
 		// The firehose's events, which NewDbPersister creates at startup, outside Migrate.

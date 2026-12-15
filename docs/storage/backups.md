@@ -25,6 +25,11 @@ refuses to dump a newer server, and a newer one writes settings an older server 
 the image has no `pg_dump` for is dumped with version 19.
 Backups are never deleted. Set a lifecycle rule on the bucket to expire old ones.
 
+> [!WARNING]
+> Keep the bucket private. With S3 blob storage on as well, backups share the bucket with blobs, and a backup holds
+> the keys and every account's password hash. Encrypt backups with `KAKUNA_BACKUP_PASSWORD`, and grant
+> `s3:DeleteObject` on `blobs/` only.
+
 ## Encryption
 
 With `KAKUNA_BACKUP_PASSWORD` set, every file in the zip is encrypted with AES-256 (the WinZip AES format). 7-Zip,
