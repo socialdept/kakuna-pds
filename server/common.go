@@ -49,7 +49,8 @@ func (s *Server) consumeInviteCode(ctx context.Context, code string) (bool, erro
 	if disabled, err := s.kakunaInviteCodeDisabled(ctx, code); disabled || err != nil { // kakuna
 		return false, err
 	}
-	res := s.db.Exec(ctx, "UPDATE invite_codes SET remaining_use_count = remaining_use_count - 1 WHERE code = ? AND remaining_use_count > 0", nil, code)
+	// A taken-down account's codes stop working, as in the reference PDS.
+	res := s.db.Exec(ctx, "UPDATE invite_codes SET remaining_use_count = remaining_use_count - 1 WHERE code = ? AND remaining_use_count > 0 AND NOT EXISTS (SELECT 1 FROM repos WHERE repos.did = invite_codes.did AND repos.takedown_ref IS NOT NULL)", nil, code)
 	if res.Error != nil {
 		return false, res.Error
 	}

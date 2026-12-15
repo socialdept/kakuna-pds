@@ -111,3 +111,26 @@ func TestConsumeInviteCodeConcurrent(t *testing.T) {
 		t.Fatalf("remaining = %d, want 0 (must never go negative)", got)
 	}
 }
+
+func TestConsumeInviteCodeOfTakenDownAccount(t *testing.T) {
+	ctx := context.Background()
+	s := newTestServer(t)
+	acct := s.createTestAccount(t, "owner.pds.test")
+	if err := s.db.Create(ctx, &models.InviteCode{Code: "owned", Did: acct.Did, RemainingUseCount: 5}, nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Exec(ctx, "UPDATE repos SET takedown_ref = ? WHERE did = ?", nil, "takedown-1", acct.Did).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	ok, err := s.consumeInviteCode(ctx, "owned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("a taken-down account's invite code was accepted")
+	}
+	if got := s.inviteRemaining(t, "owned"); got != 5 {
+		t.Fatalf("remaining = %d, want 5", got)
+	}
+}
