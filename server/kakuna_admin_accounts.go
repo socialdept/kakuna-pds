@@ -33,6 +33,7 @@ type kakunaAccountView struct {
 	InvitedBy        *kakunaInviteCodeView  `json:"invitedBy,omitempty"`
 	Invites          []kakunaInviteCodeView `json:"invites"`
 	InvitesDisabled  bool                   `json:"invitesDisabled"`
+	DeactivatedAt    *string                `json:"deactivatedAt,omitempty"`
 }
 
 func kakunaAccountViewOf(r *models.RepoActor) kakunaAccountView {
@@ -44,6 +45,22 @@ func kakunaAccountViewOf(r *models.RepoActor) kakunaAccountView {
 		v.EmailConfirmedAt = to.StringPtr(r.Repo.EmailConfirmedAt.UTC().Format(util.ISO8601))
 	}
 	return v
+}
+
+// kakunaAccountDeactivatedAt fills in when a deactivated account was deactivated. An account deactivated before kakuna
+// kept the time has none to show.
+func (s *Server) kakunaAccountDeactivatedAt(ctx context.Context, r *models.RepoActor, v *kakunaAccountView) error {
+	if !r.Repo.Deactivated {
+		return nil
+	}
+	var d models.KakunaAccountDeactivation
+	if err := s.db.Client().WithContext(ctx).Where("did = ?", r.Repo.Did).Limit(1).Find(&d).Error; err != nil {
+		return err
+	}
+	if d.Did != "" {
+		v.DeactivatedAt = to.StringPtr(d.DeactivatedAt.UTC().Format(util.ISO8601))
+	}
+	return nil
 }
 
 // kakunaAdminAccount loads the account a request names, answering 400 when there is none.
@@ -69,6 +86,10 @@ func (s *Server) kakunaAdminGetAccountInfo(e echo.Context) error {
 		s.logger.Error("error loading account invites", "error", err)
 		return helpers.ServerError(e, nil)
 	}
+	if err := s.kakunaAccountDeactivatedAt(e.Request().Context(), repo, &v); err != nil {
+		s.logger.Error("error loading the deactivation time", "error", err)
+		return helpers.ServerError(e, nil)
+	}
 	return e.JSON(200, v)
 }
 
@@ -86,6 +107,10 @@ func (s *Server) kakunaAdminGetAccountInfos(e echo.Context) error {
 		v := kakunaAccountViewOf(repo)
 		if err := s.kakunaAccountInvites(e.Request().Context(), &v); err != nil {
 			s.logger.Error("error loading account invites", "error", err)
+			return helpers.ServerError(e, nil)
+		}
+		if err := s.kakunaAccountDeactivatedAt(e.Request().Context(), repo, &v); err != nil {
+			s.logger.Error("error loading the deactivation time", "error", err)
 			return helpers.ServerError(e, nil)
 		}
 		infos = append(infos, v)

@@ -46,6 +46,27 @@ func TestKakunaAdminGetAccountInfo(t *testing.T) {
 	}
 }
 
+func TestKakunaAdminGetAccountInfoDeactivatedAt(t *testing.T) {
+	s, a := endpointTestServer(t)
+	if code, res := kakunaAdminCall(t, s, http.MethodGet, "/xrpc/com.atproto.admin.getAccountInfo?did="+a.Did, ""); code != http.StatusOK || res["deactivatedAt"] != nil {
+		t.Fatalf("an active account: %d %v", code, res)
+	}
+	ctx := context.Background()
+	if err := s.db.Exec(ctx, "UPDATE repos SET deactivated = ? WHERE did = ?", nil, true, a.Did).Error; err != nil {
+		t.Fatal(err)
+	}
+	s.kakunaNoteDeactivation(ctx, a.Did, true)
+	code, res := kakunaAdminCall(t, s, http.MethodGet, "/xrpc/com.atproto.admin.getAccountInfo?did="+a.Did, "")
+	if at, _ := res["deactivatedAt"].(string); code != http.StatusOK || at == "" {
+		t.Fatalf("a deactivated account has no deactivatedAt: %d %v", code, res)
+	}
+	code, res = kakunaAdminCall(t, s, http.MethodGet, "/xrpc/com.atproto.admin.getAccountInfos?dids="+a.Did, "")
+	infos, _ := res["infos"].([]any)
+	if code != http.StatusOK || len(infos) != 1 || infos[0].(map[string]any)["deactivatedAt"] == nil {
+		t.Fatalf("getAccountInfos has no deactivatedAt: %d %v", code, res)
+	}
+}
+
 func TestKakunaAdminUpdateAccountEmail(t *testing.T) {
 	s, a := endpointTestServer(t)
 	b := s.createTestAccount(t, "other.pds.test")
