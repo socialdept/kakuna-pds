@@ -87,7 +87,7 @@ func (s *Server) handleOauthAuthorizeGet(e echo.Context) error {
 			return helpers.InputError(e, to.StringPtr("invalid_request"))
 		}
 
-		if err := s.validateRequestedScopes(ctx, parRequest.Scope); err != nil {
+		if err := s.validateRequestedScopes(ctx, client.Metadata.Scope, parRequest.Scope); err != nil {
 			s.logger.Error("invalid requested scope", "client_id", parRequest.ClientID, "scope", parRequest.Scope, "error", err)
 			return e.JSON(400, map[string]string{
 				"error":             "invalid_scope",

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/lexicon"
@@ -23,9 +24,10 @@ func (r stubResolver) ResolvePermissionSet(ctx context.Context, nsid string) (*l
 	return nil, fmt.Errorf("permission set %q not found", nsid)
 }
 
+// parScopeForm asks for scope from a loopback client that declares it.
 func parScopeForm(scope string) string {
 	form := url.Values{
-		"client_id":             {"http://localhost"},
+		"client_id":             {"http://localhost?scope=" + url.QueryEscape(scope)},
 		"response_type":         {"code"},
 		"code_challenge":        {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
 		"code_challenge_method": {"S256"},
@@ -99,5 +101,26 @@ func TestParAcceptsLegacyScopes(t *testing.T) {
 	code, body := postPar(t, s, "atproto transition:generic")
 	if code != 201 {
 		t.Fatalf("expected 201 for legacy scopes, got %d (%v)", code, body)
+	}
+}
+
+func TestParRejectsUndeclaredScope(t *testing.T) {
+	s := newTestServer(t)
+	attachOauthProvider(t, s)
+	form, err := url.ParseQuery(parScopeForm("atproto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form.Set("scope", "atproto transition:generic")
+	proof := newTestDpopProof(t, s, http.MethodPost, "https://"+testHostname+"/oauth/par", nil)
+	c, rec := newRequestContext(http.MethodPost, "/oauth/par", form.Encode(), map[string]string{
+		"Content-Type": "application/x-www-form-urlencoded",
+		"DPoP":         proof,
+	})
+	if err := s.handleOauthPar(c); err != nil {
+		c.Error(err)
+	}
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "invalid_scope") {
+		t.Fatalf("a scope the client does not declare: %d %s", rec.Code, rec.Body.String())
 	}
 }

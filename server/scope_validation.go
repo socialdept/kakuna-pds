@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/haileyok/cocoon/oauth/scopes"
 )
@@ -18,10 +20,17 @@ import (
 // set, must resolve to a valid space type declaration, as the reference
 // requires before it shows the consent screen: the declaration's name is what
 // the user is asked to approve, and a bare grant takes its collections from it.
-func (s *Server) validateRequestedScopes(ctx context.Context, scope string) error {
+func (s *Server) validateRequestedScopes(ctx context.Context, declared, scope string) error {
 	parsed, err := scopes.ParseList(scope)
 	if err != nil {
 		return err
+	}
+	// The client may only ask for scopes its metadata declares, as in the
+	// reference PDS.
+	for _, sc := range parsed {
+		if !slices.Contains(strings.Fields(declared), sc.Raw) {
+			return fmt.Errorf("scope %q is not declared in the client metadata", sc.Raw)
+		}
 	}
 
 	spaceTypes := map[string]bool{}
