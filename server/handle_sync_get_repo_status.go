@@ -34,10 +34,14 @@ func (s *Server) handleSyncGetRepoStatus(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
+	var rev *string     // kakuna: the rev only for an active repo, as the lexicon says
+	if urepo.Active() { // kakuna
+		rev = &urepo.Rev // kakuna
+	} // kakuna
 	return e.JSON(200, ComAtprotoSyncGetRepoStatusResponse{
 		Did:    urepo.Repo.Did,
 		Active: urepo.Active(),
 		Status: urepo.Status(),
-		Rev:    &urepo.Rev,
+		Rev:    rev, // kakuna
 	})
 }
