@@ -161,3 +161,43 @@ func TestKakunaAppPasswords(t *testing.T) {
 		t.Fatalf("listAppPasswords after revoking: %d %v", code, res)
 	}
 }
+
+// A refresh made while a revoke runs on Postgres can keep a refresh token the revoke's deletes miss. Refreshing it
+// must fail, never come back with the account's full access.
+func TestKakunaAppPasswordRefreshAfterRevokeMissedIt(t *testing.T) {
+	s := newTestServer(t)
+	account := s.createTestAccount(t, "race.pds.test")
+	s.echo = echo.New()
+	s.echo.Validator = newTestValidator()
+	s.addRoutes()
+	call := func(path, token, body string) (int, map[string]any) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		s.echo.ServeHTTP(w, r)
+		out := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	_, full := call("/xrpc/com.atproto.server.createSession", "", `{"identifier":"`+account.Did+`","password":"`+account.Password+`"}`)
+	_, created := call("/xrpc/com.atproto.server.createAppPassword", full["accessJwt"].(string), `{"name":"phone"}`)
+	_, app := call("/xrpc/com.atproto.server.createSession", "", `{"identifier":"`+account.Did+`","password":"`+created["password"].(string)+`"}`)
+
+	// What the revoke leaves when its token deletes miss this session.
+	if err := s.db.Exec(t.Context(), "DELETE FROM kakuna_app_passwords WHERE did = ? AND name = ?", nil, account.Did, "phone").Error; err != nil {
+		t.Fatal(err)
+	}
+	code, res := call("/xrpc/com.atproto.server.refreshSession", app["refreshJwt"].(string), "")
+	if code == 200 {
+		claims := jwt.MapClaims{}
+		_, _, _ = jwt.NewParser().ParseUnverified(res["accessJwt"].(string), claims)
+		t.Fatalf("the refresh succeeded with the scope %v", claims["scope"])
+	}
+	if code != 400 || res["error"] != "InvalidToken" {
+		t.Fatalf("refresh: %d %v", code, res)
+	}
+}

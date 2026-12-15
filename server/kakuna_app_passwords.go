@@ -211,18 +211,25 @@ func kakunaRecordAppPasswordSession(ctx context.Context, database *db.DB, refres
 	return database.Create(ctx, &models.KakunaAppPasswordSession{RefreshToken: refreshToken, Did: did, Name: ap.Name}, nil).Error
 }
 
-// kakunaCarryAppPassword makes a refreshed session keep the app password of the one it replaces.
-func kakunaCarryAppPassword(ctx context.Context, tx *db.DB, refreshToken string) (context.Context, error) {
-	var found []models.KakunaAppPassword
-	if err := tx.Raw(ctx, `SELECT p.* FROM kakuna_app_password_sessions s JOIN kakuna_app_passwords p ON p.did = s.did AND p.name = s.name
-		WHERE s.refresh_token = ?`, nil, refreshToken).Scan(&found).Error; err != nil {
+// kakunaCarryAppPassword makes a refreshed session keep the app password of the one it replaces. A session whose app
+// password was revoked answers revoked, never a session with the account's full access.
+func kakunaCarryAppPassword(ctx context.Context, tx *db.DB, refreshToken string, revoked error) (context.Context, error) {
+	var sessions []models.KakunaAppPasswordSession
+	if err := tx.Raw(ctx, "SELECT * FROM kakuna_app_password_sessions WHERE refresh_token = ?", nil, refreshToken).Scan(&sessions).Error; err != nil {
 		return ctx, err
 	}
-	if err := tx.Exec(ctx, "DELETE FROM kakuna_app_password_sessions WHERE refresh_token = ?", nil, refreshToken).Error; err != nil {
+	if len(sessions) == 0 {
+		return ctx, nil
+	}
+	var found []models.KakunaAppPassword
+	if err := tx.Raw(ctx, "SELECT * FROM kakuna_app_passwords WHERE did = ? AND name = ?", nil, sessions[0].Did, sessions[0].Name).Scan(&found).Error; err != nil {
 		return ctx, err
 	}
 	if len(found) == 0 {
-		return ctx, nil
+		return ctx, revoked
+	}
+	if err := tx.Exec(ctx, "DELETE FROM kakuna_app_password_sessions WHERE refresh_token = ?", nil, refreshToken).Error; err != nil {
+		return ctx, err
 	}
 	return kakunaWithAppPassword(ctx, &found[0]), nil
 }
@@ -311,12 +318,13 @@ func (s *Server) kakunaRevokeAppPassword(e echo.Context) error {
 	}
 	did := repo.Repo.Did
 	err := s.db.Transaction(ctx, func(tx *db.DB) error {
+		// The session rows stay, so that a refresh token this misses, one a refresh made while this ran on Postgres,
+		// is refused as revoked and never taken for a session made with the account password.
 		sessions := "SELECT refresh_token FROM kakuna_app_password_sessions WHERE did = ? AND name = ?"
 		for _, q := range []string{
+			"DELETE FROM kakuna_app_passwords WHERE did = ? AND name = ?",
 			"DELETE FROM tokens WHERE refresh_token IN (" + sessions + ")",
 			"DELETE FROM refresh_tokens WHERE token IN (" + sessions + ")",
-			"DELETE FROM kakuna_app_password_sessions WHERE did = ? AND name = ?",
-			"DELETE FROM kakuna_app_passwords WHERE did = ? AND name = ?",
 		} {
 			if err := tx.Exec(ctx, q, nil, did, req.Name).Error; err != nil {
 				return err

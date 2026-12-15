@@ -58,7 +58,8 @@ type KakunaAppPassword struct {
 }
 
 // KakunaAppPasswordSession is the reference's refresh_token.appPasswordName: the app password a session was made
-// with. A row lives as long as its refresh token.
+// with. A row lives until its refresh token is refreshed or the account is deleted. It outlives a revoke, so that a
+// refresh token the revoke missed is refused.
 type KakunaAppPasswordSession struct {
 	RefreshToken string `gorm:"primaryKey"`
 	Did          string `gorm:"index"`

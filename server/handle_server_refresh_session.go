@@ -43,7 +43,7 @@ func (s *Server) handleRefreshSession(e echo.Context) error {
 		if err := tx.Exec(ctx, "DELETE FROM tokens WHERE refresh_token = ?", nil, token).Error; err != nil {
 			return err
 		}
-		ctx, err := kakunaCarryAppPassword(ctx, tx, token) // kakuna
+		ctx, err := kakunaCarryAppPassword(ctx, tx, token, invalidRefresh) // kakuna
 		if err != nil {
 			return err
 		}
