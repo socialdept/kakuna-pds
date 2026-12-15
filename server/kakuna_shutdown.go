@@ -103,13 +103,12 @@ func (s *Server) kakunaWebsocketMiddleware(next echo.HandlerFunc) echo.HandlerFu
 	}
 }
 
-// kakunaShutdown stops the HTTP server gracefully, in place of closing it outright.
-func (s *Server) kakunaShutdown() error {
-	ctx, cancel := context.WithTimeout(context.Background(), kakunaShutdownTimeout(os.Getenv))
-	defer cancel()
-	logger := s.logger.With("name", "shutdown")
-	logger.Info("shutting down, finishing requests in flight")
+// Cocoon's Start drains HTTP and the subscribeRepos streams itself. kakuna hooks in around that drain:
+// kakunaBeginShutdown before it, KAKUNA_SHUTDOWN_TIMEOUT as its deadline, and kakunaFinishShutdown after it.
 
+// kakunaBeginShutdown refuses new websockets and new background work (backups, sweeps), and ends the open websockets.
+func (s *Server) kakunaBeginShutdown() {
+	s.logger.With("name", "shutdown").Info("shutting down, finishing requests in flight")
 	st := s.kakunaShutdownState()
 	st.mu.Lock()
 	if !st.closing {
@@ -117,36 +116,30 @@ func (s *Server) kakunaShutdown() error {
 		close(st.stop)
 	}
 	st.mu.Unlock()
+}
 
+// kakunaFinishShutdown waits for the websockets and the background work to finish. Both end once
+// kakunaBeginShutdown has run.
+func (s *Server) kakunaFinishShutdown() {
+	st := s.kakunaShutdownState()
+	st.sockets.Wait()
+	s.stopSpaceWorkers()
+	st.work.Wait()
+}
+
+// kakunaShutdown runs the whole shutdown, for callers without Start's drain.
+func (s *Server) kakunaShutdown() error {
+	ctx, cancel := context.WithTimeout(context.Background(), kakunaShutdownTimeout(os.Getenv))
+	defer cancel()
+	s.kakunaBeginShutdown()
 	err := s.httpd.Shutdown(ctx)
-
-	sockets := make(chan struct{})
-	go func() {
-		st.sockets.Wait()
-		close(sockets)
-	}()
-	select {
-	case <-sockets:
-	case <-ctx.Done():
-	}
-
 	if err != nil || ctx.Err() != nil {
-		logger.Warn("shutdown timed out, closing what is left", "err", err)
+		s.logger.With("name", "shutdown").Warn("shutdown timed out, closing what is left", "err", err)
 		if cerr := s.httpd.Close(); cerr != nil && !errors.Is(cerr, http.ErrServerClosed) {
 			err = errors.Join(err, cerr)
 		}
 	}
-
-	workers := make(chan struct{})
-	go func() {
-		s.stopSpaceWorkers()
-		st.work.Wait()
-		close(workers)
-	}()
-	select {
-	case <-workers:
-	case <-ctx.Done():
-	}
+	s.kakunaFinishShutdown()
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil // what was left is closed, which is the timeout doing its job
 	}

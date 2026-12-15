@@ -2,7 +2,7 @@
 # from the repo root with `docker build -f kakuna-dev/Dockerfile -t kakuna:dev .`. Never deploy it.
 
 ### Compile stage
-FROM golang:1.26.10-bookworm AS build-env
+FROM golang:1.27.5-bookworm AS build-env
 
 # time.Now gets one added line. The build stops here if Go's source no longer has the line the call goes after.
 COPY kakuna-dev/kakuna_clock.go /tmp/kakuna_clock.go
@@ -19,7 +19,7 @@ RUN GIT_VERSION=$(git describe --tags --long --always || echo "dev-local") && \
 
 ### The reference PDS's account and OAuth pages, served with KAKUNA_FRONTEND=reference. They come from npm at the
 ### version the reference PDS kakuna is held to ships, and the build stops if the file differs from npm's integrity hash.
-FROM golang:1.26.10-bookworm AS reference-ui
+FROM golang:1.27.5-bookworm AS reference-ui
 
 ARG REFERENCE_UI_VERSION=0.11.3
 ARG REFERENCE_UI_INTEGRITY=sha512-dg9NOvQYvB7u/LsSwEu1xpRnp2dYAOaRPPzJLpJg6+vKcfrXHuD8YxzcOFh+5tkj6yGvo2xCcuOg1TyOVgs0xA==

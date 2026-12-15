@@ -184,21 +184,19 @@ func openRepo(ctx context.Context, bs atp.RepoBlockSource, rootCid cid.Cid, did 
 	}, nil
 }
 
-// readCommitData reads the commit block at root and returns its `data` field:
-// the root CID of that commit's MST. This is the value the firehose reports as
-// `prevData` for the next commit.
-func readCommitData(ctx context.Context, bs blockstore.Blockstore, root cid.Cid) (cid.Cid, error) {
+// readRepoCommit reads the previous commit for the firehose's since and prevData.
+func readRepoCommit(ctx context.Context, bs blockstore.Blockstore, root cid.Cid) (*atp.Commit, error) {
 	commitBlock, err := bs.Get(ctx, root)
 	if err != nil {
-		return cid.Undef, fmt.Errorf("reading commit block: %w", err)
+		return nil, fmt.Errorf("reading commit block: %w", err)
 	}
 
 	var commit atp.Commit
 	if err := commit.UnmarshalCBOR(bytes.NewReader(commitBlock.RawData())); err != nil {
-		return cid.Undef, fmt.Errorf("parsing commit block: %w", err)
+		return nil, fmt.Errorf("parsing commit block: %w", err)
 	}
 
-	return commit.Data, nil
+	return &commit, nil
 }
 
 func commitRepo(ctx context.Context, bs blockstore.Blockstore, r *atp.Repo, signingKey []byte) (cid.Cid, string, error) {
@@ -396,14 +394,17 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 	dbs := sqlite_blockstore.NewReadOnly(urepo.Did, rm.db)
 	bs := recording_blockstore.New(dbs)
 
-	// Capture the previous commit's MST root so the firehose can advertise it as
-	// prevData (required for the inductive firehose). applyWrites always runs on
-	// an existing repo, so there is always a previous commit to read.
-	prevData, err := readCommitData(ctx, dbs, rootcid)
+	// Use the signed commit for both previous-state fields, as the reference PDS
+	// does. Legacy database revisions can be malformed or stale.
+	previous, err := readRepoCommit(ctx, dbs, rootcid)
 	if err != nil {
 		return nil, err
 	}
-	prevDataLink := lexutil.LexLink(prevData)
+	prevDataLink := lexutil.LexLink(previous.Data)
+	var since *string
+	if isValidRev(previous.Rev) {
+		since = &previous.Rev
+	}
 
 	var results []ApplyWriteResult
 	var ops []*atp.Operation
@@ -614,6 +615,9 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 		if commitErr != nil {
 			return cid.Undef, commitErr
 		}
+		if isValidRev(urepo.Rev) && rev <= urepo.Rev {
+			return cid.Undef, fmt.Errorf("repository revision cannot advance beyond %s", urepo.Rev)
+		}
 
 		// Compute the blocks superseded by this commit, mirroring the
 		// reference PDS: every MST node CID that was reachable before and is
@@ -708,7 +712,7 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 			Repo:     urepo.Did,
 			Blocks:   buf.Bytes(),
 			Rev:      rev,
-			Since:    &urepo.Rev,
+			Since:    since,
 			Commit:   lexutil.LexLink(newroot),
 			PrevData: &prevDataLink,
 			Time:     time.Now().Format(time.RFC3339Nano),
@@ -716,6 +720,7 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 			TooBig:   false,
 		},
 	}
+	var s3Deletes []cid.Cid
 	write := func(tx *db.DB) error {
 		persisted := sqlite_blockstore.New(urepo.Did, tx)
 		persisted.SetRev(rev)
@@ -724,11 +729,11 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 				return err
 			}
 		}
-		blobs, err := indexRecords(ctx, tx, urepo.Did, entries)
+		var err error
+		event.RepoCommit.Blobs, s3Deletes, err = indexRecords(ctx, tx, urepo.Did, rev, entries)
 		if err != nil {
 			return err
 		}
-		event.RepoCommit.Blobs = blobs
 		if err := tx.Exec(ctx, "UPDATE repos SET root = ?, rev = ? WHERE did = ?", nil, newroot.Bytes(), rev, urepo.Did).Error; err != nil {
 			return err
 		}
@@ -745,6 +750,7 @@ func (rm *RepoMan) applyWrites(ctx context.Context, urepo models.Repo, writes []
 	if err != nil {
 		return nil, err
 	}
+	rm.s.queueS3Deletes(urepo.Did, s3Deletes)
 
 	for _, result := range results {
 		if result.Type != nil {
@@ -870,7 +876,7 @@ func getBlobCidsFromCbor(cbor []byte) ([]cid.Cid, error) {
 		return nil, nil
 	}
 
-	decoded, err := atdata.UnmarshalCBOR(cbor)
+	decoded, err := unmarshalRecordCBOR(cbor)
 	if err != nil {
 		return nil, fmt.Errorf("error unmarshaling cbor: %w", err)
 	}
@@ -935,7 +941,7 @@ func advancePublicBlobIndex(ctx context.Context, tx *db.DB, did string) (bool, e
 		records = records[:publicBlobBackfillBatch]
 	}
 	for _, record := range records {
-		if _, err := replacePublicBlobRefs(ctx, tx, record); err != nil {
+		if _, err := replacePublicBlobRefs(ctx, tx, record, ""); err != nil {
 			return false, err
 		}
 		state.Nsid, state.Rkey = record.Nsid, record.Rkey
@@ -986,6 +992,14 @@ func syncPublicBlobIndexRev(ctx context.Context, tx *db.DB, did string) error {
 
 // Migrations run with no other process writing the database.
 func (s *Server) migratePublicBlobIndexes(ctx context.Context) error {
+	// The covering index also serves unfiltered listings. Retire its redundant
+	// prefix only after the schema migration has created the replacement.
+	migrator := s.db.Client().WithContext(ctx).Migrator()
+	if migrator.HasIndex(&models.PublicBlobRef{}, "idx_public_blob_did_cid_rev") && migrator.HasIndex(&models.PublicBlobRef{}, "idx_public_blob_did_cid") {
+		if err := migrator.DropIndex(&models.PublicBlobRef{}, "idx_public_blob_did_cid"); err != nil {
+			return err
+		}
+	}
 	last := ""
 	for {
 		var repo models.Repo
@@ -1024,7 +1038,7 @@ func (s *Server) migratePublicBlobIndexes(ctx context.Context) error {
 	}
 }
 
-func replacePublicBlobRefs(ctx context.Context, tx *db.DB, record models.Record) ([]cid.Cid, error) {
+func replacePublicBlobRefs(ctx context.Context, tx *db.DB, record models.Record, rev string) ([]cid.Cid, error) {
 	var cids []cid.Cid
 	if record.Cid != "" {
 		var err error
@@ -1038,7 +1052,7 @@ func replacePublicBlobRefs(ctx context.Context, tx *db.DB, record models.Record)
 	}
 	refs := make([]models.PublicBlobRef, 0, len(cids))
 	for _, c := range cids {
-		refs = append(refs, models.PublicBlobRef{Did: record.Did, Nsid: record.Nsid, Rkey: record.Rkey, BlobCid: c.String()})
+		refs = append(refs, models.PublicBlobRef{Did: record.Did, Nsid: record.Nsid, Rkey: record.Rkey, BlobCid: c.String(), Rev: rev})
 	}
 	if len(refs) > 0 {
 		if err := tx.Client().WithContext(ctx).CreateInBatches(&refs, 100).Error; err != nil {
@@ -1048,8 +1062,9 @@ func replacePublicBlobRefs(ctx context.Context, tx *db.DB, record models.Record)
 	return cids, nil
 }
 
-func indexRecords(ctx context.Context, database *db.DB, did string, entries []models.Record) ([]lexutil.LexLink, error) {
+func indexRecords(ctx context.Context, database *db.DB, did, rev string, entries []models.Record) ([]lexutil.LexLink, []cid.Cid, error) {
 	var blobs []lexutil.LexLink
+	var s3Deletes []cid.Cid
 	err := database.Transaction(ctx, func(tx *db.DB) error {
 		if tx.Client().Dialector.Name() == "sqlite" {
 			// Reserve write intent before reading a WAL snapshot; no rows change.
@@ -1062,6 +1077,7 @@ func indexRecords(ctx context.Context, database *db.DB, did string, entries []mo
 			return err
 		}
 		deltas := make(map[cid.Cid]int)
+		keep := make(map[cid.Cid]bool)
 		for _, entry := range entries {
 			if entry.Did != did {
 				return fmt.Errorf("record DID does not match repository")
@@ -1077,7 +1093,7 @@ func indexRecords(ctx context.Context, database *db.DB, did string, entries []mo
 			for _, c := range previous {
 				deltas[c]--
 			}
-			current, err := replacePublicBlobRefs(ctx, tx, entry)
+			current, err := replacePublicBlobRefs(ctx, tx, entry, rev)
 			if err != nil {
 				return err
 			}
@@ -1097,6 +1113,7 @@ func indexRecords(ctx context.Context, database *db.DB, did string, entries []mo
 			}
 			for _, c := range current {
 				deltas[c]++
+				keep[c] = true
 				blobs = append(blobs, lexutil.LexLink(c))
 			}
 		}
@@ -1116,7 +1133,9 @@ func indexRecords(ctx context.Context, database *db.DB, did string, entries []mo
 			if err := tx.Exec(ctx, "UPDATE blobs SET ref_count = ? WHERE did = ? AND cid = ?", nil, count, did, c.Bytes()).Error; err != nil {
 				return err
 			}
-			if count > 0 {
+			// As in the reference PDS, keep uploads named by any create or
+			// update even if a later write in this batch removes the link.
+			if count > 0 || keep[c] {
 				continue
 			}
 			// A blob a space record still names keeps its bytes.
@@ -1127,15 +1146,15 @@ func indexRecords(ctx context.Context, database *db.DB, did string, entries []mo
 			if inSpaces > 0 {
 				continue
 			}
-			if err := tx.Exec(ctx, "DELETE FROM blob_parts WHERE blob_id IN (SELECT id FROM blobs WHERE did = ? AND cid = ? AND ref_count = 0)", nil, did, c.Bytes()).Error; err != nil {
+			inS3, err := deleteUnreferencedBlob(tx.Client(), did, c)
+			if err != nil {
 				return err
 			}
-			// S3 object cleanup remains separate from database reference accounting.
-			if err := tx.Exec(ctx, "DELETE FROM blobs WHERE did = ? AND cid = ? AND ref_count = 0", nil, did, c.Bytes()).Error; err != nil {
-				return err
+			if inS3 {
+				s3Deletes = append(s3Deletes, c)
 			}
 		}
 		return kakunaForgetTakedowns(ctx, tx, did) // kakuna
 	})
-	return blobs, err
+	return blobs, s3Deletes, err
 }

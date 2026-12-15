@@ -63,7 +63,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 	}
 
 	request.Handle = strings.ToLower(request.Handle)
-	request.Email = strings.ToLower(request.Email)
+	request.Email = normalizeEmail(request.Email)
 
 	if err := e.Validate(request); err != nil {
 		logger.Error("error validating request", "endpoint", "com.atproto.server.createAccount", "error", err)
@@ -121,15 +121,18 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 			return helpers.ForbiddenError(e, to.StringPtr("auth did did not match signup did"))
 		}
 
-		// A second createAccount would reset the repo this PDS already holds
-		// for the DID, as a migration rerun does when it creates again.
-		var n int64
-		if err := s.db.Raw(ctx, "SELECT COUNT(*) FROM repos WHERE did = ?", nil, signupDid).Scan(&n).Error; err != nil {
-			logger.Error("error looking up repo", "endpoint", "com.atproto.server.createAccount", "error", err)
+		// Bringing a DID creates its account here; it never re-creates one.
+		// The service token only proves the caller can sign as the DID, and
+		// this PDS signs such tokens for its own accounts on request, so
+		// letting it through would hand out a fresh session and overwrite the
+		// existing repo.
+		exists, err := s.accountExists(ctx, signupDid)
+		if err != nil {
+			logger.Error("error looking up existing account", "endpoint", "com.atproto.server.createAccount", "error", err)
 			return helpers.ServerError(e, nil)
 		}
-		if n > 0 {
-			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Repo already exists"})
+		if exists {
+			return e.JSON(400, map[string]string{"error": "AlreadyExists", "message": "Repo already exists"}) // kakuna: the reference's message
 		}
 	}
 
@@ -146,7 +149,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		logger.Error("error looking up handle in db", "endpoint", "com.atproto.server.createAccount", "error", err)
 		return helpers.ServerError(e, nil)
 	}
-	if err == nil && actor.Did != signupDid {
+	if err == nil {
 		return helpers.InputError(e, to.StringPtr("HandleNotAvailable"))
 	}
 
@@ -158,13 +161,17 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		return helpers.InputError(e, to.StringPtr("InvalidInviteCode"))
 	}
 
+	if isAgentEmail(request.Email) {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "this email domain is reserved"})
+	}
+
 	// see if the email is already taken
-	existingRepo, err := s.getRepoByEmail(ctx, request.Email)
+	_, err = s.getRepoByEmail(ctx, request.Email)
 	if err != nil && err != gorm.ErrRecordNotFound {
 		logger.Error("error looking up email in db", "endpoint", "com.atproto.server.createAccount", "error", err)
 		return helpers.ServerError(e, nil)
 	}
-	if err == nil && existingRepo.Did != signupDid {
+	if err == nil {
 		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Email already taken: " + request.Email}) // kakuna: the reference's answer
 	}
 
@@ -279,20 +286,15 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 		Deactivated:           request.Did != nil,
 	}
 
-	if actor == nil {
-		actor = &models.Actor{
-			Did:    signupDid,
-			Handle: request.Handle,
-		}
+	actor = &models.Actor{
+		Did:    signupDid,
+		Handle: request.Handle,
+	}
 
-		if err := s.kakunaInsertAccount(ctx, &urepo, actor); err != nil { // kakuna: one transaction, a race lost is a 400
-			return kakunaInsertAccountError(e, logger, err)
-		}
-	} else {
-		if err := s.db.Save(ctx, &actor, nil).Error; err != nil {
-			logger.Error("error inserting new actor", "error", err)
-			return helpers.ServerError(e, nil)
-		}
+	// The primary keys on repos and actors refuse a concurrent signup for
+	// the same DID that slipped past the existence check above.
+	if err := s.kakunaInsertAccount(ctx, &urepo, actor); err != nil { // kakuna: one transaction, a race lost is a 400
+		return kakunaInsertAccountError(e, logger, err)
 	}
 
 	root, rev, err := s.initializeGenesisRepo(context.TODO(), urepo.Did, urepo.SigningKey)

@@ -10,8 +10,8 @@ Each run uploads `cocoon-backup-<time>.zip`, holding:
 - the database: `cocoon.db` for SQLite, copied with `VACUUM INTO`, or `cocoon.dump` for PostgreSQL, made with
   `pg_dump` in its custom format. Both read the database at one moment, so writes made meanwhile are wholly in or
   wholly out.
-- `rotation.key`, read from `COCOON_ROTATION_KEY_PATH`
-- `jwk.key`, read from `COCOON_JWK_PATH`
+- `rotation.key`, read from `COCOON_ROTATION_KEY_PATH`, or `KAKUNA_ROTATION_KEY_HEX` when it is set
+- `jwk.key`, read from `COCOON_JWK_PATH`, or `KAKUNA_JWK` when it is set
 
 The rotation key controls every did:plc the PDS created, so a backup without it cannot fully restore the PDS. A key
 file that cannot be read is left out and logged.
@@ -24,6 +24,11 @@ The image carries `pg_dump` for PostgreSQL 14 to 19 and dumps with the server's 
 refuses to dump a newer server, and a newer one writes settings an older server rejects on restore. A server version
 the image has no `pg_dump` for is dumped with version 19.
 Backups are never deleted. Set a lifecycle rule on the bucket to expire old ones.
+
+> [!WARNING]
+> Keep the bucket private. With S3 blob storage on as well, backups share the bucket with blobs, and a backup holds
+> the keys and every account's password hash. Encrypt backups with `KAKUNA_BACKUP_PASSWORD`, and grant
+> `s3:DeleteObject` on `blobs/` only.
 
 ## Encryption
 
@@ -52,7 +57,8 @@ docker compose exec kakuna /cocoon backup --out /data/cocoon/backup.zip
 ## Restoring
 
 `cocoon import --from <backup.zip>` restores a backup into the PDS's database, which must be empty, and writes the
-key files to `COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. The PDS has to be stopped while it runs. It unpacks the
+key files to `COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. A key given as a setting (see
+[Keys as settings](keys.md#keys-as-settings)) is not written. The setting has to hold the backup's key. The PDS has to be stopped while it runs. It unpacks the
 database in a `kakuna-restore-*` folder beside the zip, which needs room for one copy of it.
 
 | Backup | Restores into |
@@ -66,6 +72,7 @@ writes nothing, when:
 - the backup is encrypted and no password is given, the password is wrong, or an entry fails its authentication check
 - the backup holds a key file and that key's path setting is empty
 - a key path already holds a different key than the backup's. A key that matches is left as it is
+- `KAKUNA_ROTATION_KEY_HEX` or `KAKUNA_JWK` holds a different key than the backup's
 - the database has rows in any table, or, for `cocoon.dump`, any table at all
 
 The compose files mount the key files read-only, so the restore writes them to a new folder, `./keys-restored`. The

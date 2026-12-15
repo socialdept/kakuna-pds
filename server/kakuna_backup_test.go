@@ -190,7 +190,7 @@ func TestKakunaBackupUploadsTheZip(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("KAKUNA_STATE_DIR", state)
 
-	if !s.kakunaBackup() {
+	if !s.kakunaBackup(context.Background()) {
 		t.Fatal("the run was not handled")
 	}
 	mu.Lock()
@@ -213,7 +213,7 @@ func TestKakunaBackupSkipsWhileOneRuns(t *testing.T) {
 	l.(*sync.Mutex).Lock()
 	defer l.(*sync.Mutex).Unlock()
 	// s3Config is nil, so a run that went ahead would panic on upload.
-	if !s.kakunaBackup() {
+	if !s.kakunaBackup(context.Background()) {
 		t.Fatal("the run was not handled")
 	}
 }
@@ -320,7 +320,7 @@ func TestKakunaBackupCountsFailures(t *testing.T) {
 	t.Setenv("KAKUNA_STATE_DIR", t.TempDir())
 
 	before := kakunaCounterValue(t)
-	s.kakunaBackup()
+	s.kakunaBackup(context.Background())
 	if got := kakunaCounterValue(t); got != before+1 {
 		t.Fatalf("failures %v, want %v", got, before+1)
 	}
@@ -412,7 +412,7 @@ func TestKakunaShutdownCancelsABackup(t *testing.T) {
 
 	finished := make(chan struct{})
 	go func() {
-		s.kakunaBackup()
+		s.kakunaBackup(context.Background())
 		close(finished)
 	}()
 	select {
@@ -435,7 +435,7 @@ func TestKakunaShutdownCancelsABackup(t *testing.T) {
 		t.Fatal("a cancelled backup was recorded as a success")
 	}
 
-	s.kakunaBackup()
+	s.kakunaBackup(context.Background())
 	select {
 	case <-uploading:
 		t.Fatal("a backup started after shutdown")

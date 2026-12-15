@@ -189,6 +189,8 @@ func TestEndpointLegacyAndServicePolicy(t *testing.T) {
 				s.echo.ServeHTTP(w, r)
 				want := 204
 				if auth == service && nsid != "com.atproto.repo.uploadBlob" {
+					// Only uploadBlob takes a service token: refused before
+					// any endpoint policy, Bad token method.
 					want = 400
 				}
 				if w.Code != want {

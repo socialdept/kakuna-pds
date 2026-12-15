@@ -12,7 +12,6 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/space"
-	"gorm.io/gorm"
 )
 
 // Space policy management and authorization, following the reference PDS's
@@ -148,9 +147,7 @@ func prepareMemberListWrites(st *spaceStore, ref space.Ref, p *spacePolicy) ([]s
 func (s *Server) inAuthorityTx(ctx context.Context, authority string, fn func(st *spaceStore) error) error {
 	unlock := s.lockRepoWrite(authority)
 	defer unlock()
-	return s.db.Client().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(s.spaceStore(tx, authority))
-	})
+	return s.spaceWriteTx(ctx, authority, fn)
 }
 
 func (s *Server) createSpace(ctx context.Context, ref space.Ref, rawPolicy map[string]any) (*spaceCommit, error) {
@@ -340,14 +337,28 @@ func (s *Server) removeWriter(ctx context.Context, ref space.Ref, repo string) (
 // SpaceDeleted, which is how a syncer that missed the notification finds out.
 //
 // It returns the syncers registered at the time of deletion, including lapsed
-// registrations, which are owed a deletion notice.
-func (s *Server) deleteSpace(ctx context.Context, ref space.Ref) ([]models.SpaceNotifyRegistration, error) {
+// registrations, which are owed a deletion notice, and the job reserved to
+// send it. The deletion is refused once shutdown has stopped accepting jobs,
+// since the notice could then be neither sent nor queued.
+func (s *Server) deleteSpace(ctx context.Context, ref space.Ref) ([]models.SpaceNotifyRegistration, *spaceJob, error) {
 	var regs []models.SpaceNotifyRegistration
+	var job *spaceJob
+	committed := false
+	defer func() {
+		if job != nil && !committed {
+			job.release()
+		}
+	}()
 	err := s.inAuthorityTx(ctx, ref.Authority, func(st *spaceStore) error {
 		// Serialized with registrations, which take the same lock, so one
 		// can't commit between reading the recipients and the tombstone.
 		if err := st.lockSpace(ref.String()); err != nil {
 			return err
+		}
+		// Reserved only once the locks are held, so a handler waiting on them
+		// doesn't hold up shutdown.
+		if job = s.reserveSpaceJob(); job == nil {
+			return errShuttingDown()
 		}
 		var err error
 		if regs, err = st.getNotifyRegistrations(ref.String()); err != nil {
@@ -355,7 +366,11 @@ func (s *Server) deleteSpace(ctx context.Context, ref space.Ref) ([]models.Space
 		}
 		return st.deleteSpace(ref.String())
 	})
-	return regs, err
+	if err != nil {
+		return nil, nil, err
+	}
+	committed = true
+	return regs, job, nil
 }
 
 // clearRecords deletes the account's records in a space but those in the keep

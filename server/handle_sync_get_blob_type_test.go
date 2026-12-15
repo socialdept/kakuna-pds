@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"strconv"
 	"testing"
 )
 
@@ -21,7 +22,9 @@ func TestBlobMimeType(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestServer(t)
 			s.repoman = NewRepoMan(s)
+			s.evtman = s.newTestEvtman(t)
 			account := s.createTestAccount(t, "blobtype.pds.test")
+			s.seedGenesisRepo(t, account.Did, account.SigningKey)
 			repo, err := s.getRepoActorByDid(context.Background(), account.Did)
 			if err != nil {
 				t.Fatal(err)
@@ -37,6 +40,15 @@ func TestBlobMimeType(t *testing.T) {
 			}
 			if uploaded.Blob.MimeType != tc.want {
 				t.Fatalf("uploadBlob answered %q, want %q", uploaded.Blob.MimeType, tc.want)
+			}
+
+			// getBlob serves only blobs a public record uses.
+			body := `{"repo":"` + account.Did + `","collection":"com.example.file","rkey":"self","record":{"$type":"com.example.file","file":{"$type":"blob","ref":{"$link":"` + uploaded.Blob.Ref.Link + `"},"mimeType":"` + tc.want + `","size":` + strconv.Itoa(len(tc.payload)) + `}}}`
+			p, pw := newRequestContext("POST", "/xrpc/com.atproto.repo.putRecord", body, nil)
+			p.Set("repo", repo)
+			p.Set("credentialKind", credentialLegacyAccess)
+			if err := s.handlePutRecord(p); err != nil || pw.Code != 200 {
+				t.Fatalf("putRecord: %d %s %v", pw.Code, pw.Body.String(), err)
 			}
 
 			g, gw := newRequestContext("GET", "/xrpc/com.atproto.sync.getBlob?did="+account.Did+"&cid="+uploaded.Blob.Ref.Link, "", nil)

@@ -12,6 +12,8 @@ func TestAdminAuth(t *testing.T) {
 	s, account := endpointTestServer(t)
 	s.evtman = s.newTestEvtman(t) // kakuna: takedowns emit an #account event
 	s.config.AdminPassword = "correct"
+	// updateSubjectStatus announces the account's status on the firehose.
+	s.evtman = s.newTestEvtman(t)
 
 	call := func(method, nsid, body string, auth func(r *http.Request)) (int, string) {
 		r := httptest.NewRequest(method, "/xrpc/"+nsid, strings.NewReader(body))
@@ -26,6 +28,9 @@ func TestAdminAuth(t *testing.T) {
 	none := func(r *http.Request) {}
 	wrong := func(r *http.Request) { r.SetBasicAuth("admin", "wrong") }
 	user := func(r *http.Request) { r.SetBasicAuth("alice", "correct") }
+	prefix := func(r *http.Request) { r.SetBasicAuth("admin", "correc") }
+	longer := func(r *http.Request) { r.SetBasicAuth("admin", "correct!") }
+	empty := func(r *http.Request) { r.SetBasicAuth("admin", "") }
 	bearer := func(r *http.Request) { r.Header.Set("Authorization", "Bearer not-an-admin") }
 	admin := func(r *http.Request) { r.SetBasicAuth("admin", "correct") }
 
@@ -39,7 +44,7 @@ func TestAdminAuth(t *testing.T) {
 		{http.MethodPost, "com.atproto.admin.updateSubjectStatus", `{"subject":{"$type":"com.atproto.admin.defs#repoRef","did":"` + account.Did + `"},"takedown":{"applied":false}}`, true},
 	}
 	for _, m := range methods {
-		for _, auth := range []func(r *http.Request){none, wrong, user} {
+		for _, auth := range []func(r *http.Request){none, wrong, user, prefix, longer, empty} {
 			if code, name := call(m.method, m.nsid, m.body, auth); code != http.StatusUnauthorized || name != "AuthenticationRequired" {
 				t.Fatalf("%s: got %d %s, want 401 AuthenticationRequired", m.nsid, code, name)
 			}
@@ -54,5 +59,20 @@ func TestAdminAuth(t *testing.T) {
 		if code, name := call(m.method, m.nsid, m.body, admin); code != http.StatusOK {
 			t.Fatalf("%s as admin: got %d %s, want 200", m.nsid, code, name)
 		}
+	}
+}
+
+// With no admin password configured, no credentials are the admin's, not
+// even an empty password.
+func TestAdminAuthNeedsAConfiguredPassword(t *testing.T) {
+	s, _ := endpointTestServer(t)
+	s.config.AdminPassword = ""
+	r := httptest.NewRequest(http.MethodPost, "/xrpc/com.atproto.server.createInviteCode", strings.NewReader(`{"useCount":1}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.SetBasicAuth("admin", "")
+	w := httptest.NewRecorder()
+	s.echo.ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("empty admin password: %d, want 401", w.Code)
 	}
 }

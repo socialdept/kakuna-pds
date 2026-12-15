@@ -45,18 +45,12 @@ func (s *Server) handleDescribeRepo(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
-	dochandle := ""
-	for _, aka := range diddoc.AlsoKnownAs {
-		if strings.HasPrefix(aka, "at://") {
-			dochandle = strings.TrimPrefix(aka, "at://")
-			break
-		}
-	}
+	dochandle := didDocHandle(diddoc)
 
 	// As in the reference PDS, the handle is correct when the DID document
 	// names it. Resolving it again from here can fail on the PDS's own network
 	// for a handle that resolves everywhere else.
-	if repo.Handle != dochandle {
+	if !strings.EqualFold(repo.Handle, dochandle) {
 		handleIsCorrect = false
 	}
 

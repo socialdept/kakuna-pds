@@ -108,11 +108,12 @@ func (st *spaceStore) gcBlobs(cids []string) error {
 		if inSpaces > 0 {
 			continue
 		}
-		if err := st.db.Exec("DELETE FROM blob_parts WHERE blob_id IN (SELECT id FROM blobs WHERE did = ? AND cid = ? AND ref_count <= 0)", st.did, c.Bytes()).Error; err != nil {
+		inS3, err := deleteUnreferencedBlob(st.db, st.did, c)
+		if err != nil {
 			return err
 		}
-		if err := st.db.Exec("DELETE FROM blobs WHERE did = ? AND cid = ? AND ref_count <= 0", st.did, c.Bytes()).Error; err != nil {
-			return err
+		if inS3 {
+			st.s3Deletes = append(st.s3Deletes, c)
 		}
 	}
 	return nil
@@ -137,23 +138,6 @@ func (st *spaceStore) isBlobInSpace(uri, blobCid string) (bool, error) {
 		Joins("JOIN space_records r ON r.uri = b.record_uri").
 		Where("r.did = ? AND r.space = ? AND b.blob_cid = ?", st.did, uri, blobCid).Count(&n).Error
 	return n > 0, err
-}
-
-// isSpaceOnlyBlob reports whether only space records reference a blob, which
-// public sync must not serve.
-func (s *Server) isSpaceOnlyBlob(ctx context.Context, did string, c cid.Cid) (bool, error) {
-	var inPublic int64
-	if err := s.db.Raw(ctx, "SELECT COUNT(*) FROM public_blob_refs WHERE did = ? AND blob_cid = ?", nil, did, c.String()).Scan(&inPublic).Error; err != nil {
-		return false, err
-	}
-	if inPublic > 0 {
-		return false, nil
-	}
-	var n int64
-	if err := s.db.Client().WithContext(ctx).Model(&models.SpaceRecordBlob{}).Where("did = ? AND blob_cid = ?", did, c.String()).Count(&n).Error; err != nil {
-		return false, err
-	}
-	return n > 0, nil
 }
 
 func (s *Server) handleSpaceGetBlob(e echo.Context) error {

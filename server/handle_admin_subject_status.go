@@ -72,6 +72,16 @@ func (s *Server) handleAdminUpdateSubjectStatus(e echo.Context) error {
 		return helpers.InputError(e, to.StringPtr(adminSubjectErrorName(req.Subject)))
 	}
 
+	if (req.Takedown != nil && req.Takedown.Applied == nil) || (req.Deactivated != nil && req.Deactivated.Applied == nil) {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "applied is required"})
+	}
+
+	// As in the reference PDS, one request can't both take an account down and
+	// reactivate it.
+	if req.Takedown != nil && *req.Takedown.Applied && req.Deactivated != nil && !*req.Deactivated.Applied {
+		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Cannot activate and takedown an account at the same time"})
+	}
+
 	if req.Takedown != nil {
 		if err := s.setRepoTakedown(ctx, did, *req.Takedown.Applied, req.Takedown.Ref); err != nil {
 			logger.Error("error applying takedown", "did", did, "error", err)
@@ -225,6 +235,9 @@ func (s *Server) setRepoTakedown(ctx context.Context, did string, applied bool, 
 		if ref != nil && *ref != "" {
 			r = *ref
 		}
+		// Like the reference PDS's takedownAccount, a takedown also ends every
+		// session in the same transaction: legacy, OAuth, and pending OAuth
+		// authorizations. Bumping session_version invalidates browser cookies.
 		err := s.db.Transaction(ctx, func(tx *db.DB) error {
 			if err := tx.Exec(ctx, "UPDATE repos SET takedown_ref = ?, session_version = session_version + 1 WHERE did = ?", nil, r, did).Error; err != nil {
 				return err
@@ -233,6 +246,7 @@ func (s *Server) setRepoTakedown(ctx context.Context, did string, applied bool, 
 				"DELETE FROM tokens WHERE did = ?",
 				"DELETE FROM refresh_tokens WHERE did = ?",
 				"DELETE FROM oauth_tokens WHERE sub = ?",
+				"DELETE FROM oauth_authorization_requests WHERE sub = ?",
 			} {
 				if err := tx.Exec(ctx, query, nil, did).Error; err != nil {
 					return err
@@ -249,15 +263,24 @@ func (s *Server) setRepoTakedown(ctx context.Context, did string, applied bool, 
 		}
 	}
 
-	urepo, err := s.getRepoActorByDid(ctx, did)
-	if err != nil {
+	// Announce the resulting status either way, so relays and AppViews stop
+	// (or resume) serving the account.
+	return s.emitAccountStatus(ctx, did)
+}
+
+// emitAccountStatus sends an #account event with the account's stored
+// status. Reading it back, rather than deriving it from the change just made,
+// keeps a takedown reported while deactivation is toggled underneath it.
+func (s *Server) emitAccountStatus(ctx context.Context, did string) error {
+	var repo models.Repo
+	if err := s.db.First(ctx, &repo, "did = ?", did).Error; err != nil {
 		return err
 	}
 	s.evtman.AddEvent(context.TODO(), &events.XRPCStreamEvent{
 		RepoAccount: &atproto.SyncSubscribeRepos_Account{
-			Active: urepo.Active(),
+			Active: repo.Active(),
 			Did:    did,
-			Status: urepo.Status(),
+			Status: repo.Status(),
 			Seq:    time.Now().UnixMicro(),
 			Time:   time.Now().Format(util.ISO8601),
 		},
@@ -277,18 +300,5 @@ func (s *Server) setRepoDeactivated(ctx context.Context, did string, applied boo
 	}
 	s.kakunaNoteDeactivation(ctx, did, applied) // kakuna
 
-	var status *string
-	if applied {
-		status = to.StringPtr("deactivated")
-	}
-	s.evtman.AddEvent(context.TODO(), &events.XRPCStreamEvent{
-		RepoAccount: &atproto.SyncSubscribeRepos_Account{
-			Active: !applied,
-			Did:    did,
-			Status: status,
-			Seq:    time.Now().UnixMicro(), // TODO: bad puppy
-			Time:   time.Now().Format(util.ISO8601),
-		},
-	})
-	return nil
+	return s.emitAccountStatus(ctx, did)
 }

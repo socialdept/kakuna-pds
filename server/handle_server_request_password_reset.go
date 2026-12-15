@@ -15,12 +15,16 @@ type ComAtprotoServerRequestPasswordResetRequest struct {
 	Email string `json:"email" validate:"required"`
 }
 
+// handleServerRequestPasswordReset sends a password reset code. Asked by
+// email, without a session, it answers the same way whether or not an account
+// has that address, as the reference PDS does, and sends the mail after
+// answering, so the time taken doesn't tell either.
 func (s *Server) handleServerRequestPasswordReset(e echo.Context) error {
 	ctx := e.Request().Context()
 	logger := s.logger.With("name", "handleServerRequestPasswordReset")
 
-	urepo, ok := e.Get("repo").(*models.RepoActor)
-	if !ok {
+	urepo, signedIn := e.Get("repo").(*models.RepoActor)
+	if !signedIn {
 		var req ComAtprotoServerRequestPasswordResetRequest
 		if err := e.Bind(&req); err != nil {
 			return err
@@ -35,7 +39,8 @@ func (s *Server) handleServerRequestPasswordReset(e echo.Context) error {
 			return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "account does not have an email address"})
 		}
 		if err != nil {
-			return err
+			logger.Error("error looking up account by email", "error", err)
+			return helpers.ServerError(e, nil)
 		}
 
 		urepo = murepo
@@ -52,7 +57,19 @@ func (s *Server) handleServerRequestPasswordReset(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 	if result.RowsAffected != 1 {
+		if !signedIn {
+			return e.NoContent(200)
+		}
 		return helpers.InputError(e, nil)
+	}
+
+	if !signedIn {
+		go func() {
+			if err := s.sendPasswordReset(urepo.Email, urepo.Handle, code); err != nil {
+				logger.Error("error sending email", "error", err)
+			}
+		}()
+		return e.NoContent(200)
 	}
 
 	if err := s.sendPasswordReset(urepo.Email, urepo.Handle, code); err != nil {

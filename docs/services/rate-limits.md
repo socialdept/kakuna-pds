@@ -6,6 +6,9 @@ reset when the PDS restarts and are not shared between instances. A call over a 
 An OAuth PAR request, or a sign-in through the frontend pages, over its limit is answered 429 `rate_limit_exceeded`.
 Cocoon's own sign-in page shows the error on the page.
 
+With kakuna's limits off, Cocoon's own sign-in limit still applies to `createSession` and the sign-in pages: 30
+attempts in 5 minutes and 300 in a day for one identifier from one address. Turning kakuna's limits on replaces it.
+
 | Limit | Window | Points | Counted by |
 | --- | --- | --- | --- |
 | Every XRPC call except `sync.getRepo` | 5 min | 3000 | address |

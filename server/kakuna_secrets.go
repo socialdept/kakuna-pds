@@ -1,17 +1,20 @@
 package server
 
 import (
+	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/credentials"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/gorilla/securecookie"
 	"github.com/gorilla/sessions"
 	"github.com/haileyok/cocoon/plc"
@@ -121,21 +124,45 @@ func (s *Server) kakunaS3Config() *S3Config {
 	return &c
 }
 
-// kakunaS3ClientFor builds an S3 client the way blob_s3.go's s3Client does, from a copy of the settings.
-func kakunaS3ClientFor(c *S3Config) (*s3.S3, error) {
-	config := &aws.Config{
-		Region:      aws.String(c.Region),
-		Credentials: credentials.NewStaticCredentials(c.AccessKey, c.SecretKey, ""),
+// kakunaS3ClientFor builds an S3 client the way blob_s3.go's s3Client does, from a copy of the settings, for backups
+// and sweeps, which run outside a request while a settings update may change the keys.
+func kakunaS3ClientFor(ctx context.Context, c *S3Config) (*s3.Client, error) {
+	opts := []func(*awsconfig.LoadOptions) error{
+		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(c.AccessKey, c.SecretKey, "")),
+		awsconfig.WithRequestChecksumCalculation(aws.RequestChecksumCalculationWhenRequired),
+		awsconfig.WithResponseChecksumValidation(aws.ResponseChecksumValidationWhenRequired),
 	}
-	if c.Endpoint != "" {
-		config.Endpoint = aws.String(c.Endpoint)
-		config.S3ForcePathStyle = aws.Bool(true)
+	if c.Region != "" {
+		opts = append(opts, awsconfig.WithRegion(c.Region))
 	}
-	sess, err := session.NewSession(config)
+	cfg, err := awsconfig.LoadDefaultConfig(ctx, opts...)
+	var missingProfile awsconfig.SharedConfigProfileNotExistError
+	if errors.As(err, &missingProfile) {
+		cfg, err = loadS3EnvConfig(*c)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return s3.New(sess), nil
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = http.DefaultClient
+	}
+	if cfg.RetryMaxAttempts == 0 {
+		cfg.RetryMaxAttempts = 4
+	}
+	return s3.NewFromConfig(cfg, func(o *s3.Options) {
+		if c.Endpoint == "" {
+			o.BaseEndpoint = nil
+			return
+		}
+		endpoint := c.Endpoint
+		if !strings.Contains(endpoint, "://") {
+			endpoint = "https://" + endpoint
+		}
+		o.BaseEndpoint = aws.String(endpoint)
+		o.UsePathStyle = true
+		o.EndpointOptions.UseFIPSEndpoint = aws.FIPSEndpointStateDisabled
+		o.EndpointOptions.UseDualStackEndpoint = aws.DualStackEndpointStateDisabled
+	}), nil
 }
 
 // kakunaSecretsChange is the part of a settings update that changes keys and secrets.
@@ -193,6 +220,9 @@ func (s *Server) kakunaPrepareSecret(ch *kakunaSecretsChange, k, v string) (bool
 		}
 		if s.plcClient == nil {
 			return true, fmt.Errorf("%s cannot be changed: there is no PLC client", k)
+		}
+		if os.Getenv(kakunaRotationKeySetting) != "" {
+			return true, fmt.Errorf("%s cannot be changed: the rotation key comes from %s, which is read at startup", k, kakunaRotationKeySetting)
 		}
 		key, err := os.ReadFile(v)
 		if err != nil {

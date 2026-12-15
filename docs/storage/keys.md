@@ -8,6 +8,25 @@ The PDS has two key files:
   change those identities.
 - **The JWK** (`COCOON_JWK_PATH`) signs the PDS's sessions and OAuth tokens.
 
+Both can be settings in place of files. See [Keys as settings](#keys-as-settings).
+
+## Keys as settings
+
+A host that keeps its secrets in the environment can give both keys as settings, with no key files to write before
+the first start:
+
+| Variable | Holds |
+| --- | --- |
+| `KAKUNA_ROTATION_KEY_HEX` | The rotation key, the secp256k1 private key as hex. It is the same value as the reference PDS's `PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX`. |
+| `KAKUNA_JWK` | The JWK, the private P-256 key as JSON, what `create-private-jwk` writes. |
+
+A setting takes the place of its file, so with `KAKUNA_ROTATION_KEY_HEX` set, `COCOON_ROTATION_KEY_PATH` is not read.
+A setting that does not hold a valid key stops the PDS at startup with an error naming it. Backups, restores and the
+export to the reference PDS read the keys from the settings too. Keys in settings show in `docker inspect` and in the
+process's environment, so whoever can read those can read the keys.
+
+A rotation key given as a setting cannot be changed while the PDS runs. Set the new value and restart the PDS.
+
 `create-rotation-key` and `create-private-jwk`, which `init-keys` runs, write them readable by their owner only (mode
 600). Key files made by older versions keep mode 644 until changed with `chmod 600`. Both are in every S3 backup. See
 [Backups and restore](backups.md).

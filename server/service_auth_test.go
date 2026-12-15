@@ -19,9 +19,7 @@ import (
 // raw k256 key, mirroring how handleServerGetServiceAuth signs tokens.
 func mintServiceAuthToken(t *testing.T, signingKey []byte, iss, aud, lxm string, exp time.Time) string {
 	t.Helper()
-
-	header, _ := json.Marshal(map[string]string{"alg": "ES256K", "typ": "JWT"})
-	payload, _ := json.Marshal(map[string]any{
+	return signServiceAuthClaims(t, signingKey, map[string]any{
 		"iss": iss,
 		"aud": aud,
 		"lxm": lxm,
@@ -29,6 +27,14 @@ func mintServiceAuthToken(t *testing.T, signingKey []byte, iss, aud, lxm string,
 		"exp": exp.Unix(),
 		"jti": "test-jti",
 	})
+}
+
+// signServiceAuthClaims signs arbitrary claims as an ES256K JWT.
+func signServiceAuthClaims(t *testing.T, signingKey []byte, claims map[string]any) string {
+	t.Helper()
+
+	header, _ := json.Marshal(map[string]string{"alg": "ES256K", "typ": "JWT"})
+	payload, _ := json.Marshal(claims)
 
 	input := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload)
 	hash := sha256.Sum256([]byte(input))
@@ -54,7 +60,9 @@ func TestValidateServiceAuthClaims(t *testing.T) {
 	const (
 		wantAud = "did:web:pds.test"
 		wantLxm = "com.atproto.server.createAccount"
+		wantIss = "did:plc:issuer"
 	)
+	// Claims decoded from JSON hold numbers as float64.
 	exp := float64(time.Now().Add(time.Minute).Unix())
 
 	tests := []struct {
@@ -62,12 +70,15 @@ func TestValidateServiceAuthClaims(t *testing.T) {
 		claims  jwt.MapClaims
 		wantErr bool
 	}{
-		{"valid", jwt.MapClaims{"aud": wantAud, "lxm": wantLxm, "exp": exp}, false},
-		{"wrong aud", jwt.MapClaims{"aud": "did:web:evil.example", "lxm": wantLxm, "exp": exp}, true},
-		{"missing aud", jwt.MapClaims{"lxm": wantLxm, "exp": exp}, true},
-		{"wrong lxm", jwt.MapClaims{"aud": wantAud, "lxm": "com.atproto.repo.createRecord", "exp": exp}, true},
-		{"missing lxm", jwt.MapClaims{"aud": wantAud, "exp": exp}, true},
-		{"missing exp", jwt.MapClaims{"aud": wantAud, "lxm": wantLxm}, true},
+		{"valid", jwt.MapClaims{"iss": wantIss, "aud": wantAud, "lxm": wantLxm, "exp": exp}, false},
+		{"wrong aud", jwt.MapClaims{"iss": wantIss, "aud": "did:web:evil.example", "lxm": wantLxm, "exp": exp}, true},
+		{"missing aud", jwt.MapClaims{"iss": wantIss, "lxm": wantLxm, "exp": exp}, true},
+		{"wrong lxm", jwt.MapClaims{"iss": wantIss, "aud": wantAud, "lxm": "com.atproto.repo.createRecord", "exp": exp}, true},
+		{"missing lxm", jwt.MapClaims{"iss": wantIss, "aud": wantAud, "exp": exp}, true},
+		// A token without exp would never expire.
+		{"missing exp", jwt.MapClaims{"iss": wantIss, "aud": wantAud, "lxm": wantLxm}, true},
+		{"non-numeric exp", jwt.MapClaims{"iss": wantIss, "aud": wantAud, "lxm": wantLxm, "exp": "never"}, true},
+		{"missing iss", jwt.MapClaims{"aud": wantAud, "lxm": wantLxm, "exp": exp}, true},
 	}
 
 	for _, tt := range tests {
@@ -84,7 +95,8 @@ func TestValidateServiceAuthClaims(t *testing.T) {
 // legacy session middleware: a token whose aud does not equal this PDS's DID
 // must be rejected; one with the correct aud must pass through.
 func TestLegacyMiddlewareServiceAuthAud(t *testing.T) {
-	const lxm = "com.atproto.repo.createRecord"
+	// uploadBlob is the method that accepts a service token.
+	const lxm = "com.atproto.repo.uploadBlob"
 	target := "/xrpc/" + lxm
 
 	run := func(t *testing.T, aud string) (called bool, code int) {

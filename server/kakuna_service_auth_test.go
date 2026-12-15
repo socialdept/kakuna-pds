@@ -13,8 +13,8 @@ import (
 // The names follow the reference PDS. The lxm and aud cases use validateServiceAuthClaims' own messages, so a change
 // to that wording fails here.
 func TestKakunaServiceAuthErrorName(t *testing.T) {
-	lxm := validateServiceAuthClaims(jwt.MapClaims{"lxm": "other", "aud": "did:web:pds", "exp": float64(time.Now().Add(time.Minute).Unix())}, "did:web:pds", "com.atproto.server.createAccount")
-	aud := validateServiceAuthClaims(jwt.MapClaims{"lxm": "com.atproto.server.createAccount", "aud": "did:web:other", "exp": float64(time.Now().Add(time.Minute).Unix())}, "did:web:pds", "com.atproto.server.createAccount")
+	lxm := validateServiceAuthClaims(jwt.MapClaims{"iss": "did:plc:caller", "lxm": "other", "aud": "did:web:pds", "exp": float64(time.Now().Add(time.Minute).Unix())}, "did:web:pds", "com.atproto.server.createAccount")
+	aud := validateServiceAuthClaims(jwt.MapClaims{"iss": "did:plc:caller", "lxm": "com.atproto.server.createAccount", "aud": "did:web:other", "exp": float64(time.Now().Add(time.Minute).Unix())}, "did:web:pds", "com.atproto.server.createAccount")
 	for _, tc := range []struct {
 		err  error
 		want string

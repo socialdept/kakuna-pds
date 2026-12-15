@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,29 +9,50 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/indigo/util"
 )
 
-func ResolveHandleFromTXT(ctx context.Context, handle string) (string, error) {
-	name := fmt.Sprintf("_atproto.%s", handle)
-	recs, err := net.LookupTXT(name)
+type txtLookupFunc func(ctx context.Context, name string) ([]string, error)
+
+func parseHandleTXTRecords(recs []string) (string, error) {
+	var found string
+	for _, rec := range recs {
+		did, ok := strings.CutPrefix(rec, "did=")
+		if !ok {
+			continue
+		}
+		if found != "" {
+			return "", fmt.Errorf("handle could not be resolved via txt: multiple did records found")
+		}
+		if _, err := syntax.ParseDID(did); err != nil {
+			return "", fmt.Errorf("handle could not be resolved via txt: invalid did in record")
+		}
+		found = did
+	}
+	if found == "" {
+		return "", fmt.Errorf("handle could not be resolved via txt: no record found")
+	}
+	return found, nil
+}
+
+func resolveHandleFromTXT(ctx context.Context, lookupTXT txtLookupFunc, handle string) (string, error) {
+	if lookupTXT == nil {
+		lookupTXT = net.DefaultResolver.LookupTXT
+	}
+	name := fmt.Sprintf("_atproto.%s.", handle)
+	recs, err := lookupTXT(ctx, name)
 	if err != nil {
 		return "", fmt.Errorf("handle could not be resolved via txt: %w", err)
 	}
+	return parseHandleTXTRecords(recs)
+}
 
-	for _, rec := range recs {
-		if strings.HasPrefix(rec, "did=") {
-			maybeDid := strings.Split(rec, "did=")[1]
-			if _, err := syntax.ParseDID(maybeDid); err == nil {
-				return maybeDid, nil
-			}
-		}
-	}
-
-	return "", fmt.Errorf("handle could not be resolved via txt: no record found")
+func ResolveHandleFromTXT(ctx context.Context, handle string) (string, error) {
+	return resolveHandleFromTXT(ctx, net.DefaultResolver.LookupTXT, handle)
 }
 
 func ResolveHandleFromWellKnown(ctx context.Context, cli *http.Client, handle string) (string, error) {
@@ -51,16 +73,16 @@ func ResolveHandleFromWellKnown(ctx context.Context, cli *http.Client, handle st
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return "", fmt.Errorf("handle could not be resolved via web: invalid status code %d", resp.StatusCode)
+	}
+
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", fmt.Errorf("handle could not be resolved via web: %w", err)
 	}
 
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("handle could not be resolved via web: invalid status code %d", resp.StatusCode)
-	}
-
-	maybeDid := string(b)
+	maybeDid := string(bytes.TrimSpace(b))
 
 	if _, err := syntax.ParseDID(maybeDid); err != nil {
 		return "", fmt.Errorf("handle could not be resolved via web: invalid did in document")
@@ -69,25 +91,37 @@ func ResolveHandleFromWellKnown(ctx context.Context, cli *http.Client, handle st
 	return maybeDid, nil
 }
 
-func ResolveHandle(ctx context.Context, cli *http.Client, handle string) (string, error) {
+func resolveHandle(ctx context.Context, cli *http.Client, lookupTXT txtLookupFunc, handle string) (string, error) {
 	if cli == nil {
 		cli = util.RobustHTTPClient()
 	}
 
-	_, err := syntax.ParseHandle(handle)
+	parsed, err := syntax.ParseHandle(handle)
 	if err != nil {
 		return "", err
 	}
+	if !parsed.AllowedTLD() {
+		return "", fmt.Errorf("handle TLD is invalid or disallowed")
+	}
+	normalized := parsed.Normalize().String()
 
-	if maybeDidFromTxt, err := ResolveHandleFromTXT(ctx, handle); err == nil {
+	if maybeDidFromTxt, err := resolveHandleFromTXT(ctx, lookupTXT, normalized); err == nil {
 		return maybeDidFromTxt, nil
+	} else if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", fmt.Errorf("handle could not be resolved: %w", ctxErr)
 	}
 
-	if maybeDidFromWeb, err := ResolveHandleFromWellKnown(ctx, cli, handle); err == nil {
+	if maybeDidFromWeb, err := ResolveHandleFromWellKnown(ctx, cli, normalized); err == nil {
 		return maybeDidFromWeb, nil
+	} else if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", fmt.Errorf("handle could not be resolved: %w", ctxErr)
 	}
 
 	return "", fmt.Errorf("handle could not be resolved")
+}
+
+func ResolveHandle(ctx context.Context, cli *http.Client, handle string) (string, error) {
+	return resolveHandle(ctx, cli, net.DefaultResolver.LookupTXT, handle)
 }
 
 // DefaultPlcURL is the public PLC directory used when no override is configured.
@@ -127,16 +161,44 @@ func plcBase(plcURL string) string {
 	return strings.TrimRight(plcURL, "/")
 }
 
+// plcDidPattern bounds a did:plc identifier to a single path segment. Real
+// identifiers are 24 characters of base32; this is looser, so tests' made-up
+// DIDs still work, and strict enough that the DID can't add path or query.
+var plcDidPattern = regexp.MustCompile(`^did:plc:[a-z0-9]{1,64}$`)
+
+// webDidHostPattern is the hostname of a did:web, the only form atproto
+// supports: no path, and no port.
+var webDidHostPattern = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+
 // DidToDocUrl returns the URL of the DID document for did. did:plc documents
-// are fetched from plcURL (DefaultPlcURL when empty).
+// are fetched from plcURL (DefaultPlcURL when empty). The DID is pasted into
+// the URL, so anything but a well-formed DID is refused: a path, query or
+// "@" in it would otherwise choose what is fetched.
 func DidToDocUrl(plcURL, did string) (string, error) {
 	if strings.HasPrefix(did, "did:plc:") {
+		if !plcDidPattern.MatchString(did) {
+			return "", fmt.Errorf("invalid did:plc %q", did)
+		}
 		return fmt.Sprintf("%s/%s", plcBase(plcURL), did), nil
-	} else if after, ok := strings.CutPrefix(did, "did:web:"); ok {
-		return fmt.Sprintf("https://%s/.well-known/did.json", after), nil
+	} else if host, ok := strings.CutPrefix(did, "did:web:"); ok {
+		if len(host) > 253 || !webDidHostPattern.MatchString(host) {
+			return "", fmt.Errorf("invalid did:web %q", did)
+		}
+		return fmt.Sprintf("https://%s/.well-known/did.json", host), nil
 	} else {
 		return "", fmt.Errorf("did was not a supported did type")
 	}
+}
+
+// FetchStatusError reports a non-200 HTTP response when fetching a DID document.
+type FetchStatusError struct {
+	StatusCode int
+	Did        string
+	URL        string
+}
+
+func (e *FetchStatusError) Error() string {
+	return fmt.Sprintf("unable to find did doc at url. did: %s. url: %s", e.Did, e.URL)
 }
 
 func FetchDidDoc(ctx context.Context, cli *http.Client, plcURL, did string) (*DidDoc, error) {
@@ -162,7 +224,7 @@ func FetchDidDoc(ctx context.Context, cli *http.Client, plcURL, did string) (*Di
 
 	if resp.StatusCode != 200 {
 		io.Copy(io.Discard, resp.Body)
-		return nil, fmt.Errorf("unable to find did doc at url. did: %s. url: %s", did, ustr)
+		return nil, &FetchStatusError{StatusCode: resp.StatusCode, Did: did, URL: ustr}
 	}
 
 	body, err := io.ReadAll(resp.Body)

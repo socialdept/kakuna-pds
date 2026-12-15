@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/Azure/go-autorest/autorest/to"
-	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/models"
@@ -50,7 +49,7 @@ func (s *Server) handleListRecords(e echo.Context) error {
 	logger := s.logger.With("name", "handleListRecords")
 
 	var req ComAtprotoRepoListRecordsRequest
-	if err := e.Bind(&req); err != nil {
+	if err := bindQuery(e, &req); err != nil {
 		logger.Error("could not bind list records request", "error", err)
 		return helpers.ServerError(e, nil)
 	}
@@ -98,7 +97,7 @@ func (s *Server) handleListRecords(e echo.Context) error {
 
 	items := []ComAtprotoRepoListRecordsRecordItem{}
 	for _, r := range records {
-		val, err := atdata.UnmarshalCBOR(r.Value)
+		val, err := unmarshalRecordCBOR(r.Value)
 		if err != nil {
 			return err
 		}

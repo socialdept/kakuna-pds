@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/bluesky-social/go-util/pkg/telemetry"
@@ -187,7 +189,7 @@ func main() {
 			&cli.StringFlag{
 				Name:    "s3-cdn-url",
 				EnvVars: []string{"COCOON_S3_CDN_URL"},
-				Usage:   "Public URL for S3 blob redirects (e.g., https://cdn.example.com). When set, getBlob redirects to this URL instead of proxying.",
+				Usage:   "Base URL for S3 blob redirects. Leave unset to proxy downloads through Cocoon. Keep the bucket private.",
 			},
 			&cli.StringFlag{
 				Name:    "session-secret",
@@ -331,7 +333,12 @@ var runServe = &cli.Command{
 			return err
 		}
 
-		if err := s.Serve(cmd.Context); err != nil {
+		ctx, stop := signal.NotifyContext(cmd.Context, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		// A second signal can force exit during the drain. Other CLI commands
+		// retain their normal first-signal behavior.
+		context.AfterFunc(ctx, stop)
+		if err := s.Serve(ctx); err != nil {
 			fmt.Printf("error starting cocoon: %v", err)
 			return err
 		}
@@ -711,7 +718,7 @@ var runCreateAgent = &cli.Command{
 
 		// The offline command may run against a fresh database; apply the
 		// same migrations Serve applies at startup.
-		if err := s.Migrate(); err != nil {
+		if err := s.Migrate(cmd.Context); err != nil {
 			return fmt.Errorf("error migrating database: %w", err)
 		}
 

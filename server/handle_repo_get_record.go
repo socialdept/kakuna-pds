@@ -3,7 +3,6 @@ package server
 import (
 	"strings"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/models"
@@ -58,7 +57,7 @@ func (s *Server) handleRepoGetRecord(e echo.Context) error {
 		})
 	}
 
-	val, err := atdata.UnmarshalCBOR(record.Value)
+	val, err := unmarshalRecordCBOR(record.Value)
 	if err != nil {
 		return helpers.ServerError(e, nil)
 	}
