@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/bluesky-social/indigo/atproto/identity"
@@ -230,9 +231,49 @@ func checkResolvedLexicon(doc map[string]any, nsid syntax.NSID) error {
 			if resource, ok := p["resource"].(string); !ok || resource == "" {
 				return fmt.Errorf("invalid permission resource")
 			}
+			if err := checkPermissionValues(p); err != nil {
+				return err
+			}
 		}
 		return nil
 	default:
 		return fmt.Errorf("lexicon main must be a permission-set or space")
 	}
+}
+
+// checkPermissionValues rejects a permission whose values could not each be
+// one scope parameter. Granted scopes are joined with spaces, so a collection
+// such as "com.example.x transition:generic" would otherwise grant more than
+// the set declares.
+func checkPermissionValues(p map[string]any) error {
+	for key, value := range p {
+		var values []string
+		switch v := value.(type) {
+		case string:
+			values = []string{v}
+		case []any:
+			for _, item := range v {
+				if s, ok := item.(string); ok {
+					values = append(values, s)
+				}
+			}
+		}
+		for _, v := range values {
+			if strings.ContainsFunc(v, unicode.IsSpace) {
+				return fmt.Errorf("invalid permission %s %q", key, v)
+			}
+			switch key {
+			case "collection", "lxm":
+				if _, err := syntax.ParseNSID(v); err != nil && v != "*" {
+					return fmt.Errorf("invalid permission %s %q", key, v)
+				}
+			case "aud":
+				did, fragment, _ := strings.Cut(v, "#")
+				if _, err := syntax.ParseDID(did); (err != nil && v != "*") || strings.ContainsAny(fragment, "?&") {
+					return fmt.Errorf("invalid permission %s %q", key, v)
+				}
+			}
+		}
+	}
+	return nil
 }

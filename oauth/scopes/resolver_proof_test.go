@@ -325,3 +325,42 @@ func TestLexiconProofSigningKeyBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckResolvedLexiconPermissionValues(t *testing.T) {
+	doc := func(perm map[string]any) map[string]any {
+		return map[string]any{
+			"$type": "com.atproto.lexicon.schema", "lexicon": int64(1), "id": "com.example.auth",
+			"defs": map[string]any{"main": map[string]any{
+				"type": "permission-set", "title": "Example",
+				"permissions": []any{map[string]any{"type": "permission"}},
+			}},
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		perm    map[string]any
+		wantErr bool
+	}{
+		{"collection", map[string]any{"resource": "repo", "collection": []any{"com.example.post"}}, false},
+		{"rpc", map[string]any{"resource": "rpc", "lxm": []any{"com.example.get"}, "aud": "did:web:api.example#svc"}, false},
+		{"any aud", map[string]any{"resource": "rpc", "lxm": []any{"*"}, "aud": "*"}, false},
+		{"collection with scopes", map[string]any{"resource": "repo", "collection": []any{"com.example.x transition:generic identity:*"}}, true},
+		{"lxm not an NSID", map[string]any{"resource": "rpc", "lxm": []any{"com.example.get?aud=*"}, "aud": "*"}, true},
+		{"aud with scopes", map[string]any{"resource": "rpc", "lxm": []any{"com.example.get"}, "aud": "did:web:x transition:generic"}, true},
+		{"aud with a query", map[string]any{"resource": "rpc", "lxm": []any{"com.example.get"}, "aud": "did:web:x#a&b=c"}, true},
+		{"action with a space", map[string]any{"resource": "repo", "collection": []any{"com.example.post"}, "action": []any{"create identity:*"}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := doc(nil)
+			perm := map[string]any{"type": "permission"}
+			for k, v := range tc.perm {
+				perm[k] = v
+			}
+			d["defs"].(map[string]any)["main"].(map[string]any)["permissions"] = []any{perm}
+			err := checkResolvedLexicon(d, "com.example.auth")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
