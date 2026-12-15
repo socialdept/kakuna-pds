@@ -349,9 +349,19 @@ func TestKakunaReferenceAuthorizeLoginHint(t *testing.T) {
 		t.Fatal("consent failed")
 	}
 
-	// Approved before, so the next request with the hint goes straight back to the app.
+	// Approved before, but a public client is asked again every time.
 	did := acct.Did
+	insertLoopbackRequest(t, s, "req-hint-public", &did)
+	if code, _, _, loc := b.navigate(kakunaAuthorizeURL("req-hint-public"), "cross-site"); code != 200 {
+		t.Fatalf("a public client with a hint was approved without the page: %d %s", code, loc)
+	}
+
+	// A confidential client approved before goes straight back to the app.
 	insertLoopbackRequest(t, s, "req-hint-2", &did)
+	confidential := provider.ClientAuth{Method: "private_key_jwt", Alg: "ES256", Kid: "k"}
+	if err := s.db.Exec(ctx, "UPDATE oauth_authorization_requests SET client_auth = ? WHERE request_id = ?", nil, confidential, "req-hint-2").Error; err != nil {
+		t.Fatal(err)
+	}
 	code, _, _, loc := b.navigate(kakunaAuthorizeURL("req-hint-2"), "cross-site")
 	back, _ := url.Parse(loc)
 	if code != 303 || back.Query().Get("code") == "" || back.Query().Get("iss") != "https://"+testHostname {

@@ -224,8 +224,12 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 }
 
 // kakunaConsentRequired is the reference's checkConsentRequired: consent is needed unless the account approved every
-// requested scope for this app before.
+// requested scope for this app before. A public client always needs it, as in the reference's atproto extension, since
+// anyone can send a request in its name.
 func (s *Server) kakunaConsentRequired(ctx context.Context, did string, req *provider.OauthAuthorizationRequest) (bool, error) {
+	if req.ClientAuth.Method == "" || req.ClientAuth.Method == "none" {
+		return true, nil
+	}
 	var row struct{ Data string }
 	if err := s.db.Raw(ctx, "SELECT data FROM kakuna_authorized_clients WHERE did = ? AND client_id = ?", nil, did, req.ClientId).Scan(&row).Error; err != nil {
 		return true, err
