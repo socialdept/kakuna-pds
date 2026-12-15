@@ -80,7 +80,7 @@ func (s *Server) normalizeAndValidateHandle(ctx context.Context, handle, did str
 			return "", &handleError{"InvalidHandle", "Handle too short"}
 		case len(name) > 18:
 			return "", &handleError{"InvalidHandle", "Handle too long"}
-		case kakunaReservedHandle(name): // kakuna
+		case kakunaHandleRefused(ctx, name): // kakuna
 			return "", &handleError{"HandleNotAvailable", "Reserved handle"}
 		}
 		return h, nil

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	_ "embed"
 	"strings"
 )
@@ -25,4 +26,18 @@ var kakunaReservedHandles = func() map[string]struct{} {
 func kakunaReservedHandle(name string) bool {
 	_, reserved := kakunaReservedHandles[name]
 	return reserved
+}
+
+type kakunaAnyHandleKey struct{}
+
+// kakunaAllowAnyHandle marks a request whose handle may use a reserved name: an admin's updateAccountHandle, which the
+// reference runs with allowAnyValid. Length and characters are still checked.
+func kakunaAllowAnyHandle(ctx context.Context) context.Context {
+	return context.WithValue(ctx, kakunaAnyHandleKey{}, true)
+}
+
+// kakunaHandleRefused reports whether name is reserved for a request that may not use a reserved name.
+func kakunaHandleRefused(ctx context.Context, name string) bool {
+	allowed, _ := ctx.Value(kakunaAnyHandleKey{}).(bool)
+	return !allowed && kakunaReservedHandle(name)
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/haileyok/cocoon/identity"
 	"github.com/haileyok/cocoon/models"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -160,5 +161,21 @@ func TestKakunaAdminSendEmail(t *testing.T) {
 	}
 	if code, _ := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.sendEmail", `{"recipientDid":"did:plc:aaaaaaaaaaaaaaaaaaaaaaaa","senderDid":"`+a.Did+`","content":"x"}`); code != http.StatusBadRequest {
 		t.Fatalf("an unknown recipient: got %d, want 400", code)
+	}
+}
+
+// An admin may give an account a reserved name, as the reference's updateAccountHandle does with allowAnyValid. The
+// length check still applies.
+func TestKakunaAdminUpdateAccountHandleAllowsReservedNames(t *testing.T) {
+	s, a := endpointTestServer(t)
+	p := newPlcTestServer(t)
+	s.attachPlcClient(t, p)
+	p.log = identity.DidAuditLog{auditEntry(a, "plc_operation")}
+	domain := s.handleDomains()[0]
+	if code, res := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.updateAccountHandle", `{"did":"`+a.Did+`","handle":"support`+domain+`"}`); code != http.StatusOK {
+		t.Fatalf("a reserved name from an admin: %d %v", code, res)
+	}
+	if code, res := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.updateAccountHandle", `{"did":"`+a.Did+`","handle":"ab`+domain+`"}`); code != http.StatusBadRequest || res["error"] != "InvalidHandle" {
+		t.Fatalf("a short name from an admin: %d %v", code, res)
 	}
 }

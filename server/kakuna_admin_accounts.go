@@ -119,7 +119,7 @@ func (s *Server) kakunaAdminGetAccountInfos(e echo.Context) error {
 }
 
 // kakunaAdminUpdateAccountHandle runs the account's own updateHandle for it, so the handle checks, the PLC update
-// and the identity event are the same.
+// and the identity event are the same. As in the reference, an admin may give a reserved name.
 func (s *Server) kakunaAdminUpdateAccountHandle(e echo.Context) error {
 	body, err := io.ReadAll(e.Request().Body)
 	var req struct {
@@ -133,6 +133,7 @@ func (s *Server) kakunaAdminUpdateAccountHandle(e echo.Context) error {
 		return err
 	}
 	e.Request().Body = io.NopCloser(bytes.NewReader(body))
+	e.SetRequest(e.Request().WithContext(kakunaAllowAnyHandle(e.Request().Context())))
 	e.Set("repo", repo)
 	return s.handleIdentityUpdateHandle(e)
 }
