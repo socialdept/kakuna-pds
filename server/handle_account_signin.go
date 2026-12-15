@@ -249,7 +249,7 @@ func (s *Server) lookupSigninRepo(ctx context.Context, username string) (*models
 	} else if _, err := syntax.ParseHandle(username); err == nil {
 		query = "SELECT r.*, a.* FROM actors a LEFT JOIN repos r ON a.did = r.did WHERE a.handle = ?"
 	} else {
-		query = "SELECT r.*, a.* FROM repos r LEFT JOIN actors a ON r.did = a.did WHERE r.email = ?"
+		query = "SELECT r.*, a.* FROM repos r LEFT JOIN actors a ON r.did = a.did WHERE LOWER(r.email) = LOWER(?)"
 	}
 	var repo models.RepoActor
 	if err := s.db.Raw(ctx, query, nil, username).Scan(&repo).Error; err != nil {

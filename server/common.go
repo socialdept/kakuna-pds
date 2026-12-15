@@ -21,7 +21,7 @@ func (s *Server) getActorByHandle(ctx context.Context, handle string) (*models.A
 
 func (s *Server) getRepoByEmail(ctx context.Context, email string) (*models.Repo, error) {
 	var repo models.Repo
-	if err := s.db.First(ctx, &repo, models.Repo{Email: email}).Error; err != nil {
+	if err := s.db.Raw(ctx, "SELECT * FROM repos WHERE LOWER(email) = LOWER(?) LIMIT 1", nil, email).Scan(&repo).Error; err != nil {
 		return nil, err
 	}
 	if repo.Did == "" {
@@ -32,7 +32,7 @@ func (s *Server) getRepoByEmail(ctx context.Context, email string) (*models.Repo
 
 func (s *Server) getRepoActorByEmail(ctx context.Context, email string) (*models.RepoActor, error) {
 	var repo models.RepoActor
-	if err := s.db.Raw(ctx, "SELECT r.*, a.* FROM repos r LEFT JOIN actors a ON r.did = a.did WHERE r.email= ?", nil, email).Scan(&repo).Error; err != nil {
+	if err := s.db.Raw(ctx, "SELECT r.*, a.* FROM repos r LEFT JOIN actors a ON r.did = a.did WHERE LOWER(r.email) = LOWER(?)", nil, email).Scan(&repo).Error; err != nil {
 		return nil, err
 	}
 	if repo.Repo.Did == "" {

@@ -63,6 +63,7 @@ func (s *Server) handleCreateAccount(e echo.Context) error {
 	}
 
 	request.Handle = strings.ToLower(request.Handle)
+	request.Email = strings.ToLower(request.Email)
 
 	if err := e.Validate(request); err != nil {
 		logger.Error("error validating request", "endpoint", "com.atproto.server.createAccount", "error", err)

@@ -59,7 +59,7 @@ func TestCreateAccountStaging(t *testing.T) {
 
 			request := map[string]string{
 				"handle":   handle,
-				"email":    "alice@test.invalid",
+				"email":    "Alice@Test.invalid",
 				"password": "correct-horse-battery-staple",
 			}
 			if existingDID {
@@ -124,6 +124,9 @@ func TestCreateAccountStaging(t *testing.T) {
 					t.Fatalf("cleanup must remove only the consumed reservation: %d remain, %v", len(remaining), err)
 				}
 			}
+			if urepo.Repo.Email != "alice@test.invalid" {
+				t.Errorf("email stored as %q, want it lowercased", urepo.Repo.Email)
+			}
 			if urepo.Repo.Rev == "" {
 				t.Fatal("repo has no rev after account creation via the existing-DID flow")
 			}
@@ -160,5 +163,24 @@ func TestCreateAccountStaging(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestEmailLookupIgnoresCase(t *testing.T) {
+	s := newTestServer(t)
+	acct := s.createTestAccount(t, "bob.pds.test")
+	upper := strings.ToUpper("bob.pds.test@test.invalid")
+
+	if repo, err := s.getRepoByEmail(context.Background(), upper); err != nil || repo.Did != acct.Did {
+		t.Fatalf("getRepoByEmail(%q): %v", upper, err)
+	}
+
+	body, _ := json.Marshal(map[string]string{"identifier": upper, "password": acct.Password})
+	c, rec := newRequestContext(http.MethodPost, "/xrpc/com.atproto.server.createSession", string(body), nil)
+	if err := s.handleCreateSession(c); err != nil {
+		c.Error(err)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("createSession with the email in another case: %d %s", rec.Code, rec.Body.String())
 	}
 }
