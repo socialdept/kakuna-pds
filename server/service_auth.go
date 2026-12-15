@@ -43,7 +43,11 @@ func (s *Server) validateServiceAuth(ctx context.Context, rawToken string, nsid 
 	token := strings.TrimSpace(rawToken)
 
 	parsedToken, err := jwt.ParseWithClaims(token, jwt.MapClaims{}, func(token *jwt.Token) (interface{}, error) {
-		did := syntax.DID(token.Claims.(jwt.MapClaims)["iss"].(string))
+		iss, ok := token.Claims.(jwt.MapClaims)["iss"].(string)
+		if !ok {
+			return nil, fmt.Errorf("missing jwt issuer")
+		}
+		did := syntax.DID(iss)
 		didDoc, err := s.passport.FetchDoc(ctx, did.String())
 		if err != nil {
 			return nil, fmt.Errorf("unable to resolve did %s: %s", did, err)
@@ -94,6 +98,9 @@ func (s *Server) validateServiceAuth(ctx context.Context, rawToken string, nsid 
 // this PDS (aud) and scoped to the expected lexicon method (lxm). Without the
 // aud check a token a user minted for another service could be replayed here.
 func validateServiceAuthClaims(claims jwt.MapClaims, expectedAud, expectedLxm string) error {
+	if _, ok := claims["exp"].(float64); !ok {
+		return fmt.Errorf("missing jwt expiration")
+	}
 	if lxm, _ := claims["lxm"].(string); lxm != expectedLxm {
 		return fmt.Errorf("bad jwt lexicon method (\"lxm\"). must match: %s", expectedLxm)
 	}

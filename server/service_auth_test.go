@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -54,17 +55,19 @@ func TestValidateServiceAuthClaims(t *testing.T) {
 		wantAud = "did:web:pds.test"
 		wantLxm = "com.atproto.server.createAccount"
 	)
+	exp := float64(time.Now().Add(time.Minute).Unix())
 
 	tests := []struct {
 		name    string
 		claims  jwt.MapClaims
 		wantErr bool
 	}{
-		{"valid", jwt.MapClaims{"aud": wantAud, "lxm": wantLxm}, false},
-		{"wrong aud", jwt.MapClaims{"aud": "did:web:evil.example", "lxm": wantLxm}, true},
-		{"missing aud", jwt.MapClaims{"lxm": wantLxm}, true},
-		{"wrong lxm", jwt.MapClaims{"aud": wantAud, "lxm": "com.atproto.repo.createRecord"}, true},
-		{"missing lxm", jwt.MapClaims{"aud": wantAud}, true},
+		{"valid", jwt.MapClaims{"aud": wantAud, "lxm": wantLxm, "exp": exp}, false},
+		{"wrong aud", jwt.MapClaims{"aud": "did:web:evil.example", "lxm": wantLxm, "exp": exp}, true},
+		{"missing aud", jwt.MapClaims{"lxm": wantLxm, "exp": exp}, true},
+		{"wrong lxm", jwt.MapClaims{"aud": wantAud, "lxm": "com.atproto.repo.createRecord", "exp": exp}, true},
+		{"missing lxm", jwt.MapClaims{"aud": wantAud, "exp": exp}, true},
+		{"missing exp", jwt.MapClaims{"aud": wantAud, "lxm": wantLxm}, true},
 	}
 
 	for _, tt := range tests {
@@ -123,4 +126,14 @@ func TestLegacyMiddlewareServiceAuthAud(t *testing.T) {
 			t.Fatalf("expected 200, got %d", code)
 		}
 	})
+}
+
+func TestValidateServiceAuthWithoutIssuer(t *testing.T) {
+	s := newTestServer(t)
+	header, _ := json.Marshal(map[string]string{"alg": "ES256K", "typ": "JWT"})
+	payload, _ := json.Marshal(map[string]any{"aud": testDid, "lxm": "com.atproto.server.createAccount", "exp": time.Now().Add(time.Minute).Unix()})
+	tok := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 64))
+	if _, err := s.validateServiceAuth(context.Background(), tok, "com.atproto.server.createAccount"); err == nil {
+		t.Fatal("a token without iss was accepted")
+	}
 }
