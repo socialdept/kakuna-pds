@@ -141,6 +141,15 @@ func KakunaMoveDatabase(ctx context.Context, from, to KakunaDatabase, leaveOut [
 	}
 	tables = kakunaParentsFirst(tables, parents)
 
+	// Read before the write transaction opens. Once that transaction spills to disk, SQLite locks the file against
+	// every other connection, and a read through the pool would wait out the busy timeout and fail.
+	types := make(map[string]map[string]string, len(tables))
+	for _, t := range tables {
+		if types[t], err = kakunaColumnTypes(dst, t); err != nil {
+			return err
+		}
+	}
+
 	srcPool, err := src.DB()
 	if err != nil {
 		return err
@@ -167,12 +176,8 @@ func KakunaMoveDatabase(ctx context.Context, from, to KakunaDatabase, leaveOut [
 		}
 	}
 	for _, t := range tables {
-		types, err := kakunaColumnTypes(dst, t)
-		if err != nil {
-			return err
-		}
 		start := time.Now()
-		n, err := kakunaCopyTable(ctx, read, write, t, types, to.postgres())
+		n, err := kakunaCopyTable(ctx, read, write, t, types[t], to.postgres())
 		if err != nil {
 			return fmt.Errorf("copying %s: %w", t, err)
 		}

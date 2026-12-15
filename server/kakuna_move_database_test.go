@@ -271,3 +271,20 @@ func TestKakunaMoveDatabaseRefusesAMissingSource(t *testing.T) {
 		t.Fatal("the move created the source")
 	}
 }
+
+// A move larger than SQLite's page cache spills the target's write transaction to disk, which locks the file against
+// every other connection. Nothing may read the target through the pool while that transaction is open.
+func TestKakunaMoveDatabaseLargerThanThePageCache(t *testing.T) {
+	s, file, _ := kakunaMoveSource(t)
+	value := bytes.Repeat([]byte{7}, 64<<10)
+	for i := range 160 {
+		if err := s.db.Client().Create(&models.Block{Did: "did:plc:bulk", Cid: []byte(fmt.Sprintf("bulk-%d", i)), Rev: "r", Value: value}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := kakunaSQLiteFile(t)
+	out := kakunaMove(t, KakunaDatabase{Type: "sqlite", Name: file}, KakunaDatabase{Type: "sqlite", Name: target})
+	if !strings.Contains(out, "Moved ") {
+		t.Fatalf("the report is %q", out)
+	}
+}
