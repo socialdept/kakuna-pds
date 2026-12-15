@@ -37,6 +37,11 @@ func (s *Server) authorizeEndpoint(e echo.Context, next echo.HandlerFunc) error 
 		return err
 	}
 	nsid := strings.TrimPrefix(e.Request().URL.Path, "/xrpc/")
+	// A service token acts for its issuer only on uploadBlob, as in the
+	// reference PDS. Anywhere else it would be a session that skips revocation.
+	if kind == credentialService && nsid != "com.atproto.repo.uploadBlob" {
+		return helpers.InvalidTokenError(e)
+	}
 	// An agent's account can't change its own identity, however it signed
 	// in: its operator holds that (https://ident.link/#protecting-from-alterations).
 	if strings.HasPrefix(nsid, "com.atproto.identity.") {

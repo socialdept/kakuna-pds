@@ -97,9 +97,9 @@ func (s *Server) handleLegacySessionMiddleware(next echo.HandlerFunc) echo.Handl
 		// service auth tokens
 		lxm, hasLxm := claims["lxm"]
 		if hasLxm {
-			pts := strings.Split(e.Request().URL.String(), "/")
-			if lxm != pts[len(pts)-1] {
-				logger.Error("service auth lxm incorrect", "lxm", lxm, "expected", pts[len(pts)-1], "error", err)
+			nsid := strings.TrimPrefix(e.Request().URL.Path, "/xrpc/")
+			if lxm != nsid {
+				logger.Error("service auth lxm incorrect", "lxm", lxm, "expected", nsid)
 				return helpers.InputError(e, nil)
 			}
 

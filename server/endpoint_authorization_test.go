@@ -189,7 +189,7 @@ func TestEndpointLegacyAndServicePolicy(t *testing.T) {
 				s.echo.ServeHTTP(w, r)
 				want := 204
 				if auth == service && nsid != "com.atproto.repo.uploadBlob" {
-					want = 403
+					want = 400
 				}
 				if w.Code != want {
 					t.Fatalf("status %d, want %d", w.Code, want)
@@ -332,5 +332,34 @@ func TestEndpointScopeStateFailsClosed(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestServiceTokenIsNotASession(t *testing.T) {
+	s, account := endpointTestServer(t)
+	ok := func(c echo.Context) error { return c.NoContent(204) }
+	for _, nsid := range []string{"com.atproto.repo.createRecord", "com.atproto.repo.uploadBlob"} {
+		s.echo.POST("/xrpc/"+nsid, ok, s.handleLegacySessionMiddleware, s.handleOauthSessionMiddleware)
+	}
+	for _, tc := range []struct {
+		name, lxm, target string
+		want              int
+	}{
+		{"token for the method", "com.atproto.repo.createRecord", "/xrpc/com.atproto.repo.createRecord", 400},
+		{"lxm smuggled in the query", "app.bsky.actor.getProfile", "/xrpc/com.atproto.repo.createRecord?x=/app.bsky.actor.getProfile", 400},
+		{"uploadBlob", "com.atproto.repo.uploadBlob", "/xrpc/com.atproto.repo.uploadBlob", 204},
+		{"uploadBlob with another lxm", "app.bsky.actor.getProfile", "/xrpc/com.atproto.repo.uploadBlob?x=/app.bsky.actor.getProfile", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tok := mintServiceAuthToken(t, account.SigningKey, account.Did, testDid, tc.lxm, time.Now().Add(time.Minute))
+			r := httptest.NewRequest("POST", tc.target, strings.NewReader("{}"))
+			r.Header.Set("Authorization", "Bearer "+tok)
+			r.Header.Set("Content-Type", "image/png")
+			w := httptest.NewRecorder()
+			s.echo.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("status %d, want %d: %s", w.Code, tc.want, w.Body)
+			}
+		})
 	}
 }
