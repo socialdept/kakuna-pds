@@ -112,6 +112,27 @@ func TestKakunaAppPasswords(t *testing.T) {
 	if code, res := call(http.MethodGet, "/xrpc/com.atproto.server.getServiceAuth?aud=did:web:chat.test&lxm=chat.bsky.convo.listConvos", appAccess, ""); code != 400 {
 		t.Fatalf("getServiceAuth for chat from the app password session: %d %v", code, res)
 	}
+	if code, res := call(http.MethodGet, "/xrpc/com.atproto.server.getServiceAuth?aud=did:web:chat.test&lxm=Chat.Bsky.convo.listConvos", appAccess, ""); code != 400 {
+		t.Fatalf("getServiceAuth for chat in another case from the app password session: %d %v", code, res)
+	}
+	if code, res := call(http.MethodGet, "/xrpc/chat.bsky.convo.listConvos", appAccess, ""); code != 400 || res["message"] != "Bad token method" {
+		t.Fatalf("chat through the proxy from the app password session: %d %v", code, res)
+	}
+
+	code, privileged := call(http.MethodPost, "/xrpc/com.atproto.server.createAppPassword", full, `{"name":"chat","privileged":true}`)
+	if code != 200 {
+		t.Fatalf("createAppPassword privileged: %d %v", code, privileged)
+	}
+	code, priv := signIn(privileged["password"].(string))
+	if code != 200 {
+		t.Fatalf("createSession with the privileged app password: %d %v", code, priv)
+	}
+	if _, res := call(http.MethodGet, "/xrpc/chat.bsky.convo.listConvos", priv["accessJwt"].(string), ""); res["message"] == "Bad token method" {
+		t.Fatal("a privileged app password was refused chat")
+	}
+	if code, res := call(http.MethodPost, "/xrpc/com.atproto.server.revokeAppPassword", full, `{"name":"chat"}`); code != 200 {
+		t.Fatalf("revokeAppPassword privileged: %d %v", code, res)
+	}
 
 	code, refreshed := call(http.MethodPost, "/xrpc/com.atproto.server.refreshSession", appRefresh, "")
 	if code != 200 {

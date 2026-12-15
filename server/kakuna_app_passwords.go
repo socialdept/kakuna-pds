@@ -93,12 +93,26 @@ func (s *Server) kakunaAuthorizeAppPassword(e echo.Context, kind credentialKind)
 	if kakunaAccessFullMethods[nsid] {
 		return true, kakunaBadTokenScope(e)
 	}
-	if nsid == "com.atproto.server.getServiceAuth" && scope == kakunaScopeAppPass {
-		if lxm := e.QueryParam("lxm"); strings.HasPrefix(lxm, "chat.bsky.") || lxm == "com.atproto.server.createAccount" {
+	if scope != kakunaScopeAppPass {
+		return false, nil
+	}
+	// Proxied calls, chat among them, come through here under their own NSID.
+	if kakunaPrivilegedMethod(nsid) {
+		return true, e.JSON(400, map[string]string{"error": "InvalidToken", "message": "Bad token method"})
+	}
+	if nsid == "com.atproto.server.getServiceAuth" {
+		if lxm := e.QueryParam("lxm"); kakunaPrivilegedMethod(lxm) {
 			return true, e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "insufficient access to request a service auth token for the following method: " + lxm})
 		}
 	}
 	return false, nil
+}
+
+// kakunaPrivilegedMethod is the reference's isPrivilegedMethod: chat and createAccount need a privileged app password.
+// NSIDs are compared without case, as the reference does.
+func kakunaPrivilegedMethod(nsid string) bool {
+	nsid = strings.ToLower(nsid)
+	return strings.HasPrefix(nsid, "chat.bsky.") || nsid == "com.atproto.server.createaccount"
 }
 
 func kakunaBadTokenScope(e echo.Context) error {
