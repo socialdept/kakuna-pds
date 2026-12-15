@@ -194,6 +194,9 @@ func (s *Server) kakunaPrepareSecret(ch *kakunaSecretsChange, k, v string) (bool
 		if s.plcClient == nil {
 			return true, fmt.Errorf("%s cannot be changed: there is no PLC client", k)
 		}
+		if os.Getenv(kakunaRotationKeySetting) != "" {
+			return true, fmt.Errorf("%s cannot be changed: the rotation key comes from %s, which is read at startup", k, kakunaRotationKeySetting)
+		}
 		key, err := os.ReadFile(v)
 		if err != nil {
 			return true, fmt.Errorf("%s: the key file cannot be read: %w", k, err)

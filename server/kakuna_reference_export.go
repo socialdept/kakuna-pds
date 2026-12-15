@@ -737,7 +737,7 @@ func (e *kakunaExporter) sequencer() error {
 // env writes pds.env with the reference's names for the settings the export knows. The JWT secret is new, since the
 // reference signs sessions differently, so everyone signs in again.
 func (e *kakunaExporter) env() error {
-	key, err := os.ReadFile(e.x.RotationKeyPath)
+	key, err := kakunaRotationKey(e.x.RotationKeyPath)
 	if err != nil {
 		return fmt.Errorf("reading the rotation key: %w", err)
 	}

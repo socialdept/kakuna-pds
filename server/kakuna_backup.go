@@ -2,6 +2,7 @@ package server
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -174,6 +175,16 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 
 	var missing []string
 	for _, k := range kakunaBackupKeys {
+		if setting, ok := kakunaKeyFromSetting(getenv, k.name); ok {
+			key, err := kakunaKey(getenv, setting, "")
+			if err != nil {
+				return fail(err)
+			}
+			if err := kakunaZipAdd(zw, dir, k.name, bytes.NewReader(key), password); err != nil {
+				return fail(err)
+			}
+			continue
+		}
 		src := strings.TrimSpace(getenv(k.env))
 		if src == "" {
 			missing = append(missing, k.name)

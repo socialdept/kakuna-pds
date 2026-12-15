@@ -96,6 +96,8 @@ var kakunaBackup = &cli.Command{
 			"COCOON_ROTATION_KEY_PATH": cmd.String("rotation-key-path"),
 			"COCOON_JWK_PATH":          cmd.String("jwk-path"),
 			"KAKUNA_BACKUP_PASSWORD":   cmd.String("password"),
+			"KAKUNA_ROTATION_KEY_HEX":  os.Getenv("KAKUNA_ROTATION_KEY_HEX"),
+			"KAKUNA_JWK":               os.Getenv("KAKUNA_JWK"),
 		}
 		getenv := func(k string) string { return settings[k] }
 		return server.KakunaBackupToFile(cmd.Context, kakunaSourceDatabase(cmd), getenv, cmd.String("out"), os.Stdout)

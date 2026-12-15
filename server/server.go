@@ -501,7 +501,7 @@ func New(args *Args) (*Server, error) {
 	}
 	dbw := db.NewDB(gdb)
 
-	rkbytes, err := os.ReadFile(args.RotationKeyPath)
+	rkbytes, err := kakunaRotationKey(args.RotationKeyPath) // kakuna
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +518,7 @@ func New(args *Args) (*Server, error) {
 		return nil, err
 	}
 
-	jwkbytes, err := os.ReadFile(args.JwkPath)
+	jwkbytes, err := kakunaJwk(args.JwkPath) // kakuna
 	if err != nil {
 		return nil, err
 	}

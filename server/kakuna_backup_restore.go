@@ -78,6 +78,18 @@ func KakunaRestoreBackup(ctx context.Context, r KakunaBackupRestore, logger *slo
 		if err := kakunaZipExtract(f, r.Password, &buf); err != nil {
 			return fmt.Errorf("%s: %w", k.name, err)
 		}
+		if setting, ok := kakunaKeyFromSetting(os.Getenv, k.name); ok {
+			// A key from a setting cannot be written back, so the backup's key has to be the same one.
+			key, err := kakunaKey(os.Getenv, setting, "")
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(key, buf.Bytes()) {
+				return fmt.Errorf("%s holds a different key than the backup's %s. Set it to the backup's key to restore it", setting, k.name)
+			}
+			fmt.Fprintf(out, "%s holds the backup's %s.\n", setting, k.name)
+			continue
+		}
 		if k.path == "" {
 			return fmt.Errorf("the backup holds %s, and its path setting is empty", k.name)
 		}

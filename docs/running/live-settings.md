@@ -35,7 +35,7 @@ Any other name is refused. The rest are read once at startup and need a restart.
 
 | Setting | Note |
 | --- | --- |
-| `COCOON_ROTATION_KEY_PATH` | The PLC rotation key file is read again, even when the path is the same. Write the new key to the volume, add it to each account's rotation keys, then send the path. A file that is missing or does not hold a secp256k1 private key is refused, and the PDS keeps using the old key. |
+| `COCOON_ROTATION_KEY_PATH` | The PLC rotation key file is read again, even when the path is the same. Write the new key to the volume, add it to each account's rotation keys, then send the path. A file that is missing or does not hold a secp256k1 private key is refused, and the PDS keeps using the old key. Refused while `KAKUNA_ROTATION_KEY_HEX` is set, since that key is read at startup. |
 | `COCOON_ADMIN_PASSWORD` | The old password is still accepted for 1 minute, which covers admin calls already sent with it. |
 | `COCOON_SESSION_SECRET` | New sessions are signed with the new secret. Sessions signed with the old one are still read for 10 minutes, so a sign-in or OAuth approval in progress can finish. After that, everyone signed in to the account pages with the old secret has to sign in again. |
 | `COCOON_S3_ACCESS_KEY`, `COCOON_S3_SECRET_KEY` | The next blob upload, blob read, backup or blob sweep uses them. Neither can be empty while S3 backups or the S3 blobstore are on. The bucket, region and endpoint need a restart. |

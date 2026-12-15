@@ -6,6 +6,7 @@ while the PDS runs. See [Live settings](../running/live-settings.md).
 
 | Variable | Purpose |
 | --- | --- |
+| `KAKUNA_ROTATION_KEY_HEX`, `KAKUNA_JWK` | The rotation key as hex and the JWK as JSON, in place of the key files. See [Keys as settings](../storage/keys.md#keys-as-settings). |
 | `KAKUNA_BACKUP_PASSWORD` | Encrypts each S3 backup with this password (AES-256). Unset, backups are not encrypted. See [Backups and restore](../storage/backups.md). |
 | `KAKUNA_STATE_DIR` | Where the PDS keeps `nonce.secret` and `last-backup.txt`. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See [Keys and state files](../storage/keys.md). |
 | `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See [Startup and shutdown](../running/startup-and-shutdown.md). |
@@ -37,7 +38,7 @@ paths and the database for the container. See [Installation](installation.md).
 | `COCOON_CONTACT_EMAIL` | The contact address `describeServer` answers. The compose files also give it to Caddy for its certificates. |
 | `COCOON_ADMIN_PASSWORD` | The password of the admin methods, sent as the `admin` user with HTTP basic auth. |
 | `COCOON_SESSION_SECRET` | Signs the sessions of the sign-in and account pages. |
-| `COCOON_ROTATION_KEY_PATH`, `COCOON_JWK_PATH` | The PLC rotation key and the JWK files. See [Keys and state files](../storage/keys.md). |
+| `COCOON_ROTATION_KEY_PATH`, `COCOON_JWK_PATH` | The PLC rotation key and the JWK files. `KAKUNA_ROTATION_KEY_HEX` and `KAKUNA_JWK` can take their place. See [Keys and state files](../storage/keys.md). |
 | `COCOON_ADDR` | Where the PDS listens. Defaults to `:8080`. A value starting with `unix:` listens on that Unix socket in place of TCP. |
 | `METRICS_LISTEN_ADDRESS` | Where the metrics and the pprof profiler listen. Defaults to `0.0.0.0:6009`. See [Monitoring](../running/monitoring.md#metrics). |
 | `COCOON_DB_TYPE` | `sqlite`, the default, or `postgres`. |
