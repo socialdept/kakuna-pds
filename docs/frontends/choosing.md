@@ -31,11 +31,10 @@ frontend](contract.md#kakunas-additions).
 
 ## Serving your own build
 
-Fork the starter kit or write a frontend from scratch, build it, and put the output in an image built from kakuna's
-(`kakuna:latest` is the tag `compose.yaml` builds):
+Fork the starter kit or write a frontend from scratch, build it, and put the output in an image built from kakuna's:
 
 ```dockerfile
-FROM kakuna
+FROM ghcr.io/socialdept/kakuna-pds:0.1
 COPY dist /opt/my-frontend
 ENV KAKUNA_FRONTEND=/opt/my-frontend
 ```

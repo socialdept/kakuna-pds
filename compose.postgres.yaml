@@ -1,14 +1,13 @@
 # kakuna with PostgreSQL. Set POSTGRES_PASSWORD in .env as well as the required settings, then run
-# `docker compose -f compose.postgres.yaml up -d`. The image is built here from this checkout and never pulled.
+# `docker compose -f compose.postgres.yaml up -d`. The image is chosen as in compose.yaml.
 # POSTGRES_USER and POSTGRES_DB default to kakuna. A database made with Cocoon's docker-compose.postgres.yaml uses
 # cocoon for both, so set them to cocoon in .env to keep using it.
 
 x-kakuna: &kakuna
+  image: ghcr.io/socialdept/kakuna-pds:${KAKUNA_VERSION:-0.1}
   build:
     context: .
     dockerfile: kakuna.Dockerfile
-  image: kakuna:latest
-  pull_policy: build
   env_file:
     - path: .env
       required: false

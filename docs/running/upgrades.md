@@ -5,8 +5,9 @@ To upgrade a PDS:
 1. Stop it (`docker compose stop kakuna`).
 2. Copy the data directory: the database with its `-wal` and `-shm` files, and the key files. With PostgreSQL, take a
    `pg_dump`.
-3. Update the checkout to the new version (`git pull`, or `git checkout` of a release tag), then start it with
-   `docker compose up -d`, which builds the image from the checkout.
+3. Update the checkout to the new release (`git checkout` of its tag), so the compose files match it. Pull the image
+   and start it with `docker compose pull kakuna` and `docker compose up -d`. To move to another minor version, set
+   `KAKUNA_VERSION` in `.env` first. See [Choosing the image](../getting-started/installation.md#choosing-the-image).
 4. Check that `/xrpc/_health` answers 200 and that the log shows no migration error.
 
 kakuna refuses to start when a migration fails, so a failed upgrade shows as a PDS that does not come up, with the

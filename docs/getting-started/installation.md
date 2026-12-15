@@ -8,14 +8,29 @@ required settings (`COCOON_DID`, `COCOON_HOSTNAME`, `COCOON_CONTACT_EMAIL`, `COC
 docker compose up -d
 ```
 
-`compose.yaml` builds the `kakuna` image from the checkout and runs it with SQLite, behind Caddy, which gets the TLS
-certificates. `init-keys` writes the rotation key and the JWK to `./keys`, readable by their owner only, and the
+`compose.yaml` runs kakuna's published image, `ghcr.io/socialdept/kakuna-pds`, with SQLite, behind Caddy, which gets
+the TLS certificates. `init-keys` writes the rotation key and the JWK to `./keys`, readable by their owner only, and the
 database goes in `./data`. A first invite code is written to `./keys/initial-invite-code.txt`.
 
-The image is always built from the checkout and never pulled, so `docker compose pull` only updates Caddy. A release
-tag (`v*`) also publishes the image as `ghcr.io/socialdept/kakuna-pds`, which the compose files do not use. The
-checkout also has Cocoon's `docker-compose.yaml`, which runs Cocoon's published image. Compose reads `compose.yaml`
-first, so a plain `docker compose` command uses kakuna's file.
+## Choosing the image
+
+Each release tag publishes the image for amd64 and arm64. A release such as `v0.1.2` is published as `0.1.2`, `0.1`
+and `latest`. A prerelease such as `v0.2.0-beta.1` is published only as `0.2.0-beta.1`. The compose files run `0.1`
+by default, the newest 0.1 release. Set `KAKUNA_VERSION` in `.env` to run another:
+
+```sh
+KAKUNA_VERSION=0.1.0
+```
+
+To run a build of the checkout instead, such as a branch with an unreleased fix, build it in place of the published
+image:
+
+```sh
+docker compose up -d --build
+```
+
+The checkout also has Cocoon's `docker-compose.yaml`, which runs Cocoon's published image. Compose reads
+`compose.yaml` first, so a plain `docker compose` command uses kakuna's file.
 
 ## What the compose file sets
 

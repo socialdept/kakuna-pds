@@ -1,13 +1,12 @@
 # kakuna with SQLite. Copy .env.example to .env, fill in the required settings, then run `docker compose up -d`.
-# Compose reads this file before Cocoon's docker-compose.yaml. The image is built here from this checkout and never
-# pulled, so `docker compose pull` cannot replace kakuna with another image.
+# Compose reads this file before Cocoon's docker-compose.yaml. It runs the published image, by default the newest 0.1
+# release. KAKUNA_VERSION in .env picks another, and `docker compose up -d --build` builds it from this checkout instead.
 
 x-kakuna: &kakuna
+  image: ghcr.io/socialdept/kakuna-pds:${KAKUNA_VERSION:-0.1}
   build:
     context: .
     dockerfile: kakuna.Dockerfile
-  image: kakuna:latest
-  pull_policy: build
   env_file:
     - path: .env
       required: false
