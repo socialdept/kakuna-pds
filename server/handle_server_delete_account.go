@@ -53,7 +53,7 @@ func (s *Server) handleServerDeleteAccount(e echo.Context) error {
 		return echo.NewHTTPError(400, "account not found")
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(urepo.Repo.Password), []byte(req.Password)); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(s.kakunaPasswordHash(ctx, urepo.Repo.Did, urepo.Repo.Password, req.Password)), []byte(req.Password)); err != nil { // kakuna: imported passwords
 		logger.Error("password mismatch", "error", err)
 		return echo.NewHTTPError(401, "Invalid did or password")
 	}

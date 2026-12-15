@@ -1,0 +1,47 @@
+name: kakuna-roundtrip
+
+# The network for kakuna's import and export round trip (roundtrip.sh): a PLC directory and the reference PDS at the
+# version the tools target, with its data directory on the host so the tools can read and write it. kakuna runs from
+# its own image in the same network. Plain HTTP between containers, no host ports except the PDSes'.
+
+services:
+  plc-db:
+    image: postgres:16.15-alpine3.24
+    environment: { POSTGRES_USER: plc, POSTGRES_DB: plc, POSTGRES_PASSWORD: plc }
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: { test: [CMD, pg_isready, -U, plc], interval: 2s, retries: 30 }
+
+  plc:
+    image: ghcr.io/ashex/atproto-containers/plc@sha256:81fbb967c6f703f21683589d74f230695282c22179c58424783d188402c61033
+    init: true
+    environment:
+      PORT: '2582'
+      ENABLE_MIGRATIONS: 'true'
+      DB_CREDS_JSON: '{"username":"plc","password":"plc","host":"plc-db","port":5432,"database":"plc"}'
+      DB_MIGRATE_CREDS_JSON: '{"username":"plc","password":"plc","host":"plc-db","port":5432,"database":"plc"}'
+    # kakuna runs from the host in the round trip, so the PLC is published on loopback for it.
+    ports: ['127.0.0.1:${ROUNDTRIP_PLC_PORT:-2582}:2582']
+    depends_on: { plc-db: { condition: service_healthy } }
+
+  reference:
+    image: ghcr.io/bluesky-social/pds:0.4.600@sha256:56a265473c54e76aa69902f73a6ec6eb44d90b49a40526a725bcf69ec3e22f93
+    profiles: [reference]
+    init: true
+    hostname: pds.roundtrip.test
+    networks: { default: { aliases: [pds.roundtrip.test] } }
+    ports: ['127.0.0.1:${ROUNDTRIP_REFERENCE_PORT:-2583}:3000']
+    volumes: ['${ROUNDTRIP_DATA:?}:/data']
+    env_file: ['${ROUNDTRIP_DATA:?}/pds.env']
+    environment:
+      LOG_LEVEL: warn
+      PDS_PORT: '3000'
+      PDS_DID_PLC_URL: http://plc:2582
+      PDS_DATA_DIRECTORY: /data
+      PDS_BLOBSTORE_DISK_LOCATION: /data/blocks
+      PDS_DEV_MODE: 'true'
+      PDS_DISABLE_SSRF_PROTECTION: 'true'
+      PDS_RATE_LIMITS_ENABLED: 'false'
+      PDS_INVITE_REQUIRED: 'false'
+      PDS_BSKY_APP_VIEW_URL: https://appview.roundtrip.test
+      PDS_BSKY_APP_VIEW_DID: did:web:appview.roundtrip.test
+    depends_on: { plc: { condition: service_started } }

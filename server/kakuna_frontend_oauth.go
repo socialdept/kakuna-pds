@@ -148,7 +148,7 @@ func (s *Server) kakunaAPISignIn(r *kakunaAPIRequest) (any, error) {
 		}
 		return nil, err
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(repo.Password), []byte(in.Password)); err != nil {
+	if err := s.kakunaComparePassword(ctx, repo.Repo.Did, repo.Password, in.Password); err != nil {
 		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 			return nil, errKakunaInvalidCredentials
 		}

@@ -40,7 +40,7 @@ func kakunaHashPasswordWithSalt(password, salt string) (string, error) {
 // when the account has no row or the row was made for another password. A sign-in with an app password is skipped.
 // Failures are logged and never fail the request.
 func (s *Server) kakunaRememberPassword(ctx context.Context, did, bcryptHash, password string) {
-	if kakunaAppPasswordFrom(ctx) != nil || did == "" || bcryptHash == "" {
+	if kakunaAppPasswordFrom(ctx) != nil || did == "" || bcryptHash == "" || bcryptHash == kakunaImportedPassword {
 		return
 	}
 	var current models.KakunaAccountPassword

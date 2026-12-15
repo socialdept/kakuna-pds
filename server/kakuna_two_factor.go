@@ -14,7 +14,6 @@ import (
 	"github.com/haileyok/cocoon/models"
 	"github.com/labstack/echo/v4"
 	qrcode "github.com/skip2/go-qrcode"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // Authenticator apps, YubiKeys and backup codes for kakuna's own account pages, as garden.kakuna.account.* methods
@@ -366,7 +365,7 @@ func (s *Server) kakunaAddYubiKey(r *kakunaAPIRequest) (any, error) {
 	if hasYubiKeyWithPublicID(creds, publicID) {
 		return nil, alreadyAdded
 	}
-	if bcrypt.CompareHashAndPassword([]byte(repo.Password), []byte(in.Password)) != nil {
+	if s.kakunaComparePassword(ctx, repo.Repo.Did, repo.Password, in.Password) != nil {
 		return nil, kakunaTwoFactorRefusal("Password is incorrect.")
 	}
 	ok, err := s.yubiCloud.Verify(ctx, token)

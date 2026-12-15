@@ -310,7 +310,7 @@ func (s *Server) handleAccountSigninPost(e echo.Context) error {
 		return back("Something went wrong. Please try again.")
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(repo.Password), []byte(req.Password)); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(s.kakunaPasswordHash(ctx, repo.Repo.Did, repo.Password, req.Password)), []byte(req.Password)); err != nil { // kakuna: imported passwords
 		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 			return back("Handle or password is incorrect.")
 		}

@@ -235,7 +235,7 @@ func main() {
 			runRecommitRepos,
 			runGcRepos,
 			runCreateAgent,
-			kakunaMoveDatabase, // kakuna: move between SQLite and PostgreSQL
+			kakunaMoveDatabase, kakunaExport, kakunaImport, kakunaBackup, // kakuna: move between databases, to and from the reference PDS, and back up to a file
 		},
 		ErrWriter: os.Stdout,
 		Version:   Version,

@@ -32,7 +32,8 @@ The docs are grouped by area, and each group has an index of its own:
 - **[Running a PDS](running/README.md)**: [Startup and shutdown](running/startup-and-shutdown.md),
   [Monitoring](running/monitoring.md), [Live settings](running/live-settings.md), [Upgrades](running/upgrades.md)
 - **[Data](storage/README.md)**: [Backups and restore](storage/backups.md), [Keys and state files](storage/keys.md),
-  [Moving between SQLite and PostgreSQL](storage/moving-databases.md), [Disk space](storage/disk-space.md)
+  [Moving between SQLite and PostgreSQL](storage/moving-databases.md),
+  [Moving to and from the reference PDS](storage/reference-pds.md), [Disk space](storage/disk-space.md)
 - **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md)
 - **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md)
 - **[Frontends](frontends/README.md)**: [Choosing a frontend](frontends/choosing.md),

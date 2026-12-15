@@ -88,7 +88,7 @@ func (s *Server) handleCreateSession(e echo.Context) error {
 		return helpers.ServerError(e, nil)
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(repo.Password), []byte(req.Password)); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(s.kakunaPasswordHash(ctx, repo.Repo.Did, repo.Password, req.Password)), []byte(req.Password)); err != nil { // kakuna: imported passwords
 		if err != bcrypt.ErrMismatchedHashAndPassword {
 			logger.Error("erorr comparing hash and password", "error", err)
 		}

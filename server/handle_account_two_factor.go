@@ -54,7 +54,7 @@ func credentialName(name, fallback string) string {
 // has an authenticator or YubiKey, a current code from one of them. It
 // returns a message for the user when the check fails.
 func (s *Server) authorizeTwoFactorChange(ctx context.Context, repo *models.RepoActor, creds []models.TwoFactorCredential, password, currentCode string) (string, error) {
-	if bcrypt.CompareHashAndPassword([]byte(repo.Password), []byte(password)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(s.kakunaPasswordHash(ctx, repo.Repo.Did, repo.Password, password)), []byte(password)) != nil { // kakuna: imported passwords
 		return "Password is incorrect.", nil
 	}
 	emailOnly := len(creds) == 0 && repo.TwoFactorType != models.TwoFactorTypeNone
@@ -388,7 +388,7 @@ func (s *Server) addYubiCloudKey(e echo.Context, sess *sessions.Session, repo *m
 	// tap, since each tap is spent once Yubico sees it but is the cheapest
 	// thing to redo; then the current code, which may be a single-use backup
 	// code (authorizeTwoFactorChange repeats the password check, harmlessly).
-	if bcrypt.CompareHashAndPassword([]byte(repo.Password), []byte(req.Password)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(s.kakunaPasswordHash(ctx, repo.Repo.Did, repo.Password, req.Password)), []byte(req.Password)) != nil { // kakuna: imported passwords
 		return s.renderYubiKeySetup(e, http.StatusBadRequest, repo, hasCreds, "Password is incorrect.", nil)
 	}
 	ok, err := s.yubiCloud.Verify(ctx, token)

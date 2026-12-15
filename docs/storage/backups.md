@@ -39,34 +39,54 @@ A failed backup is logged and counted in `kakuna_backup_failures_total`. When th
 `last-backup.txt`, exported as `kakuna_backup_last_success_timestamp_seconds`, and reported by `/xrpc/_health`, which
 marks it stale after 2 hours. See [Monitoring](../running/monitoring.md).
 
+## Backing up to a file
+
+`cocoon backup --out <backup.zip>` writes the same zip to a file, with the PDS's own settings, while the PDS runs or
+not. It encrypts with `--password` or `KAKUNA_BACKUP_PASSWORD`, and replaces the file only once the new zip is
+complete. It needs no S3 settings, so it also suits a backup taken by cron or before an upgrade.
+
+```sh
+docker compose exec cocoon /cocoon backup --out /data/cocoon/backup.zip
+```
+
 ## Restoring
 
-### SQLite
+`cocoon import --from <backup.zip>` restores a backup into the PDS's database, which must be empty, and writes the
+key files to `COCOON_ROTATION_KEY_PATH` and `COCOON_JWK_PATH`. The PDS has to be stopped while it runs.
 
-1. Stop the PDS.
-2. Unpack the zip, with the password if it has one.
-3. Copy `cocoon.db` to `COCOON_DB_NAME`, and delete the `-wal` and `-shm` files beside it.
-4. Copy `rotation.key` and `jwk.key` to their paths, readable by their owner only.
-5. Start the PDS and check `/xrpc/_health`.
+| Backup | Restores into |
+| --- | --- |
+| `cocoon.db` | SQLite or PostgreSQL. It is copied table by table, as [move-database](moving-databases.md) does |
+| `cocoon.dump` | PostgreSQL only, with the `pg_restore` of the server's version from the kakuna image. The database must have no tables. Restore it into PostgreSQL first, then use move-database to reach SQLite |
 
-### PostgreSQL
+An encrypted backup takes its password from `--password` or `KAKUNA_BACKUP_PASSWORD`. The import refuses to run, and
+writes nothing, when:
 
-1. Stop the PDS (`docker compose -f compose.postgres.yaml stop kakuna`).
-2. Unpack the zip, with the password if it has one, and copy `rotation.key` and `jwk.key` to their paths.
-3. Restore `cocoon.dump` into an empty database with the `pg_restore` of the server's version, from the kakuna image.
-   For PostgreSQL 16, with the dump in `./restore`:
+- the password is wrong, or an entry fails its authentication check
+- a key path already holds a different key than the backup's. A key that matches is left as it is
+- the database has rows in any table, or, for `cocoon.dump`, any table at all
+
+The compose files mount the key files read-only, so the restore writes them through a mount of `./keys`. With the
+backup at `./data/backup.zip`:
+
+1. Stop the PDS: `docker compose stop kakuna`. On PostgreSQL, use `-f compose.postgres.yaml` in each command.
+2. Move the old database aside, or create a new PostgreSQL database. On SQLite, move `./data/cocoon.db` with its
+   `-wal` and `-shm` files. Move the old key files aside too, unless they are the backup's.
+3. Restore:
 
    ```sh
-   docker compose -f compose.postgres.yaml run --rm -v ./restore:/restore --entrypoint sh kakuna -c \
-     '/usr/lib/postgresql/16/bin/pg_restore --no-owner --no-privileges --exit-on-error \
-     --dbname="$COCOON_DATABASE_URL" /restore/cocoon.dump'
+   docker compose run --rm --no-deps -v ./keys:/restore-keys --entrypoint /cocoon kakuna \
+     --rotation-key-path /restore-keys/rotation.key --jwk-path /restore-keys/jwk.key \
+     import --from /data/cocoon/backup.zip
    ```
 
-   An empty database is a new one, or the old one after `DROP DATABASE` and `CREATE DATABASE`.
 4. Start the PDS and check `/xrpc/_health`.
 
-Tests (`TestKakunaBackupRestores`, and `TestKakunaBackupRestoresPostgres` against a live server) back up, restore into
-an empty database and check that the repo export and its blob match.
+The import also reads a reference PDS's data directory, see [Moving to and from the reference PDS](reference-pds.md).
+
+Tests (`TestKakunaRestoreBackup`, and `TestKakunaRestoreBackupPostgres` against a live server) back up, restore with
+and without a password and check the account and the key files. `TestKakunaRestoreBackupRefuses` covers each refusal.
+`TestKakunaBackupRestores` and `TestKakunaBackupRestoresPostgres` check that the repo export and its blob match.
 
 ## What is not in the zip
 
