@@ -162,3 +162,23 @@ func TestKakunaMailWebhookFromEnv(t *testing.T) {
 		t.Fatalf("set: got %+v, %v", w, err)
 	}
 }
+
+// An account whose email was stored with capitals, before addresses were lowercased, still gets its DID in the
+// webhook when a mail goes to the address in another case.
+func TestKakunaMailWebhookFindsTheAccountInAnyCase(t *testing.T) {
+	s := newTestServer(t)
+	acct := s.createTestAccount(t, "alice.pds.test")
+	if err := s.db.Exec(t.Context(), "UPDATE repos SET email = ? WHERE did = ?", nil, "Alice@Example.com", acct.Did).Error; err != nil {
+		t.Fatal(err)
+	}
+	srv, got := newMailWebhookServer(t, http.StatusNoContent)
+	s.kakunaUseMailWebhook(&kakunaMailWebhook{url: srv.URL, secret: []byte("x"), client: srv.Client()})
+	t.Cleanup(func() { s.kakunaUseMailWebhook(nil) })
+
+	if err := s.sendWelcomeMail("alice@example.com", acct.Handle); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || (*got)[0].event.Did != acct.Did {
+		t.Fatalf("the webhook did not name the account: %+v", *got)
+	}
+}

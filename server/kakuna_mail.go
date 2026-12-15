@@ -128,7 +128,7 @@ func (s *Server) kakunaPostMail(ev kakunaMailEvent) (handled bool, err error) {
 	ev.Hostname = s.config.Hostname
 	email := ev.To
 	var did string
-	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE email = ?", nil, email).Scan(&did).Error; err == nil {
+	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE LOWER(email) = LOWER(?) LIMIT 1", nil, email).Scan(&did).Error; err == nil {
 		ev.Did = did
 	}
 
