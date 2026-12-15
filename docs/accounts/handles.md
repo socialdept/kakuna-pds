@@ -10,8 +10,8 @@ The list is the reference PDS's own, about a thousand names: atproto and service
 built into the binary. Updating the list requires a full rebuild.
 
 The check runs on `com.atproto.server.createAccount` and `com.atproto.identity.updateHandle`. An admin's
-`com.atproto.admin.updateAccountHandle` goes through the same check, so a reserved name cannot be given to an account
-at all.
+`com.atproto.admin.updateAccountHandle` skips it, as in the reference PDS, so an admin can give a reserved name to an
+account. The length and character checks still apply.
 
 Handles on other domains, which the account proves through DNS or `/.well-known/atproto-did`, are not checked against
 the list.

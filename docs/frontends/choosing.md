@@ -12,7 +12,8 @@ The routes, the API behind the pages and their safety checks stay the same which
 
 With any value other than `cocoon`, the authorize page handles the OAuth `prompt` parameter as the reference does:
 `none`, `login`, `consent`, `select_account` and `create`. A public client, one that does not authenticate to the PDS,
-is asked for consent on every request and cannot use `prompt=none`. Cocoon's pages ignore `prompt`.
+is asked for consent on every request and cannot use `prompt=none`. Cocoon's pages ignore `prompt`, and the server
+metadata leaves out `prompt_values_supported` while they are in use.
 
 ## The reference pages
 

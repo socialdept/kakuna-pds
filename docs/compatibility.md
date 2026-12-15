@@ -7,7 +7,7 @@ listed here so an operator moving clients or apps from Cocoon knows what changed
 
 - A `private_key_jwt` client assertion works once. A second use of the same `jti` by the same client is refused.
   Assertions are remembered in memory until they expire, so a restart forgets them.
-- A missing, malformed or wrongly signed client assertion is answered 400 `invalid_client` at `/oauth/par`.
+- A missing, malformed or wrongly signed client assertion is answered 400 `invalid_client` at `/oauth/par` and `/oauth/token`.
 - A client assertion needs `iss` set to the client ID and an `aud` that names the PDS.
 - A DPoP proof signed with the client assertion key is refused.
 - The `plain` PKCE method is refused, at `/oauth/par` and on authorize requests made without it (400

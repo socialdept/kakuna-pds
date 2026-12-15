@@ -45,6 +45,7 @@ password only.
 | `com.atproto.admin.deleteAccount` | admin |
 | `garden.kakuna.admin.getSettings`, `updateSettings` | admin, see [Live settings](../running/live-settings.md) |
 
-`updateAccountHandle` runs the same checks as `com.atproto.identity.updateHandle`, reserved names included.
+`updateAccountHandle` runs the same checks as `com.atproto.identity.updateHandle`, except that it allows
+[reserved names](../accounts/handles.md#reserved-names), as the reference PDS does.
 `updateAccountEmail` stores the address in lowercase, marks it unconfirmed, clears every email code sent to the old
 address and turns off the email sign-in code.
