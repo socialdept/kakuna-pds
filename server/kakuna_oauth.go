@@ -6,7 +6,7 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// kakunaClientAuthError answers a failed client authentication at PAR. A bad client assertion is 400 invalid_client,
+// kakunaClientAuthError answers a failed client authentication at PAR and the token endpoint. A bad client assertion is 400 invalid_client,
 // as RFC 6749 section 5.2 names it. Any other failure, such as metadata that cannot be fetched, is answered as before.
 func kakunaClientAuthError(e echo.Context, err error) error {
 	if provider.KakunaIsInvalidClient(err) {

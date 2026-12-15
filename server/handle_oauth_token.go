@@ -73,7 +73,7 @@ func (s *Server) handleOauthToken(e echo.Context) error {
 	})
 	if err != nil {
 		logger.Error("error authenticating client", "client_id", req.ClientID, "error", err)
-		return helpers.InputError(e, to.StringPtr(err.Error()))
+		return kakunaClientAuthError(e, err) // kakuna
 	}
 
 	// TODO: this should come from an oauth provier config

@@ -701,3 +701,22 @@ func TestOauthTokenRefusesDpopSignedWithAssertionKey(t *testing.T) {
 		t.Fatalf("a DPoP proof signed with the client assertion key: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// A bad client assertion at the token endpoint is answered invalid_client, as at PAR and in the reference.
+func TestOauthTokenBadClientAssertionIsInvalidClient(t *testing.T) {
+	s, account := endpointTestServer(t)
+	auth, form := authorizationCodeFixture(t, s, account)
+	auth.ClientAuth = confidentialClientFixture(t, s, form, []string{"authorization_code"})
+	auth.ClientId = form.Get("client_id")
+	auth.Parameters.RedirectURI = "https://example.com/callback"
+	form.Set("redirect_uri", auth.Parameters.RedirectURI)
+	if err := s.db.Create(t.Context(), &auth, nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	form.Set("client_assertion", "not-a-jwt")
+	w := httptest.NewRecorder()
+	s.echo.ServeHTTP(w, authorizationCodeRequest(t, s, form))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), `"error":"invalid_client"`) {
+		t.Fatalf("a bad client assertion: %d %s", w.Code, w.Body.String())
+	}
+}
