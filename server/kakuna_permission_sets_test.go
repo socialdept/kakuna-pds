@@ -30,6 +30,8 @@ func TestKakunaBoundPermissionSet(t *testing.T) {
 		perm("rpc", []string{"com.example.perms.fixed"}, "did:web:svc.example#x", false),
 		perm("rpc", []string{"com.example.perms.noaud"}, "", false),
 		perm("rpc", []string{"com.example.other.ping"}, "", true),
+		perm("repo", []string{"com.example.perms.x transition:generic"}, "", false),
+		perm("rpc", []string{"com.example.perms.y?aud=*"}, "*", false),
 	}}
 	names := func(ps *lexicon.SchemaPermissionSet) []string {
 		var out []string
@@ -50,6 +52,13 @@ func TestKakunaBoundPermissionSet(t *testing.T) {
 	want = []string{"repo:com.example.perms.note@", "repo:com.example.perms.feed.item@", "rpc:com.example.perms.any@*"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("without an aud:\n got %v\nwant %v", got, want)
+	}
+
+	for _, aud := range []string{"did:web:svc.example transition:generic", "did:web:svc.example#x identity:*", "did:web:svc.example#x?y=z", "not-a-did"} {
+		got = names(kakunaBoundPermissionSet(nsid, aud, set))
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("with the aud %q:\n got %v\nwant %v", aud, got, want)
+		}
 	}
 
 	if set.Permissions[6].Audience != "" {

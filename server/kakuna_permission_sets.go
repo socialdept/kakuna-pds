@@ -2,6 +2,9 @@ package server
 
 import (
 	"strings"
+	"unicode"
+
+	"github.com/bluesky-social/indigo/atproto/syntax"
 
 	"github.com/bluesky-social/indigo/atproto/lexicon"
 )
@@ -28,7 +31,7 @@ func kakunaBoundPermissionSet(nsid, includeAud string, ps *lexicon.SchemaPermiss
 				continue
 			}
 			if perm.InheritAud && perm.Audience == "" {
-				if includeAud == "" {
+				if !kakunaIncludeAudOK(includeAud) {
 					continue
 				}
 				perm.Audience = includeAud
@@ -44,8 +47,19 @@ func kakunaBoundPermissionSet(nsid, includeAud string, ps *lexicon.SchemaPermiss
 	return &bounded
 }
 
+// kakunaIncludeAudOK reports whether an include: scope's aud is a DID with an optional service fragment, and so one
+// scope parameter. The granted scopes are joined with spaces, so an aud such as "did:web:x transition:generic" would
+// otherwise grant more.
+func kakunaIncludeAudOK(aud string) bool {
+	did, fragment, _ := strings.Cut(aud, "#")
+	if _, err := syntax.ParseDID(did); err != nil {
+		return false
+	}
+	return !strings.ContainsFunc(fragment, func(r rune) bool { return unicode.IsSpace(r) || r == '?' || r == '&' || r == '#' })
+}
+
 // kakunaAllUnderGroup reports whether every NSID is in the group of the set's NSID (everything before its last
-// segment) or one of its children. "*" never is.
+// segment) or one of its children. Each must be an NSID, so "*" never is.
 func kakunaAllUnderGroup(setNsid string, nsids []string) bool {
 	end := strings.LastIndex(setNsid, ".")
 	if end < 0 {
@@ -53,7 +67,7 @@ func kakunaAllUnderGroup(setNsid string, nsids []string) bool {
 	}
 	group := setNsid[:end+1]
 	for _, n := range nsids {
-		if n == "*" || len(n) <= len(group) || !strings.HasPrefix(n, group) {
+		if _, err := syntax.ParseNSID(n); err != nil || len(n) <= len(group) || !strings.HasPrefix(n, group) {
 			return false
 		}
 	}
