@@ -26,7 +26,8 @@ it. These rules keep the fork small enough to carry.
 7. **Upstream files stay as they are.** The README, AGENTS.md, `docs/agents.md`, `docs/spaces.md`, Cocoon's
    `docker-compose*.yaml` files, Caddyfiles and the root Dockerfile are upstream's. The fork's own material lives in new
    files: this one, `CLAUDE.md`, `.ditto.yml`, the operator docs under `docs/`, and how kakuna is built and deployed:
-   `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml` and `kakuna.Caddyfile`, plus its lexicons in
+   `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml`, `kakuna.Caddyfile` and the image workflow
+   `.github/workflows/kakuna-image.yml` (Cocoon's `docker-image.yml` runs only in Cocoon's repo), plus its lexicons in
    `lexicons-src` and the JSON it emits into `lexicons/garden`. The starter kit's pages live in their own repo,
    socialdept/kakuna-frontend, and the image builds them at the tag `FRONTEND_VERSION` names. A change upstream makes to
    its own Dockerfile or compose files is not picked up by kakuna's, so a sync checks them for anything kakuna's should
