@@ -49,7 +49,7 @@ wait_for() {
 }
 
 reference_on() {
-	export ROUNDTRIP_DATA="$1"
+	export ROUNDTRIP_DATA="$1" ROUNDTRIP_UID="$(id -u)" ROUNDTRIP_GID="$(id -g)"
 	compose --profile reference up -d --force-recreate reference
 	wait_for "$ref_url"
 }

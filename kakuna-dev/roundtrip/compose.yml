@@ -27,6 +27,8 @@ services:
     image: ghcr.io/bluesky-social/pds:0.4.600@sha256:56a265473c54e76aa69902f73a6ec6eb44d90b49a40526a725bcf69ec3e22f93
     profiles: [reference]
     init: true
+    # Runs as the user running the script, so kakuna can open the databases it writes. On Linux they would be root's.
+    user: '${ROUNDTRIP_UID:-0}:${ROUNDTRIP_GID:-0}'
     hostname: pds.roundtrip.test
     networks: { default: { aliases: [pds.roundtrip.test] } }
     ports: ['127.0.0.1:${ROUNDTRIP_REFERENCE_PORT:-2583}:3000']
