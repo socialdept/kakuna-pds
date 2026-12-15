@@ -20,5 +20,6 @@ func (s *Server) handleActorGetPreferences(e echo.Context) error {
 		}
 	}
 
+	kakunaFilterPreferences(e, prefs) // kakuna
 	return e.JSON(200, prefs)
 }

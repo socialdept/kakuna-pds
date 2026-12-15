@@ -18,6 +18,9 @@ func (s *Server) handleActorPutPreferences(e echo.Context) error {
 	if err := json.NewDecoder(e.Request().Body).Decode(&prefs); err != nil {
 		return err
 	}
+	if handled, err := s.kakunaPutPreferences(e, repo, prefs); handled { // kakuna
+		return err
+	}
 
 	b, err := json.Marshal(prefs)
 	if err != nil {
