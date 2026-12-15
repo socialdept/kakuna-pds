@@ -5,7 +5,7 @@ against the reference PDS's pages works on kakuna, and kakuna adds a few calls o
 [starter kit](https://github.com/socialdept/kakuna-frontend) is one frontend built this way, in Svelte, and the
 simplest place to start.
 
-The kit's [conformance suite](https://github.com/socialdept/kakuna-frontend/blob/main/conformance/README.md) runs any
+The kit's [conformance suite](https://github.com/socialdept/kakuna-frontend/blob/main/docs/testing/conformance.md) runs any
 build through every flow against a running kakuna, with a small driver for the build's own fields and buttons.
 
 ## The build
