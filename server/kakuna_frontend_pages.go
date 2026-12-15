@@ -345,3 +345,12 @@ func kakunaClientMetadataJSON(m any) map[string]any {
 	}
 	return out
 }
+
+// kakunaPromptValues lists the OAuth prompt values the authorize page handles, for the server metadata. Cocoon's own
+// pages do not read prompt, so with them none are listed.
+func (s *Server) kakunaPromptValues() []string {
+	if s.kakunaFrontend().kind == "" {
+		return nil
+	}
+	return []string{"none", "login", "consent", "select_account", "create"}
+}

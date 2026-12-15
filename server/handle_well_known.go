@@ -32,7 +32,7 @@ type OauthAuthorizationMetadata struct {
 	CodeChallengeMethodsSupported              []string `json:"code_challenge_methods_supported"`
 	UILocalesSupported                         []string `json:"ui_locales_supported"`
 	DisplayValuesSupported                     []string `json:"display_values_supported"`
-	PromptValuesSupported                      []string `json:"prompt_values_supported"` // kakuna
+	PromptValuesSupported                      []string `json:"prompt_values_supported,omitempty"` // kakuna
 	RequestObjectSigningAlgValuesSupported     []string `json:"request_object_signing_alg_values_supported"`
 	AuthorizationResponseISSParameterSupported bool     `json:"authorization_response_iss_parameter_supported"`
 	RequestObjectEncryptionAlgValuesSupported  []string `json:"request_object_encryption_alg_values_supported"`
@@ -142,6 +142,6 @@ func (s *Server) handleOauthAuthorizationServer(e echo.Context) error {
 		ProtectedResources:                         []string{"https://" + s.config.Hostname},
 		ClientIDMetadataDocumentSupported:          true,
 
-		PromptValuesSupported: []string{"none", "login", "consent", "select_account", "create"}, // kakuna
+		PromptValuesSupported: s.kakunaPromptValues(), // kakuna
 	})
 }

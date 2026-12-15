@@ -553,3 +553,28 @@ func TestKakunaParPrompt(t *testing.T) {
 		t.Fatalf("the prompt was not kept: %+v", req.Parameters)
 	}
 }
+
+// The server metadata lists prompt values only when the authorize page handles prompt, which Cocoon's pages do not.
+func TestKakunaPromptValuesFollowTheFrontend(t *testing.T) {
+	metadata := func(s *Server) map[string]any {
+		t.Helper()
+		e, rec := newRequestContext(http.MethodGet, "/.well-known/oauth-authorization-server", "", nil)
+		if err := s.handleOauthAuthorizationServer(e); err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatalf("metadata: %d %s", rec.Code, rec.Body.String())
+		}
+		return m
+	}
+	cocoon := newTestServer(t)
+	attachOauthProvider(t, cocoon)
+	if _, listed := metadata(cocoon)["prompt_values_supported"]; listed {
+		t.Fatal("Cocoon's pages ignore prompt, but the metadata lists prompt values")
+	}
+	reference, _ := kakunaReferenceTestServer(t, nil)
+	if got, _ := metadata(reference)["prompt_values_supported"].([]any); len(got) != 5 {
+		t.Fatalf("the reference pages: prompt_values_supported = %v", got)
+	}
+}
