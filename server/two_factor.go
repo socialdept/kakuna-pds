@@ -94,14 +94,32 @@ func (s *Server) checkSecondFactor(ctx context.Context, repo *models.RepoActor, 
 		return secondFactorRequired, nil
 	}
 
+	// Count the attempt before checking the code. Concurrent requests all
+	// load the account before any of them fails, so a lock check on that
+	// copy alone would let a burst of guesses through.
+	attempt, locked, err := s.claimSecondFactorAttempt(ctx, repo.Repo.Did, now)
+	if err != nil {
+		return 0, err
+	}
+	if locked || attempt > maxSecondFactorAttempts {
+		return secondFactorLocked, nil
+	}
+
 	var ok bool
 	if len(creds) > 0 {
 		ok, err = s.verifyStrongSecondFactor(ctx, repo.Repo.Did, creds, token, now)
 		if err != nil {
+			// The code was never checked, so it is not a wrong guess.
+			if rerr := s.releaseSecondFactorAttempt(ctx, repo.Repo.Did); rerr != nil {
+				return 0, rerr
+			}
 			return 0, err
 		}
 	} else {
 		if repo.TwoFactorCode == nil || repo.TwoFactorCodeExpiresAt == nil {
+			if err := s.releaseSecondFactorAttempt(ctx, repo.Repo.Did); err != nil {
+				return 0, err
+			}
 			if err := s.createAndSendTwoFactorCode(ctx, *repo); err != nil {
 				return 0, err
 			}
@@ -125,18 +143,37 @@ func (s *Server) checkSecondFactor(ctx context.Context, repo *models.RepoActor, 
 		return secondFactorInvalid, nil
 	}
 
-	if repo.TwoFactorFailedAttempts != 0 || repo.TwoFactorLockedUntil != nil {
-		if err := s.db.Exec(ctx, "UPDATE repos SET two_factor_failed_attempts = 0, two_factor_locked_until = NULL WHERE did = ?", nil, repo.Repo.Did).Error; err != nil {
-			return 0, err
-		}
+	if err := s.db.Exec(ctx, "UPDATE repos SET two_factor_failed_attempts = 0, two_factor_locked_until = NULL WHERE did = ?", nil, repo.Repo.Did).Error; err != nil {
+		return 0, err
 	}
 	return secondFactorOK, nil
 }
 
-func (s *Server) recordSecondFactorFailure(ctx context.Context, did string, now time.Time) error {
+// claimSecondFactorAttempt counts one attempt and returns the count it took,
+// and whether the account is locked, both read after the increment.
+func (s *Server) claimSecondFactorAttempt(ctx context.Context, did string, now time.Time) (int, bool, error) {
 	if err := s.db.Exec(ctx, "UPDATE repos SET two_factor_failed_attempts = two_factor_failed_attempts + 1 WHERE did = ?", nil, did).Error; err != nil {
-		return err
+		return 0, false, err
 	}
+	var row struct {
+		TwoFactorFailedAttempts int
+		TwoFactorLockedUntil    *time.Time
+	}
+	if err := s.db.Raw(ctx, "SELECT two_factor_failed_attempts, two_factor_locked_until FROM repos WHERE did = ?", nil, did).Scan(&row).Error; err != nil {
+		return 0, false, err
+	}
+	locked := row.TwoFactorLockedUntil != nil && now.Before(*row.TwoFactorLockedUntil)
+	return row.TwoFactorFailedAttempts, locked, nil
+}
+
+// releaseSecondFactorAttempt gives back an attempt whose code was not checked.
+func (s *Server) releaseSecondFactorAttempt(ctx context.Context, did string) error {
+	return s.db.Exec(ctx, "UPDATE repos SET two_factor_failed_attempts = two_factor_failed_attempts - 1 WHERE did = ? AND two_factor_failed_attempts > 0", nil, did).Error
+}
+
+// recordSecondFactorFailure locks the account once the attempts claimed by
+// claimSecondFactorAttempt reach the limit.
+func (s *Server) recordSecondFactorFailure(ctx context.Context, did string, now time.Time) error {
 	return s.db.Exec(ctx,
 		"UPDATE repos SET two_factor_failed_attempts = 0, two_factor_locked_until = ? WHERE did = ? AND two_factor_failed_attempts >= ?",
 		nil, now.Add(secondFactorLockout), did, maxSecondFactorAttempts,

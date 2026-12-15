@@ -74,17 +74,31 @@ func (s *Server) authorizeTwoFactorChange(ctx context.Context, repo *models.Repo
 		return "Enter a code from one of your current sign-in methods.", nil
 	}
 
+	// Count the attempt before checking the code, as checkSecondFactor does.
+	attempt, locked, err := s.claimSecondFactorAttempt(ctx, repo.Repo.Did, now)
+	if err != nil {
+		return "", err
+	}
+	if locked || attempt > maxSecondFactorAttempts {
+		return "Too many incorrect codes. Try again in a few minutes.", nil
+	}
+	release := func(msg string, err error) (string, error) {
+		if rerr := s.releaseSecondFactorAttempt(ctx, repo.Repo.Did); rerr != nil {
+			return "", rerr
+		}
+		return msg, err
+	}
+
 	var ok bool
-	var err error
 	if emailOnly {
 		// Adding the first authenticator replaces email codes, so prove
 		// control of the email address first.
 		if repo.TwoFactorCode == nil || repo.TwoFactorCodeExpiresAt == nil {
-			return "Use \"Email me a code\" to get a code first.", nil
+			return release("Use \"Email me a code\" to get a code first.", nil)
 		}
 		ok = codeMatches(*repo.TwoFactorCode, currentCode)
 		if ok && now.After(*repo.TwoFactorCodeExpiresAt) {
-			return "That code has expired. Use \"Email me a code\" to get a new one.", nil
+			return release("That code has expired. Use \"Email me a code\" to get a new one.", nil)
 		}
 		if ok {
 			if err := s.clearTwoFactorCode(ctx, repo.Repo.Did); err != nil {
@@ -94,10 +108,10 @@ func (s *Server) authorizeTwoFactorChange(ctx context.Context, repo *models.Repo
 	} else {
 		ok, err = s.verifyStrongSecondFactor(ctx, repo.Repo.Did, creds, currentCode, now)
 		if errors.Is(err, errYubiCloudUnavailable) {
-			return "Couldn't check your YubiKey with Yubico right now. Try again shortly, or use another method's code.", nil
+			return release("Couldn't check your YubiKey with Yubico right now. Try again shortly, or use another method's code.", nil)
 		}
 		if err != nil {
-			return "", err
+			return release("", err)
 		}
 	}
 	if !ok {
