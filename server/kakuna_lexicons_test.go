@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/atdata"
+	"github.com/ipfs/go-cid"
 	"github.com/labstack/echo/v4"
+	"github.com/multiformats/go-multihash"
 )
 
 // Records are validated against the built-in lexicons, as in the reference PDS.
@@ -54,6 +57,9 @@ func TestKakunaRecordValidation(t *testing.T) {
 		{"post with a number for text", `"collection":"app.bsky.feed.post","record":{"text":5,"createdAt":"2026-11-30T00:00:00.000Z"}`, "", 400},
 		{"profile at a TID", `"collection":"app.bsky.actor.profile","record":{"displayName":"a"}`, "", 400},
 		{"profile at self with a pinned post and self labels", `"collection":"app.bsky.actor.profile","rkey":"self","record":{"displayName":"a","pinnedPost":{"uri":"at://did:plc:abc/app.bsky.feed.post/3kxyz","cid":"bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"},"labels":{"$type":"com.atproto.label.defs#selfLabels","values":[{"val":"!no-unauthenticated"}]}}`, "valid", 200},
+		{"publication with a theme, a field that holds another record type", `"collection":"site.standard.publication","record":{"url":"https://example.com","name":"a","basicTheme":{"$type":"site.standard.theme.basic","background":{"$type":"site.standard.theme.color#rgb","r":0,"g":0,"b":0},"foreground":{"$type":"site.standard.theme.color#rgb","r":255,"g":255,"b":255},"accent":{"$type":"site.standard.theme.color#rgb","r":1,"g":2,"b":3},"accentForeground":{"$type":"site.standard.theme.color#rgb","r":4,"g":5,"b":6}}}`, "valid", 200},
+		{"publication with a theme without its $type", `"collection":"site.standard.publication","record":{"url":"https://example.com","name":"a","basicTheme":{"background":{"$type":"site.standard.theme.color#rgb","r":0,"g":0,"b":0},"foreground":{"$type":"site.standard.theme.color#rgb","r":255,"g":255,"b":255},"accent":{"$type":"site.standard.theme.color#rgb","r":1,"g":2,"b":3},"accentForeground":{"$type":"site.standard.theme.color#rgb","r":4,"g":5,"b":6}}}`, "", 400},
+		{"publication with a theme missing its required colors", `"collection":"site.standard.publication","record":{"url":"https://example.com","name":"a","basicTheme":{"$type":"site.standard.theme.basic","background":{"$type":"site.standard.theme.color#rgb","r":0,"g":0,"b":0}}}`, "", 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := records()
@@ -183,4 +189,112 @@ func kakunaLexiconRefs(v any) []string {
 		}
 	}
 	return refs
+}
+
+// The embedded lexicons are exactly the set in kakuna_lexicons.lock.json, and each one hashes to the CID the
+// reference pins for it. go run ./kakuna-dev/lexicons rewrites both.
+func TestKakunaLexiconsMatchTheLock(t *testing.T) {
+	b, err := os.ReadFile("kakuna_lexicons.lock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lock struct {
+		Reference string `json:"reference"`
+		Lexicons  map[string]struct {
+			CID string `json:"cid"`
+		} `json:"lexicons"`
+	}
+	if err := json.Unmarshal(b, &lock); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	err = fs.WalkDir(kakunaLexiconFiles, "kakuna_lexicons", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		nsid := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(p, "kakuna_lexicons/"), ".json"), "/", ".")
+		seen[nsid] = true
+		pin, ok := lock.Lexicons[nsid]
+		if !ok {
+			t.Errorf("%s is not in the reference's set", p)
+			return nil
+		}
+		raw, err := kakunaLexiconFiles.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		doc, err := atdata.UnmarshalJSON(raw)
+		if err != nil {
+			return err
+		}
+		if !kakunaLexiconHashesTo(t, doc, pin.CID) {
+			t.Errorf("%s does not hash to %s, the CID %s pins", p, pin.CID, lock.Reference)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for nsid := range lock.Lexicons {
+		if !seen[nsid] {
+			t.Errorf("%s is missing", nsid)
+		}
+	}
+}
+
+// kakunaLexiconHashesTo matches kakuna-dev/lexicons: a lexicon installed from the network is pinned by its record's
+// CID, with the record's $type, and one read from a file by the hash of the file alone.
+func kakunaLexiconHashesTo(t *testing.T, doc map[string]any, want string) bool {
+	t.Helper()
+	for _, typed := range []bool{false, true} {
+		rec := map[string]any{}
+		for k, v := range doc {
+			if k != "$type" {
+				rec[k] = v
+			}
+		}
+		if typed {
+			rec["$type"] = "com.atproto.lexicon.schema"
+		}
+		b, err := atdata.MarshalCBOR(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := cid.NewPrefixV1(cid.DagCBOR, multihash.SHA2_256).Sum(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.String() == want {
+			return true
+		}
+	}
+	return false
+}
+
+// A record definition inlined into another lexicon keeps its local refs pointing at its own lexicon.
+func TestKakunaAdaptLexiconInlinesRecordRefs(t *testing.T) {
+	docs := map[string]map[string]any{
+		"com.example.theme": {"id": "com.example.theme", "defs": map[string]any{
+			"main":  map[string]any{"type": "record", "record": map[string]any{"type": "object", "properties": map[string]any{"color": map[string]any{"type": "ref", "ref": "#color"}}}},
+			"color": map[string]any{"type": "object", "properties": map[string]any{}},
+		}},
+		"com.example.page": {"id": "com.example.page", "defs": map[string]any{
+			"main": map[string]any{"type": "object", "properties": map[string]any{"theme": map[string]any{"type": "ref", "ref": "com.example.theme"}}},
+		}},
+	}
+	page := docs["com.example.page"]
+	kakunaAdaptLexicon(docs, "com.example.page", page)
+	theme := page["defs"].(map[string]any)["main"].(map[string]any)["properties"].(map[string]any)["theme"].(map[string]any)
+	if theme["type"] != "object" {
+		t.Fatalf("the ref was not inlined: %v", theme)
+	}
+	if ref := theme["properties"].(map[string]any)["color"].(map[string]any)["ref"]; ref != "com.example.theme#color" {
+		t.Fatalf("the local ref is %v", ref)
+	}
+	if c := theme["properties"].(map[string]any)["$type"].(map[string]any)["const"]; c != "com.example.theme" {
+		t.Fatalf("the $type is %v", c)
+	}
+	if ref := docs["com.example.theme"]["defs"].(map[string]any)["main"].(map[string]any)["record"].(map[string]any)["properties"].(map[string]any)["color"].(map[string]any)["ref"]; ref != "#color" {
+		t.Fatalf("the record's own lexicon changed: %v", ref)
+	}
 }

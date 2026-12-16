@@ -3,6 +3,8 @@ package server
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
+	"io/fs"
 	"strings"
 	"sync/atomic"
 
@@ -15,8 +17,9 @@ import (
 // Records are validated against their lexicon before a write, as in the reference PDS. Cocoon answered
 // validationStatus valid for every record without validating it.
 //
-// The lexicons are the reference PDS's own set (packages/pds/lexicons, with its symlinks copied as files) plus the
-// com.atproto.* schemas it loads from the repo's root lexicons folder, built into the binary and parsed once at
+// The lexicons are the reference PDS's own set, every one its packages/pds/lexicons.json names, as the reference
+// built them. kakuna-dev/lexicons writes them from the reference's tag and checks each against the CID that file
+// pins, and kakuna_lexicons.lock.json records the tag. They are built into the binary and parsed once at
 // start, so a write never fetches or parses a lexicon. A collection outside the set is not resolved over the network,
 // the reference does not do that either: it is stored with validationStatus unknown, or refused with validate true.
 // Validation runs in the handler, before the repo's write lock is taken, and the blob check after it makes one query
@@ -35,12 +38,141 @@ var kakunaRecordValidation = func() *atomic.Bool {
 	return &on
 }()
 
+// The lexicons are loaded through two changes for the indigo version Cocoon pins, which the reference's validator does
+// not need:
+//
+//   - The space-ref string format came with spaces, after that version, which refuses a lexicon with a format it does
+//     not know. It is used only by the com.atproto.space and memberspace methods, never by a record, so those strings
+//     are loaded without a format.
+//   - A field may refer to a record type, as site.standard.publication's basicTheme refers to site.standard.theme.basic.
+//     indigo cannot validate against a record definition there, so the field refers to that record's object instead,
+//     with the record's $type required, which is what the reference validates it against.
 func kakunaLoadLexicons() *lexicon.BaseCatalog {
-	cat := lexicon.NewBaseCatalog()
-	if err := cat.LoadEmbedFS(kakunaLexiconFiles); err != nil {
+	docs := map[string]map[string]any{}
+	err := fs.WalkDir(kakunaLexiconFiles, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") {
+			return err
+		}
+		b, err := kakunaLexiconFiles.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		id, _ := doc["id"].(string)
+		docs[id] = doc
+		return nil
+	})
+	if err != nil {
 		panic("kakuna: loading the built-in lexicons: " + err.Error())
 	}
+	cat := lexicon.NewBaseCatalog()
+	for id, doc := range docs {
+		kakunaAdaptLexicon(docs, id, doc)
+		b, err := json.Marshal(doc)
+		if err != nil {
+			panic("kakuna: loading the built-in lexicons: " + err.Error())
+		}
+		var sf lexicon.SchemaFile
+		if err := json.Unmarshal(b, &sf); err != nil {
+			panic("kakuna: loading the built-in lexicons: " + id + ": " + err.Error())
+		}
+		if err := cat.AddSchemaFile(sf); err != nil {
+			panic("kakuna: loading the built-in lexicons: " + id + ": " + err.Error())
+		}
+	}
 	return cat
+}
+
+// kakunaAdaptLexicon makes the two changes kakunaLoadLexicons describes, in place, to one lexicon's definitions.
+func kakunaAdaptLexicon(docs map[string]map[string]any, id string, v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		if v["format"] == "space-ref" {
+			delete(v, "format")
+		}
+		if ref, ok := v["ref"].(string); ok && v["type"] == "ref" {
+			nsid, name := id, "main"
+			if before, after, found := strings.Cut(ref, "#"); found {
+				if before != "" {
+					nsid = before
+				}
+				name = after
+			} else {
+				nsid = ref
+			}
+			if def, ok := kakunaLexiconDef(docs, nsid, name); ok && def["type"] == "record" {
+				if obj, ok := def["record"].(map[string]any); ok {
+					inlined := kakunaCopyJSON(obj)
+					kakunaAbsoluteRefs(nsid, inlined)
+					kakunaAdaptLexicon(docs, nsid, inlined)
+					// The reference wants the record's own $type on the field, as on a record.
+					props, _ := inlined["properties"].(map[string]any)
+					if props == nil {
+						props = map[string]any{}
+						inlined["properties"] = props
+					}
+					props["$type"] = map[string]any{"type": "string", "const": nsid}
+					required, _ := inlined["required"].([]any)
+					inlined["required"] = append(required, "$type")
+					for k := range v {
+						delete(v, k)
+					}
+					for k, x := range inlined {
+						v[k] = x
+					}
+					return
+				}
+			}
+		}
+		for _, x := range v {
+			kakunaAdaptLexicon(docs, id, x)
+		}
+	case []any:
+		for _, x := range v {
+			kakunaAdaptLexicon(docs, id, x)
+		}
+	}
+}
+
+// kakunaAbsoluteRefs names the lexicon in a copied definition's local refs, such as #rgb, so they still point at
+// their own lexicon from inside another one.
+func kakunaAbsoluteRefs(nsid string, v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		if ref, ok := v["ref"].(string); ok && strings.HasPrefix(ref, "#") {
+			v["ref"] = nsid + ref
+		}
+		if refs, ok := v["refs"].([]any); ok {
+			for i, r := range refs {
+				if r, ok := r.(string); ok && strings.HasPrefix(r, "#") {
+					refs[i] = nsid + r
+				}
+			}
+		}
+		for _, x := range v {
+			kakunaAbsoluteRefs(nsid, x)
+		}
+	case []any:
+		for _, x := range v {
+			kakunaAbsoluteRefs(nsid, x)
+		}
+	}
+}
+
+func kakunaLexiconDef(docs map[string]map[string]any, nsid, name string) (map[string]any, bool) {
+	defs, _ := docs[nsid]["defs"].(map[string]any)
+	def, ok := defs[name].(map[string]any)
+	return def, ok
+}
+
+func kakunaCopyJSON(v map[string]any) map[string]any {
+	b, _ := json.Marshal(v)
+	var out map[string]any
+	json.Unmarshal(b, &out)
+	return out
 }
 
 // kakunaPrepareRecords validates the records a write creates or updates and checks the blobs they point at. It

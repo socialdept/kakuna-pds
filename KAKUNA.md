@@ -29,8 +29,9 @@ it. These rules keep the fork small enough to carry.
    needs from Cocoon's into `docs/`. The fork's own material lives in new
    files: this one, `CLAUDE.md`, `.ditto.yml`, the operator docs under `docs/`, and how kakuna is built and deployed:
    `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml`, `kakuna.Caddyfile`, the image workflow
-   `.github/workflows/kakuna-image.yml` (Cocoon's `docker-image.yml` runs only in Cocoon's repo) and the Tangled mirror
-   `.github/workflows/kakuna-tangled-mirror.yml`, plus its lexicons in
+   `.github/workflows/kakuna-image.yml` (Cocoon's `docker-image.yml` runs only in Cocoon's repo), the lexicon check
+   `.github/workflows/kakuna-lexicons.yml` and the Tangled mirror `.github/workflows/kakuna-tangled-mirror.yml`, plus
+   its lexicons in
    `lexicons-src` and the JSON it emits into `lexicons/garden`. The starter kit's pages live in their own repo,
    socialdept/kakuna-frontend, and the image builds them at the tag `FRONTEND_VERSION` names. A change upstream makes to
    its own Dockerfile or compose files is not picked up by kakuna's, so a sync checks them for anything kakuna's should
@@ -110,6 +111,20 @@ places to hook. The development build adds `kakuna-dev/kakuna_clock.go` to the G
 and one line to `time.Now`, which adds the offset from `KAKUNA_CLOCK_FILE`. The build stops if a Go upgrade moves the
 line it goes after. Only the wall clock moves, so timers keep real time. The image sets `KAKUNA_CLOCK_FILE` to
 `/clock/candidate` and carries the `ditto.clock` label that tells ditto it can move it.
+
+## Record lexicons
+
+`server/kakuna_lexicons` holds the lexicons records are validated against: the reference PDS's own set, every lexicon
+its `packages/pds/lexicons.json` names, as the reference built them. Nobody edits them by hand. When ditto's pinned
+reference image moves, rewrite them for the `@atproto/pds` version that image runs:
+
+```sh
+go run ./kakuna-dev/lexicons --ref @atproto/pds@0.6.0
+```
+
+It checks every file against the CID the reference pins and records the tag in `server/kakuna_lexicons.lock.json`.
+`TestKakunaLexiconsMatchTheLock` checks the same offline, and `.github/workflows/kakuna-lexicons.yml` fetches the set
+again weekly.
 
 ## Known results
 
