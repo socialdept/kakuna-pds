@@ -4,10 +4,10 @@ import "github.com/labstack/echo/v4"
 
 func (s *Server) handleHealth(e echo.Context) error {
 	if s.kakunaDatabaseDown(e.Request().Context()) { // kakuna: answer 503 when the database is unreachable
-		return e.JSON(503, map[string]any{"version": "cocoon " + s.config.Version, "error": "Service Unavailable"}) // kakuna
+		return e.JSON(503, map[string]any{"version": "kakuna " + s.config.Version, "error": "Service Unavailable"}) // kakuna
 	} // kakuna
 	body := map[string]any{
-		"version": "cocoon " + s.config.Version,
+		"version": "kakuna " + s.config.Version, // kakuna: kakuna and its release tag
 	}
 	if s.config.SpacesMigration.State != spacesMigrationComplete {
 		sum, err := s.spacesMigrationSummary(e.Request().Context())

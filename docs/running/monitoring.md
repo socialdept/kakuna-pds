@@ -6,8 +6,11 @@
 files use it as the container's health check. While S3 backups are on, it also reports the last backup:
 
 ```json
-{"version": "cocoon dev", "backup": {"lastSuccess": "2026-12-05T18:00:02Z", "stale": false}}
+{"version": "kakuna v0.1.1", "backup": {"lastSuccess": "2026-12-05T18:00:02Z", "stale": false}}
 ```
+
+`version` is kakuna and the release tag the image was built from. A build between releases adds the number of
+commits since that tag and the commit, as in `kakuna v0.1.1-3-g1a2b3c4`.
 
 `stale` is true when no backup has finished in the last 2 hours. The health check still answers 200, so a supervisor
 does not restart a PDS that is otherwise fine. Alert on `stale`, or on the backup metrics.

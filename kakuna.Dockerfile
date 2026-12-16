@@ -8,7 +8,7 @@ WORKDIR /dockerbuild
 ADD . .
 
 # go.mod and go.sum are used as committed, so the same commit always builds the same modules.
-RUN GIT_VERSION=$(git describe --tags --long --always || echo "dev-local") && \
+RUN GIT_VERSION=$(git describe --tags --always || echo "dev-local") && \
     go build -mod=readonly -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon
 
 ### The reference PDS's account and OAuth pages, served with KAKUNA_FRONTEND=reference. They come from npm at the
