@@ -33,6 +33,7 @@ func (s *Server) kakunaUsageRoutes(admin echo.MiddlewareFunc) {
 	s.echo.GET("/xrpc/garden.kakuna.admin.getStorage", s.kakunaAdminGetStorage, admin)
 	s.echo.GET("/xrpc/garden.kakuna.admin.getAccountActivity", s.kakunaAdminGetAccountActivity, admin)
 	s.echo.POST("/xrpc/garden.kakuna.admin.addInviteCodes", s.kakunaAdminAddInviteCodes, admin)
+	s.echo.GET("/xrpc/garden.kakuna.admin.listAccounts", s.kakunaAdminListAccounts, admin)
 }
 
 type kakunaStorageOutput struct {
