@@ -24,6 +24,7 @@ func (s *Server) kakunaRoutes() {
 	s.echo.GET("/xrpc/com.atproto.admin.getAccountInfos", s.kakunaAdminGetAccountInfos, moderator)
 	s.echo.GET("/xrpc/garden.kakuna.admin.getSettings", s.kakunaAdminGetSettings, admin)
 	s.echo.POST("/xrpc/garden.kakuna.admin.updateSettings", s.kakunaAdminUpdateSettings, admin)
+	s.kakunaUsageRoutes(admin)
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountHandle", s.kakunaAdminUpdateAccountHandle, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountEmail", s.kakunaAdminUpdateAccountEmail, admin)
 	s.echo.POST("/xrpc/com.atproto.admin.updateAccountPassword", s.kakunaAdminUpdateAccountPassword, admin)

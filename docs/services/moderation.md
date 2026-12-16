@@ -44,6 +44,7 @@ password only.
 | `com.atproto.admin.updateAccountHandle`, `updateAccountEmail`, `updateAccountPassword` | admin |
 | `com.atproto.admin.deleteAccount` | admin |
 | `garden.kakuna.admin.getSettings`, `updateSettings` | admin, see [Live settings](../running/live-settings.md) |
+| `garden.kakuna.admin.getStorage`, `getAccountActivity`, `addInviteCodes` | admin, see [Usage](../running/usage.md) |
 
 `updateAccountHandle` runs the same checks as `com.atproto.identity.updateHandle`, except that it allows
 [reserved names](../accounts/handles.md#reserved-names), as the reference PDS does.
