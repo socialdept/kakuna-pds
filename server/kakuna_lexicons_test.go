@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/atdata"
@@ -51,7 +53,7 @@ func TestKakunaRecordValidation(t *testing.T) {
 		{"post missing createdAt", `"collection":"app.bsky.feed.post","record":{"text":"hi"}`, "", 400},
 		{"post with a number for text", `"collection":"app.bsky.feed.post","record":{"text":5,"createdAt":"2026-11-30T00:00:00.000Z"}`, "", 400},
 		{"profile at a TID", `"collection":"app.bsky.actor.profile","record":{"displayName":"a"}`, "", 400},
-		{"profile at self", `"collection":"app.bsky.actor.profile","rkey":"self","record":{"displayName":"a"}`, "valid", 200},
+		{"profile at self with a pinned post and self labels", `"collection":"app.bsky.actor.profile","rkey":"self","record":{"displayName":"a","pinnedPost":{"uri":"at://did:plc:abc/app.bsky.feed.post/3kxyz","cid":"bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"},"labels":{"$type":"com.atproto.label.defs#selfLabels","values":[{"val":"!no-unauthenticated"}]}}`, "valid", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := records()
@@ -118,4 +120,67 @@ func BenchmarkKakunaValidatePost(b *testing.B) {
 			b.Fatal(msg)
 		}
 	}
+}
+
+// Every schema a built-in lexicon refers to is built in too, as the reference PDS loads com.atproto.* beside its
+// installed set. A missing one fails every record that uses it with "schema not found in catalog".
+func TestKakunaLexiconRefsResolve(t *testing.T) {
+	err := fs.WalkDir(kakunaLexiconFiles, "kakuna_lexicons", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			t.Errorf("%s is not a regular file, so it is not built in", path)
+			return nil
+		}
+		b, err := kakunaLexiconFiles.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var doc struct {
+			ID   string `json:"id"`
+			Defs any    `json:"defs"`
+		}
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return err
+		}
+		for _, ref := range kakunaLexiconRefs(doc.Defs) {
+			if strings.HasPrefix(ref, "#") {
+				ref = doc.ID + ref
+			} else if !strings.Contains(ref, "#") {
+				ref += "#main"
+			}
+			if _, err := kakunaLexicons.Resolve(ref); err != nil {
+				t.Errorf("%s: %v", path, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// kakunaLexiconRefs lists the ref and union targets anywhere under v.
+func kakunaLexiconRefs(v any) []string {
+	var refs []string
+	switch v := v.(type) {
+	case map[string]any:
+		if r, ok := v["ref"].(string); ok && v["type"] == "ref" {
+			refs = append(refs, r)
+		}
+		if rs, ok := v["refs"].([]any); ok && v["type"] == "union" {
+			for _, r := range rs {
+				refs = append(refs, r.(string))
+			}
+		}
+		for _, child := range v {
+			refs = append(refs, kakunaLexiconRefs(child)...)
+		}
+	case []any:
+		for _, child := range v {
+			refs = append(refs, kakunaLexiconRefs(child)...)
+		}
+	}
+	return refs
 }

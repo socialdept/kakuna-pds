@@ -15,7 +15,8 @@ import (
 // Records are validated against their lexicon before a write, as in the reference PDS. Cocoon answered
 // validationStatus valid for every record without validating it.
 //
-// The lexicons are the reference PDS's own set (packages/pds/lexicons), built into the binary and parsed once at
+// The lexicons are the reference PDS's own set (packages/pds/lexicons, with its symlinks copied as files) plus the
+// com.atproto.* schemas it loads from the repo's root lexicons folder, built into the binary and parsed once at
 // start, so a write never fetches or parses a lexicon. A collection outside the set is not resolved over the network,
 // the reference does not do that either: it is stored with validationStatus unknown, or refused with validate true.
 // Validation runs in the handler, before the repo's write lock is taken, and the blob check after it makes one query
