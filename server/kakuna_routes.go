@@ -12,6 +12,7 @@ func (s *Server) kakunaRoutes() {
 		s.kakunaRemoveBackupLeftovers()
 	}
 	go s.kakunaBlobSweepRoutine()
+	go s.kakunaAccountWebhookRoutine()
 	s.echo.IPExtractor = s.kakunaLiveIPExtractor()
 	s.echo.Use(s.kakunaSettingsMiddleware)
 	s.echo.Use(s.kakunaWebsocketMiddleware)

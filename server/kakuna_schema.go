@@ -24,6 +24,7 @@ type kakunaMigration struct {
 // released. A new migration is added at the end.
 var kakunaMigrations = []kakunaMigration{
 	{1, "fill deactivation and email sign-in code times", kakunaFillAccountDates},
+	{2, "record existing accounts for the account webhook", kakunaSeedAccountStates},
 }
 
 // kakunaSchemaVersion is the highest migration applied, or 0 when none has been.

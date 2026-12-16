@@ -140,29 +140,38 @@ func (w *kakunaMailWebhook) post(ctx context.Context, ev kakunaMailEvent) error 
 	if err != nil {
 		return err
 	}
+	if err := kakunaSignedPost(ctx, w.client, w.url, w.secret, ev.ID, body); err != nil {
+		return fmt.Errorf("mail webhook: %w", err)
+	}
+	return nil
+}
+
+// kakunaSignedPost POSTs a JSON body to a webhook, signed with its secret: Kakuna-Signature is "sha256=" and the hex
+// HMAC-SHA256 of "<Kakuna-Timestamp>.<body>". A response outside 2xx is an error.
+func kakunaSignedPost(ctx context.Context, client *http.Client, url string, secret []byte, id string, body []byte) error {
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
-	mac := hmac.New(sha256.New, w.secret)
+	mac := hmac.New(sha256.New, secret)
 	mac.Write([]byte(ts + "."))
 	mac.Write(body)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "kakuna")
-	req.Header.Set("Kakuna-Id", ev.ID)
+	req.Header.Set("Kakuna-Id", id)
 	req.Header.Set("Kakuna-Timestamp", ts)
 	req.Header.Set("Kakuna-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 
-	res, err := w.client.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("mail webhook: %w", err)
+		return err
 	}
 	defer res.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return fmt.Errorf("mail webhook answered %d", res.StatusCode)
+		return fmt.Errorf("answered %d", res.StatusCode)
 	}
 	return nil
 }

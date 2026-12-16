@@ -24,15 +24,16 @@ import (
 
 // kakunaSecretSettings are never answered back. getSettings only says whether each one is set.
 var kakunaSecretSettings = map[string]bool{
-	"KAKUNA_RATE_LIMIT_BYPASS_KEY": true,
-	"KAKUNA_MAIL_WEBHOOK_SECRET":   true,
+	"KAKUNA_RATE_LIMIT_BYPASS_KEY":  true,
+	"KAKUNA_MAIL_WEBHOOK_SECRET":    true,
+	"KAKUNA_ACCOUNT_WEBHOOK_SECRET": true,
 }
 
 // kakunaEnvSettings are the fork's own settings that can change while running. The COCOON_ ones live in s.config.
 var kakunaEnvSettings = []string{
 	"KAKUNA_RATE_LIMITS_ENABLED", "KAKUNA_RATE_LIMIT_BYPASS_KEY", "KAKUNA_RATE_LIMIT_BYPASS_IPS", "KAKUNA_DISABLE_IP_RATE_LIMITS",
 	"KAKUNA_MOD_SERVICE_URL", "KAKUNA_MOD_SERVICE_DID", "KAKUNA_REPORT_SERVICE_URL", "KAKUNA_REPORT_SERVICE_DID",
-	"KAKUNA_MAIL_WEBHOOK_URL", "KAKUNA_MAIL_WEBHOOK_SECRET",
+	"KAKUNA_MAIL_WEBHOOK_URL", "KAKUNA_MAIL_WEBHOOK_SECRET", "KAKUNA_ACCOUNT_WEBHOOK_URL", "KAKUNA_ACCOUNT_WEBHOOK_SECRET",
 }
 
 var kakunaCocoonSettings = []string{
@@ -138,6 +139,7 @@ type kakunaSettingsChange struct {
 	limits      kakunaRateLimitConfig
 	moderation  kakunaModerationConfig
 	mail        kakunaMailConfig
+	accounts    kakunaAccountWebhookConfig
 	newRelays   []string
 	limitsMoved bool
 	secrets     kakunaSecretsChange
@@ -266,6 +268,12 @@ func (s *Server) kakunaPrepareSettings(update map[string]string) (*kakunaSetting
 	}
 	ch.mail = kakunaMailConfig{webhook: webhook}
 
+	accounts, err := kakunaAccountWebhookFromEnv(getenv)
+	if err != nil {
+		return nil, err
+	}
+	ch.accounts = kakunaAccountWebhookConfig{webhook: accounts}
+
 	for _, r := range ch.config.Relays {
 		if !slices.Contains(s.config.Relays, r) {
 			ch.newRelays = append(ch.newRelays, r)
@@ -293,6 +301,7 @@ func (s *Server) kakunaApplySettings(ch *kakunaSettingsChange) {
 	s.kakunaRateLimits().cfg.Store(&ch.limits)
 	kakunaModerationConfigs.Store(s, ch.moderation)
 	kakunaMailConfigs.Store(s, ch.mail)
+	kakunaAccountWebhookConfigs.Store(s, ch.accounts)
 	if ch.limitsMoved {
 		kakunaIPExtractors.Store(s, s.kakunaIPExtractor())
 	}

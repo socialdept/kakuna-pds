@@ -21,6 +21,8 @@ while the PDS runs. See [Live settings](../running/live-settings.md).
 | `KAKUNA_TRUSTED_PROXIES` | Comma-separated proxies trusted to give the client address in `X-Forwarded-For`, like `PDS_TRUSTED_PROXIES`: addresses, CIDR ranges and the `loopback`, `linklocal` and `uniquelocal` presets. Defaults to the three presets, plus the bypass addresses when limits are on. |
 | `KAKUNA_MAIL_WEBHOOK_URL` | Sends every email to this URL as a webhook in place of SMTP. See [Mail webhook](../services/mail-webhook.md). |
 | `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
+| `KAKUNA_ACCOUNT_WEBHOOK_URL` | Sends a request to this URL whenever an account changes. See [Account webhook](../services/account-webhook.md). |
+| `KAKUNA_ACCOUNT_WEBHOOK_SECRET` | Signs each account webhook request. Required when the URL is set. |
 | `KAKUNA_FRONTEND` | Which pages answer `/oauth/authorize` and `/account`: `kakuna`, the starter kit the image ships, `reference`, the reference PDS's own pages, `cocoon`, Cocoon's server-rendered pages, or the absolute path of any other frontend's built files. The image sets `kakuna`. A binary built without the image has no pages of its own, so it defaults to `cocoon`. See [Frontends](../frontends/README.md) and [Branding the reference pages](#branding-the-reference-pages). |
 | `KAKUNA_REFERENCE_UI_DIR` | Where the reference pages' files are. Defaults to `/opt/kakuna/oauth-provider-ui`, where the image puts them. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. A new build of a frontend other than the reference shows up on the next page load. Never in production. |
