@@ -28,6 +28,7 @@ curl -u admin:$COCOON_ADMIN_PASSWORD https://pds.example.com/xrpc/garden.kakuna.
 | `KAKUNA_RATE_LIMITS_ENABLED`, `KAKUNA_RATE_LIMIT_BYPASS_KEY`, `KAKUNA_RATE_LIMIT_BYPASS_IPS`, `KAKUNA_DISABLE_IP_RATE_LIMITS` | Counts carry over. |
 | `KAKUNA_MOD_SERVICE_*`, `KAKUNA_REPORT_SERVICE_*` | |
 | `KAKUNA_MAIL_WEBHOOK_*` | A new `KAKUNA_MAIL_WEBHOOK_SECRET` signs the next email, so have the receiver accept both secrets until the change is sent. |
+| `KAKUNA_ACCOUNT_WEBHOOK_*` | Events already queued go to the new URL, signed with the new secret. |
 
 Any other name is refused. The rest are read once at startup and need a restart.
 

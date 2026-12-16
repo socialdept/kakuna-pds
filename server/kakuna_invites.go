@@ -32,7 +32,7 @@ func kakunaMigrateDB(d *db.DB) error {
 	if err := kakunaCheckSchema(ctx, d, kakunaMigrations); err != nil {
 		return err
 	}
-	if err := d.AutoMigrate(&models.KakunaInviteCode{}, &models.KakunaInviteCodeUse{}, &models.KakunaAccountInvites{}, &models.KakunaRecordTakedown{}, &models.KakunaBlobTakedown{}, &models.KakunaAppPassword{}, &models.KakunaAppPasswordSession{}, &models.KakunaAccountPassword{}, &models.KakunaAccountDeactivation{}, &models.KakunaEmailAuthFactor{}, &models.KakunaDevice{}, &models.KakunaAccountDevice{}, &models.KakunaAuthorizedClient{}); err != nil {
+	if err := d.AutoMigrate(&models.KakunaInviteCode{}, &models.KakunaInviteCodeUse{}, &models.KakunaAccountInvites{}, &models.KakunaRecordTakedown{}, &models.KakunaBlobTakedown{}, &models.KakunaAppPassword{}, &models.KakunaAppPasswordSession{}, &models.KakunaAccountPassword{}, &models.KakunaAccountDeactivation{}, &models.KakunaEmailAuthFactor{}, &models.KakunaDevice{}, &models.KakunaAccountDevice{}, &models.KakunaAuthorizedClient{}, &models.KakunaAccountState{}, &models.KakunaAccountEvent{}); err != nil {
 		return err
 	}
 	if err := kakunaApplyMigrations(ctx, d, kakunaMigrations); err != nil {

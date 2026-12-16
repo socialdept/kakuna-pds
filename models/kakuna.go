@@ -128,3 +128,27 @@ type KakunaAuthorizedClient struct {
 	UpdatedAt time.Time
 	Data      string `gorm:"not null"`
 }
+
+// KakunaAccountState is the last state of an account that the account webhook has seen, so the next look can tell
+// what changed. It is bookkeeping, a copy of fields kept in repos and actors, and the reference has no counterpart to
+// export. PasswordSum is a SHA-256 of repos.password, so a password change shows without keeping the hash twice.
+type KakunaAccountState struct {
+	Did            string `gorm:"primaryKey"`
+	Handle         string
+	Email          string
+	EmailConfirmed bool `gorm:"not null;default:false"`
+	Deactivated    bool `gorm:"not null;default:false"`
+	TakedownRef    string
+	PasswordSum    string
+}
+
+// KakunaAccountEvent is an account webhook delivery that has not been accepted yet. Body is the JSON sent. Seq keeps
+// the order the changes were seen in. Bookkeeping, with nothing to export: a row is deleted once it is delivered.
+type KakunaAccountEvent struct {
+	Seq           uint64 `gorm:"primaryKey;autoIncrement"`
+	ID            string `gorm:"not null;uniqueIndex"`
+	Body          string `gorm:"not null"`
+	CreatedAt     time.Time
+	Attempts      int       `gorm:"not null;default:0"`
+	NextAttemptAt time.Time `gorm:"index"`
+}
