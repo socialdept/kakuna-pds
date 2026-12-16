@@ -54,6 +54,21 @@ complete. It needs no S3 settings, so it also suits a backup taken by cron or be
 docker compose exec kakuna /cocoon backup --out /data/cocoon/backup.zip
 ```
 
+## Downloading a backup
+
+`garden.kakuna.admin.getBackup` builds the same zip and sends it in the response, behind the admin password, so a
+backup can be saved anywhere without S3 or a shell on the server. The zip is built in the state directory first, like
+the S3 backups, and removed once it is sent.
+
+```sh
+curl -u admin:$COCOON_ADMIN_PASSWORD -o backup.zip https://pds.example.com/xrpc/garden.kakuna.admin.getBackup
+```
+
+The response carries `Content-Length`, `Kakuna-Backup-Sha256`, the hex SHA-256 of the zip, and
+`Kakuna-Backup-Missing`, the key files left out, when there are any. Only one backup is made at a time, so a request
+made while an S3 backup or another download is being built is answered 409 `BackupInProgress`. A download builds the
+zip without changing `last-backup.txt`, which tracks the S3 backups only.
+
 ## Restoring
 
 `cocoon import --from <backup.zip>` restores a backup into the PDS's database, which must be empty, and writes the
