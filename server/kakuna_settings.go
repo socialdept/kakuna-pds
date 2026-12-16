@@ -75,10 +75,12 @@ func (st *kakunaSettingsState) getenv(env map[string]string) func(string) string
 
 // kakunaSettingsMiddleware holds the read lock for the whole request. A websocket stays open for as long as its
 // subscriber does and reads none of these settings, so it does not take the lock, or an update would wait for it.
-// updateSettings takes the write lock itself, so it cannot run under the read lock either.
+// updateSettings takes the write lock itself, so it cannot run under the read lock either. A backup download can take
+// minutes and reads none of them either.
 func (s *Server) kakunaSettingsMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(e echo.Context) error {
-		if strings.EqualFold(e.Request().Header.Get("Upgrade"), "websocket") || e.Request().URL.Path == "/xrpc/garden.kakuna.admin.updateSettings" {
+		if strings.EqualFold(e.Request().Header.Get("Upgrade"), "websocket") || e.Request().URL.Path == "/xrpc/garden.kakuna.admin.updateSettings" ||
+			e.Request().URL.Path == kakunaGetBackupPath {
 			return next(e)
 		}
 		st := s.kakunaSettings()
