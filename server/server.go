@@ -387,19 +387,19 @@ func New(args *Args) (*Server, error) {
 	}
 
 	if args.Did == "" {
-		return nil, fmt.Errorf("cocoon did must be set")
+		return nil, fmt.Errorf("COCOON_DID must be set") // kakuna
 	}
 
 	if args.ContactEmail == "" {
-		return nil, fmt.Errorf("cocoon contact email is required")
+		return nil, fmt.Errorf("COCOON_CONTACT_EMAIL must be set") // kakuna
 	}
 
 	if _, err := syntax.ParseDID(args.Did); err != nil {
-		return nil, fmt.Errorf("error parsing cocoon did: %w", err)
+		return nil, fmt.Errorf("COCOON_DID is not a valid DID: %w", err) // kakuna
 	}
 
 	if args.Hostname == "" {
-		return nil, fmt.Errorf("cocoon hostname must be set")
+		return nil, fmt.Errorf("COCOON_HOSTNAME must be set") // kakuna
 	}
 
 	if args.AdminPassword == "" {
@@ -435,7 +435,7 @@ func New(args *Args) (*Server, error) {
 	store.Options.Secure = args.Version != "dev"
 	e.Use(browserSecurityHeaders)
 	e.Use(echo_session.Middleware(store))
-	e.Use(echoprometheus.NewMiddleware("cocoon"))
+	e.Use(echoprometheus.NewMiddleware("kakuna")) // kakuna
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     []string{"*"},
 		AllowHeaders:     []string{"*"},
@@ -945,7 +945,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		return fmt.Errorf("public blob indexing failed: %w", err)
 	}
 
-	logger.Info("starting cocoon")
+	logger.Info("starting kakuna") // kakuna
 
 	listen := s.listen
 	if listen == nil {

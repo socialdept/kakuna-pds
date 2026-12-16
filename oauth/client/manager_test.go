@@ -34,7 +34,7 @@ func TestGetClientIdentifiesCocoon(t *testing.T) {
 	for _, gatedPath := range []string{"/metadata.json", "/jwks.json"} {
 		t.Run(gatedPath, func(t *testing.T) {
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == gatedPath && r.UserAgent() != "Cocoon (+https://github.com/haileyok/cocoon)" {
+				if r.URL.Path == gatedPath && r.UserAgent() != "kakuna (+https://github.com/socialdept/kakuna-pds)" { // kakuna
 					http.Error(w, "Cocoon identification required", http.StatusForbidden)
 					return
 				}

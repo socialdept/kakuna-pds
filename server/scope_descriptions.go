@@ -103,7 +103,7 @@ func describeScopes(scope string) []scopePermission {
 		}
 		add(scopePermission{
 			Title:  "Permissions defined by the app's publisher",
-			Detail: "The app asked for these sets of permissions: " + strings.Join(names, ", ") + ". What Cocoon could look up from them is listed below.",
+			Detail: "The app asked for these sets of permissions: " + strings.Join(names, ", ") + ". What this server could look up from them is listed below.", // kakuna
 			Raw:    include,
 		})
 	}

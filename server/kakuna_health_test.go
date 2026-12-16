@@ -35,8 +35,11 @@ func TestKakunaHealthChecksTheDatabase(t *testing.T) {
 	if code, body := health(); code != http.StatusOK || body["error"] != nil {
 		t.Fatalf("healthy: %d %v", code, body)
 	}
+	if _, body := health(); body["version"] != "kakuna "+s.config.Version {
+		t.Fatalf("version: %v", body["version"])
+	}
 	kakunaCloseDB(t, s)
-	if code, body := health(); code != http.StatusServiceUnavailable || body["error"] != "Service Unavailable" || body["version"] == nil {
+	if code, body := health(); code != http.StatusServiceUnavailable || body["error"] != "Service Unavailable" || body["version"] != "kakuna "+s.config.Version {
 		t.Fatalf("without a database: %d %v", code, body)
 	}
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"archive/zip"
 	"context"
 	"io"
 	"log/slog"
@@ -220,5 +221,62 @@ func TestKakunaBackupToFile(t *testing.T) {
 
 	if err := KakunaBackupToFile(context.Background(), KakunaDatabase{Type: "sqlite", Name: filepath.Join(dir, "missing.db")}, getenv, out, io.Discard); err == nil {
 		t.Fatal("a missing database was backed up")
+	}
+}
+
+// Backups made before kakuna 0.1.2 named the database cocoon.db, and they still restore.
+func TestKakunaRestoreBackupOlderName(t *testing.T) {
+	archive, _, did := kakunaRestoreBackupFixture(t, "")
+	zr, err := zip.OpenReader(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := filepath.Join(filepath.Dir(archive), "older.zip")
+	out, err := os.Create(older)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(out)
+	for _, f := range zr.File {
+		h := f.FileHeader
+		if h.Name == kakunaBackupSQLiteName {
+			h.Name = "cocoon.db"
+		}
+		raw, err := f.OpenRaw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := zw.CreateRaw(&h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(w, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zr.Close()
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out.Close()
+
+	dir := t.TempDir()
+	r := KakunaBackupRestore{
+		Zip:             older,
+		To:              KakunaDatabase{Type: "sqlite", Name: filepath.Join(dir, "restored.db")},
+		RotationKeyPath: filepath.Join(dir, "keys", "rotation.key"),
+		JwkPath:         filepath.Join(dir, "keys", "jwk.key"),
+	}
+	if err := KakunaRestoreBackup(context.Background(), r, slog.New(slog.NewTextHandler(io.Discard, nil)), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	g, err := r.To.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kakunaCloseGorm(g)
+	var repo models.Repo
+	if err := g.Where("did = ?", did).First(&repo).Error; err != nil {
+		t.Fatalf("the account was not restored: %v", err)
 	}
 }

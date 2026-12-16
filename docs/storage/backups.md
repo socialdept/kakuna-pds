@@ -5,9 +5,9 @@ Backups are Cocoon's hourly S3 backups, turned on with `COCOON_S3_BACKUPS_ENABLE
 
 ## What a backup holds
 
-Each run uploads `cocoon-backup-<time>.zip`, holding:
+Each run uploads `kakuna-backup-<time>.zip`, holding:
 
-- the database: `cocoon.db` for SQLite, copied with `VACUUM INTO`, or `cocoon.dump` for PostgreSQL, made with
+- the database: `kakuna.db` for SQLite, copied with `VACUUM INTO`, or `kakuna.dump` for PostgreSQL, made with
   `pg_dump` in its custom format. Both read the database at one moment, so writes made meanwhile are wholly in or
   wholly out.
 - `rotation.key`, read from `COCOON_ROTATION_KEY_PATH`, or `KAKUNA_ROTATION_KEY_HEX` when it is set
@@ -63,8 +63,10 @@ database in a `kakuna-restore-*` folder beside the zip, which needs room for one
 
 | Backup | Restores into |
 | --- | --- |
-| `cocoon.db` | SQLite or PostgreSQL. It is copied table by table, as [move-database](moving-databases.md) does |
-| `cocoon.dump` | PostgreSQL only, with the `pg_restore` of the server's version from the kakuna image. The database must have no tables. Restore it into PostgreSQL first, then use move-database to reach SQLite |
+| `kakuna.db` | SQLite or PostgreSQL. It is copied table by table, as [move-database](moving-databases.md) does |
+| `kakuna.dump` | PostgreSQL only, with the `pg_restore` of the server's version from the kakuna image. The database must have no tables. Restore it into PostgreSQL first, then use move-database to reach SQLite |
+
+Backups made before kakuna 0.1.2 name the database `cocoon.db` or `cocoon.dump`, and restore the same way.
 
 An encrypted backup takes its password from `--password` or `KAKUNA_BACKUP_PASSWORD`. The import refuses to run, and
 writes nothing, when:
@@ -73,7 +75,7 @@ writes nothing, when:
 - the backup holds a key file and that key's path setting is empty
 - a key path already holds a different key than the backup's. A key that matches is left as it is
 - `KAKUNA_ROTATION_KEY_HEX` or `KAKUNA_JWK` holds a different key than the backup's
-- the database has rows in any table, or, for `cocoon.dump`, any table at all
+- the database has rows in any table, or, for `kakuna.dump`, any table at all
 
 The compose files mount the key files read-only, so the restore writes them to a new folder, `./keys-restored`. The
 old files remain in `./keys` while it runs, since Docker creates an empty directory in place of a mounted key file
