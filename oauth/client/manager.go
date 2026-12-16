@@ -18,7 +18,7 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwk"
 )
 
-const userAgent = "Cocoon (+https://github.com/haileyok/cocoon)"
+const userAgent = "kakuna (+https://github.com/socialdept/kakuna-pds)" // kakuna
 
 type Manager struct {
 	cli           *http.Client

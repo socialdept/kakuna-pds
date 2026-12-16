@@ -71,7 +71,7 @@ func gaugeRelaysConnected(t *testing.T) float64 {
 	}
 	total := 0.0
 	for _, mf := range mfs {
-		if mf.GetName() != "cocoon_relays_connected" {
+		if mf.GetName() != "kakuna_relays_connected" { // kakuna
 			continue
 		}
 		for _, m := range mf.GetMetric() {

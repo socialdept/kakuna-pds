@@ -74,7 +74,7 @@ func TestKakunaBackupDumpsPostgres(t *testing.T) {
 			dump = string(b)
 		}
 	}
-	if got := strings.Join(names, ","); got != "cocoon.dump,rotation.key,jwk.key" {
+	if got := strings.Join(names, ","); got != "kakuna.dump,rotation.key,jwk.key" {
 		t.Fatalf("the zip holds %s", got)
 	}
 	if !strings.Contains(dump, "--format=custom") || !strings.Contains(dump, "--dbname=postgres://kakuna@postgres:5432/kakuna?sslmode=disable") {

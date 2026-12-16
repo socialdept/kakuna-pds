@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	NAMESPACE = "cocoon"
+	NAMESPACE = "kakuna" // kakuna
 )
 
 var (

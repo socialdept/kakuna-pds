@@ -6,6 +6,7 @@ import "github.com/labstack/echo/v4"
 // answer them.
 func (s *Server) kakunaRoutes() {
 	s.kakunaModeration()
+	s.echo.GET("/", s.kakunaRoot)
 	s.kakunaBackupStatus() // sets the backup metric from the last run
 	if s.dbType != "postgres" {
 		s.kakunaRemoveBackupLeftovers()

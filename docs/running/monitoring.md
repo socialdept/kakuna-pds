@@ -28,12 +28,13 @@ serves Go's pprof profiler, so keep it on loopback or a private network. See
 | --- | --- |
 | `kakuna_backup_last_success_timestamp_seconds` | When the last S3 backup finished, as a Unix time. |
 | `kakuna_backup_failures_total` | Backups that failed to build or upload. |
-| `cocoon_relays_connected` | Relays connected, by host. |
-| `cocoon_relay_sends` | Events sent to each relay. |
-| `cocoon_repo_operations` | Repo operations. |
+| `kakuna_relays_connected` | Relays connected, by host. |
+| `kakuna_relay_sends` | Events sent to each relay. |
+| `kakuna_repo_operations` | Repo operations. |
 
-Every HTTP request is counted and timed under the `cocoon_` prefix, such as `cocoon_requests_total` and
-`cocoon_request_duration_seconds`. The Go runtime and process metrics (`go_*`, `process_*`) are served too.
+Every HTTP request is counted and timed under the `kakuna_` prefix, such as `kakuna_requests_total` and
+`kakuna_request_duration_seconds`. The Go runtime and process metrics (`go_*`, `process_*`) are served too. Before kakuna 0.1.2, Cocoon's metrics and the
+request metrics used the `cocoon_` prefix.
 
 ## What to watch
 

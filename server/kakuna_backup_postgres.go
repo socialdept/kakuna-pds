@@ -47,7 +47,12 @@ func (s *Server) kakunaPgDumpFor(ctx context.Context) string {
 }
 
 // The name of the dump in the zip.
-const kakunaBackupPostgresName = "cocoon.dump"
+// The database's name in a backup zip. Backups made before kakuna 0.1.2 named it cocoon.db or cocoon.dump, and those
+// still restore.
+const (
+	kakunaBackupSQLiteName   = "kakuna.db"
+	kakunaBackupPostgresName = "kakuna.dump"
+)
 
 // kakunaPostgresDSN is the connection string the database was opened with.
 func (s *Server) kakunaPostgresDSN() (string, error) {

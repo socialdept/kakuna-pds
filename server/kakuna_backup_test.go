@@ -45,7 +45,7 @@ func kakunaBackupEnv(t *testing.T, password string) (map[string]string, func(str
 // check and holds the account, and the key files match the originals.
 func kakunaCheckRestoredFiles(t *testing.T, dir string, env map[string]string, did string) {
 	t.Helper()
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(dir, "cocoon.db")), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+	gdb, err := gorm.Open(sqlite.Open(filepath.Join(dir, kakunaBackupSQLiteName)), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestKakunaBackupUploadsTheZip(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !strings.HasPrefix(gotPath, "/backups/cocoon-backup-") || !strings.HasSuffix(gotPath, ".zip") {
+	if !strings.HasPrefix(gotPath, "/backups/kakuna-backup-") || !strings.HasSuffix(gotPath, ".zip") {
 		t.Fatalf("uploaded to %q", gotPath)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(gotBody), int64(len(gotBody)))
@@ -270,7 +270,7 @@ func TestKakunaBackupRestores(t *testing.T) {
 	}
 	defer zr.Close()
 	for _, f := range zr.File {
-		if f.Name != "cocoon.db" {
+		if f.Name != kakunaBackupSQLiteName {
 			continue
 		}
 		rc, err := f.Open()

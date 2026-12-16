@@ -85,7 +85,7 @@ func (s *Server) kakunaBackup(parent context.Context) bool {
 		logger.Warn("backup is missing key files", "missing", missing)
 	}
 
-	key := "cocoon-backup-" + time.Now().Format("2006-01-02_15-04-05") + ".zip"
+	key := "kakuna-backup-" + time.Now().Format("2006-01-02_15-04-05") + ".zip"
 	if err := s.kakunaBackupUpload(ctx, key, archive); err != nil {
 		switch {
 		case ctx.Err() != nil:
@@ -156,7 +156,7 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 
 	// VACUUM INTO copies the database as of one read transaction, and pg_dump reads one snapshot, so writes made
 	// meanwhile are wholly in or wholly out.
-	dbFile := "cocoon.db"
+	dbFile := kakunaBackupSQLiteName
 	if s.dbType == "postgres" {
 		dbFile = kakunaBackupPostgresName
 	}

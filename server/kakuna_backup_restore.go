@@ -51,7 +51,10 @@ func KakunaRestoreBackup(ctx context.Context, r KakunaBackupRestore, logger *slo
 			return errors.New("the backup is encrypted. Give its password with --password or KAKUNA_BACKUP_PASSWORD")
 		}
 	}
-	dbEntry, dump := entries["cocoon.db"], entries[kakunaBackupPostgresName]
+	dbEntry, dump := entries[kakunaBackupSQLiteName], entries[kakunaBackupPostgresName]
+	if dbEntry == nil && dump == nil {
+		dbEntry, dump = entries["cocoon.db"], entries["cocoon.dump"]
+	}
 	switch {
 	case dbEntry == nil && dump == nil:
 		return errors.New("the zip holds no database. It is not a kakuna backup")
@@ -104,9 +107,9 @@ func KakunaRestoreBackup(ctx context.Context, r KakunaBackupRestore, logger *slo
 	}
 
 	if dbEntry != nil {
-		path := filepath.Join(tmp, "cocoon.db")
+		path := filepath.Join(tmp, kakunaBackupSQLiteName)
 		if err := kakunaZipExtractFile(dbEntry, r.Password, path); err != nil {
-			return fmt.Errorf("cocoon.db: %w", err)
+			return fmt.Errorf("%s: %w", dbEntry.Name, err)
 		}
 		if err := KakunaMoveDatabase(ctx, KakunaDatabase{Type: "sqlite", Name: path}, r.To, nil, logger, out); err != nil {
 			return err
@@ -114,12 +117,12 @@ func KakunaRestoreBackup(ctx context.Context, r KakunaBackupRestore, logger *slo
 	} else {
 		path := filepath.Join(tmp, kakunaBackupPostgresName)
 		if err := kakunaZipExtractFile(dump, r.Password, path); err != nil {
-			return fmt.Errorf("%s: %w", kakunaBackupPostgresName, err)
+			return fmt.Errorf("%s: %w", dump.Name, err)
 		}
 		if err := kakunaPgRestore(ctx, r.To, path); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "Restored %s into the PostgreSQL database.\n", kakunaBackupPostgresName)
+		fmt.Fprintf(out, "Restored %s into the PostgreSQL database.\n", dump.Name)
 	}
 
 	for path, data := range keyData {
