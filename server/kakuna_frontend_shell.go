@@ -9,16 +9,13 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 
-	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/labstack/echo/v4"
 )
 
@@ -45,18 +42,13 @@ type kakunaFrontendConfig struct {
 	// starter kit's (kind kakuna) or another frontend's (kind custom).
 	reference bool
 	kind      string
-	dir       string
-	// manifestTime is when bundle-manifest.json last changed. In development mode a frontend other than the reference
-	// is read again when it moves, so a vite build --watch shows up on the next page load.
-	manifestTime int64
-	assets       map[string]kakunaAsset
-	// scripts are the module scripts of each page, by the page's entry name. styles are every stylesheet.
-	scripts  map[string][]string
-	styles   []string
+	// path is the folder as the settings name it, which may be a symlink. Every reload resolves it again.
+	path string
+	*kakunaFrontendFiles
 	branding kakunaBranding
 }
 
-// kakunaAsset is one entry of the UI's bundle-manifest.json.
+// kakunaAsset is one entry of the UI's bundle-manifest.json, with the file's contents.
 type kakunaAsset struct {
 	Type    string `json:"type"`
 	Mime    string `json:"mime"`
@@ -64,97 +56,40 @@ type kakunaAsset struct {
 	IsEntry bool   `json:"isEntry"`
 	Name    string `json:"name"`
 	Data    string `json:"data"`
-}
-
-var kakunaFrontendConfigs sync.Map
-
-// kakunaFrontend is read from the environment once. A setting it cannot use stops the server, as the moderation
-// settings do.
-func (s *Server) kakunaFrontend() *kakunaFrontendConfig {
-	if c, ok := kakunaFrontendConfigs.Load(s); ok {
-		fc := c.(*kakunaFrontendConfig)
-		if fc.kind != "reference" && helpers.DevMode() && fc.stale() {
-			if fresh, err := kakunaFrontendFromEnv(os.Getenv, s.config.Hostname); err == nil {
-				kakunaFrontendConfigs.Store(s, fresh)
-				return fresh
-			}
-		}
-		return fc
-	}
-	c, err := kakunaFrontendFromEnv(os.Getenv, s.config.Hostname)
-	if err != nil {
-		panic(err)
-	}
-	c2, _ := kakunaFrontendConfigs.LoadOrStore(s, c)
-	return c2.(*kakunaFrontendConfig)
+	body    []byte
 }
 
 func kakunaFrontendFromEnv(getenv func(string) string, hostname string) (*kakunaFrontendConfig, error) {
-	c := &kakunaFrontendConfig{}
+	c := &kakunaFrontendConfig{kakunaFrontendFiles: &kakunaFrontendFiles{}}
 	switch v := strings.TrimSpace(getenv("KAKUNA_FRONTEND")); {
 	case v == "" || v == "cocoon":
 		return c, nil
 	case v == "reference":
 		c.kind = v
-		c.dir = strings.TrimSpace(getenv("KAKUNA_REFERENCE_UI_DIR"))
-		if c.dir == "" {
-			c.dir = kakunaReferenceUIDefaultDir
+		c.path = strings.TrimSpace(getenv("KAKUNA_REFERENCE_UI_DIR"))
+		if c.path == "" {
+			c.path = kakunaReferenceUIDefaultDir
 		}
 	case v == "kakuna":
 		c.kind = v
-		c.dir = kakunaFrontendDefaultDir
+		c.path = kakunaFrontendDefaultDir
 	case filepath.IsAbs(v):
 		c.kind = "custom"
-		c.dir = filepath.Clean(v)
+		c.path = filepath.Clean(v)
 	default:
 		return nil, fmt.Errorf("KAKUNA_FRONTEND must be cocoon, reference, kakuna or the absolute path of a frontend's built files, not %q", v)
 	}
 	c.reference = true
-	manifest := filepath.Join(c.dir, "bundle-manifest.json")
-	if st, err := os.Stat(manifest); err == nil {
-		c.manifestTime = st.ModTime().UnixNano()
-	}
-	raw, err := os.ReadFile(manifest)
+	files, err := kakunaReadFrontend(c.path, c.kind == "reference")
 	if err != nil {
-		return nil, fmt.Errorf("KAKUNA_FRONTEND is set, but the %s pages could not be read from %s: %w", c.kind, c.dir, err)
+		return nil, fmt.Errorf("KAKUNA_FRONTEND is %s: %w", c.kind, err)
 	}
-	if err := json.Unmarshal(raw, &c.assets); err != nil {
-		return nil, fmt.Errorf("reading the %s pages' bundle-manifest.json: %w", c.kind, err)
-	}
-	c.scripts = map[string][]string{}
-	names := make([]string, 0, len(c.assets))
-	for name := range c.assets {
-		if name != filepath.Base(name) || strings.HasPrefix(name, ".") {
-			return nil, fmt.Errorf("the %s pages' manifest names a file outside its folder: %q", c.kind, name)
-		}
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		a := c.assets[name]
-		if a.Type == "chunk" && a.IsEntry {
-			c.scripts[a.Name] = append(c.scripts[a.Name], kakunaAssetURL(name))
-		}
-		if a.Mime == "text/css" {
-			c.styles = append(c.styles, kakunaAssetURL(name))
-		}
-	}
-	for _, page := range []string{"authorization-page", "account-page", "error-page", "cookie-error-page"} {
-		if len(c.scripts[page]) == 0 {
-			return nil, fmt.Errorf("the %s pages in %s have no %s", c.kind, c.dir, page)
-		}
-	}
+	c.kakunaFrontendFiles = files
 	c.branding, err = kakunaBrandingFromEnv(getenv, hostname)
 	if err != nil {
 		return nil, err
 	}
 	return c, nil
-}
-
-// stale reports whether bundle-manifest.json changed since the pages were read.
-func (c *kakunaFrontendConfig) stale() bool {
-	st, err := os.Stat(filepath.Join(c.dir, "bundle-manifest.json"))
-	return err == nil && st.ModTime().UnixNano() != c.manifestTime
 }
 
 func kakunaAssetURL(name string) string {
@@ -164,10 +99,12 @@ func kakunaAssetURL(name string) string {
 // kakunaServeAsset answers the UI's files, as the reference's assetsMiddleware does: any fetch site, and only as a
 // document, style or script, cached for a year since every name carries its hash.
 func (s *Server) kakunaServeAsset(e echo.Context) error {
-	fc := s.kakunaFrontend()
 	name, err := url.PathUnescape(strings.TrimPrefix(e.Request().URL.EscapedPath(), kakunaAssetsPrefix))
-	asset, ok := fc.assets[name]
-	if err != nil || !ok {
+	if err != nil {
+		return e.NoContent(http.StatusNotFound)
+	}
+	asset, ok := s.kakunaFrontendAsset(name)
+	if !ok {
 		return e.NoContent(http.StatusNotFound)
 	}
 	req := e.Request()
@@ -180,19 +117,10 @@ func (s *Server) kakunaServeAsset(e echo.Context) error {
 	if req.Header.Get("If-None-Match") == asset.Sha256 {
 		return e.NoContent(http.StatusNotModified)
 	}
-	var body []byte
-	if asset.Data != "" {
-		body, err = base64.StdEncoding.DecodeString(asset.Data)
-	} else {
-		body, err = os.ReadFile(filepath.Join(fc.dir, name))
-	}
-	if err != nil {
-		return err
-	}
 	h := e.Response().Header()
 	h.Set("ETag", asset.Sha256)
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
-	return e.Blob(http.StatusOK, asset.Mime, body)
+	return e.Blob(http.StatusOK, asset.Mime, asset.body)
 }
 
 // kakunaHeaderIn is the reference's validateHeaderValue. An empty allowed value lets the header be missing.
@@ -391,9 +319,9 @@ func kakunaContrastColor(c [3]int) [3]int {
 	return white
 }
 
-// kakunaCustomizationData is the reference's CustomizationData, the __customizationData every page gets.
-func (s *Server) kakunaCustomizationData() map[string]any {
-	b := s.kakunaFrontend().branding
+// kakunaCustomizationDataFor is the reference's CustomizationData, the __customizationData every page gets.
+func (s *Server) kakunaCustomizationDataFor(fc *kakunaFrontendConfig) map[string]any {
+	b := fc.branding
 	domains := s.config.HandleDomains
 	if domains == nil {
 		domains = []string{}
@@ -415,7 +343,7 @@ func (s *Server) kakunaCustomizationData() map[string]any {
 func (s *Server) kakunaWritePage(e echo.Context, status int, page string, data map[string]any) error {
 	fc := s.kakunaFrontend()
 	s.kakunaSetCSRFCookie(e)
-	data["__customizationData"] = s.kakunaCustomizationData()
+	data["__customizationData"] = s.kakunaCustomizationDataFor(fc)
 	data["__kakunaContract"] = kakunaFrontendContract
 
 	keys := make([]string, 0, len(data))

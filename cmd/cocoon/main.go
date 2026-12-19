@@ -237,7 +237,7 @@ func main() {
 			runRecommitRepos,
 			runGcRepos,
 			runCreateAgent,
-			kakunaMoveDatabase, kakunaExport, kakunaImport, kakunaBackup, // kakuna: move between databases, to and from the reference PDS, and back up to a file
+			kakunaMoveDatabase, kakunaExport, kakunaImport, kakunaBackup, kakunaFrontendCommand, // kakuna: move between databases, to and from the reference PDS, back up to a file, and check a frontend
 		},
 		ErrWriter: os.Stdout,
 		Version:   Version,

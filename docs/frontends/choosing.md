@@ -39,9 +39,40 @@ COPY dist /opt/my-frontend
 ENV KAKUNA_FRONTEND=/opt/my-frontend
 ```
 
-A volume works the same way. kakuna reads the build when it starts and stops with an error when the folder has no
-`bundle-manifest.json` or one of the four pages is missing. With `KAKUNA_DEV_MODE` on, a new build shows up on the next
-page load, so `vite build --watch` into a mounted folder works as a development loop.
+A volume works the same way. kakuna checks the build when it starts and stops with an error when it fails any of the
+[checks](contract.md#checks). `cocoon frontend check <dir>` runs the same checks on a folder and prints every reason it
+would be refused.
+
+## Swapping a frontend on a running server
+
+kakuna reads the frontend again, with no restart:
+
+- on `SIGHUP`, such as `docker kill --signal HUP <container>`
+- on a page load after `bundle-manifest.json` or `kakuna-frontend.json` changed, or after the folder `KAKUNA_FRONTEND`
+  points to changed. Page loads look at most once a second.
+
+A new build goes through every check before it is served. When it fails one, the server logs every reason and keeps
+serving the build it had, so a bad build never takes the pages down. Only a build that fails at start-up stops the
+server.
+
+The swap is atomic: a page gets all of the old build or all of the new one. The old build's files are kept in memory
+and still served for an hour after the swap, so a page opened just before it can still load the chunks it imports
+later.
+
+To swap builds on a mounted volume, put each build in a folder of its own and point `KAKUNA_FRONTEND` at a symlink to
+the current one. Mount the parent folder, since a mount of the build folder itself keeps showing the old files after
+the folder is replaced. kakuna follows the symlink again on every reload.
+
+```sh
+# /frontends is mounted into the container, and KAKUNA_FRONTEND=/frontends/current
+cp -r dist /frontends/3f9a2c
+ln -sfn 3f9a2c /frontends/current.new && mv -T /frontends/current.new /frontends/current
+docker kill --signal HUP kakuna
+```
+
+Renaming a new link over the old one changes it in one step, so a page load never finds the link missing. The signal
+is optional, since the next page load notices the new folder. Writing a new build into the folder that is being served
+also works, as `vite build --watch` does, and a build that is only half written is read again 10 seconds later.
 
 A fork of the starter kit can also replace the one the image builds. Build `kakuna.Dockerfile` with
 `--build-context frontend-src=<folder of the fork>`, and `KAKUNA_FRONTEND=kakuna` serves it.

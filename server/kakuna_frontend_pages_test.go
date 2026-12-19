@@ -68,12 +68,13 @@ func kakunaReferenceTestServer(t *testing.T, env map[string]string) (*Server, *t
 	t.Helper()
 	s := newTestServer(t)
 	attachOauthProvider(t, s)
-	c, err := kakunaFrontendFromEnv(kakunaReferenceEnv(kakunaFakeReferenceUI(t), env), testHostname)
+	getenv := kakunaReferenceEnv(kakunaFakeReferenceUI(t), env)
+	c, err := kakunaFrontendFromEnv(getenv, testHostname)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kakunaFrontendConfigs.Store(s, c)
-	t.Cleanup(func() { kakunaFrontendConfigs.Delete(s) })
+	s.kakunaUseFrontend(c, getenv)
+	t.Cleanup(func() { kakunaFrontendStates.Delete(s) })
 	s.echo = echo.New()
 	s.echo.Validator = newTestValidator()
 	s.addRoutes()
