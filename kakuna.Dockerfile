@@ -11,6 +11,13 @@ ADD . .
 RUN GIT_VERSION=$(git describe --tags --always || echo "dev-local") && \
     go build -mod=readonly -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon
 
+# The frontend contract this build speaks, for the garden.kakuna.frontend-contract label. The image workflow reads it
+# from kakunaFrontendContract and passes it in. The build stops if it differs from what the binary says.
+ARG FRONTEND_CONTRACT
+RUN if [ -n "$FRONTEND_CONTRACT" ] && [ "$FRONTEND_CONTRACT" != "$(./cocoon frontend contract)" ]; then \
+      echo "FRONTEND_CONTRACT is $FRONTEND_CONTRACT, and this build speaks contract $(./cocoon frontend contract)" >&2; exit 1; \
+    fi
+
 ### The reference PDS's account and OAuth pages, served with KAKUNA_FRONTEND=reference. They come from npm at the
 ### version the reference PDS kakuna is held to ships, and the build stops if the file differs from npm's integrity hash.
 FROM golang:1.27.5-bookworm AS reference-ui
@@ -70,3 +77,7 @@ CMD ["/cocoon", "run"]
 LABEL org.opencontainers.image.title=kakuna
 LABEL org.opencontainers.image.description="kakuna, an AT Protocol PDS built on Cocoon"
 LABEL org.opencontainers.image.licenses=MIT
+# The frontend contract version, readable from the registry without running the image. Empty on a build that did not
+# pass FRONTEND_CONTRACT.
+ARG FRONTEND_CONTRACT
+LABEL garden.kakuna.frontend-contract=${FRONTEND_CONTRACT}
