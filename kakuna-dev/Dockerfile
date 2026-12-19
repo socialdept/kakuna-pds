@@ -31,7 +31,7 @@ RUN curl -fsSL -o /tmp/ui.tgz "https://registry.npmjs.org/@atproto/oauth-provide
 ### The starter kit's sources, socialdept/kakuna-frontend at the tag kakuna ships. To build a local checkout or a fork
 ### instead, pass --build-context frontend-src=<folder>, which replaces this stage.
 FROM scratch AS frontend-src
-ARG FRONTEND_VERSION=v0.1.0
+ARG FRONTEND_VERSION=v0.1.2
 ADD https://github.com/socialdept/kakuna-frontend.git#${FRONTEND_VERSION} /
 
 ### The starter kit's pages, served with KAKUNA_FRONTEND=kakuna. Only the sources are copied, so a node_modules folder
