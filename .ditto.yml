@@ -64,6 +64,36 @@ expectations:
   - scenario: oauth.flow.an-access-token-lives-less-than-30-minutes
     status: fail
     reason: "Access tokens are issued with expires_in 3599, kept at 60 minutes on purpose. The OAuth spec says access tokens should live less than 30 minutes."
+  - scenario: oauth.scopes.account-status-with-read-and-manage-in-one-permission-deactivates-the-account
+    status: fail
+    reason: "An account: permission with more than one action reads only the first, so account:status?action=read&action=manage grants read and deactivateAccount answers 403."
+  - scenario: oauth.scopes.deactivating-through-oauth-ends-the-session-that-did-it
+    status: fail
+    reason: "deactivateAccount through OAuth leaves the account's sessions in place. The reference deletes them, so the token that deactivated the account stops working."
+  - scenario: oauth.scopes.repo-permissions-the-spec-does-not-allow-grant-nothing
+    status: fail
+    reason: "A repo: permission with a collection both positionally and as a parameter is accepted, where the reference treats it as invalid."
+  - scenario: oauth.scopes.repo-with-action-update-updates-through-apply-writes-only
+    status: fail
+    reason: "putRecord over an existing record needs only the update action. The reference asks for create and update on every putRecord."
+  - scenario: oauth.space.space-for-another-space-key-or-type-does-not-reach-the-space
+    status: fail
+    reason: "A space: permission that names a space type is refused with invalid_scope when the type's declaration cannot be resolved, even when the permission names its collections. The reference needs the declaration only for a bare space:<type>."
+  - scenario: oauth.space.space-names-the-authority-whose-spaces-it-reaches
+    status: fail
+    reason: "A space: permission that names a space type is refused with invalid_scope when the type's declaration cannot be resolved, even when the permission names its collections. The reference needs the declaration only for a bare space:<type>."
+  - scenario: oauth.space.space-with-a-collection-and-manage-create-makes-a-space-and-writes-and-reads-that-collection-in-it
+    status: fail
+    reason: "A space: permission that names a space type is refused with invalid_scope when the type's declaration cannot be resolved, even when the permission names its collections. The reference needs the declaration only for a bare space:<type>."
+  - scenario: oauth.space.space-with-action-create-creates-but-cannot-update-delete-or-read
+    status: fail
+    reason: "A space: permission that names a space type is refused with invalid_scope when the type's declaration cannot be resolved, even when the permission names its collections. The reference needs the declaration only for a bare space:<type>."
+  - scenario: oauth.space.space-with-every-manage-operation-makes-updates-and-deletes-a-space
+    status: fail
+    reason: "A space: permission that names a space type is refused with invalid_scope when the type's declaration cannot be resolved, even when the permission names its collections. The reference needs the declaration only for a bare space:<type>."
+  - scenario: oauth.space.space-without-manage-cannot-make-a-space
+    status: fail
+    reason: "A space: permission that names a space type is refused with invalid_scope when the type's declaration cannot be resolved, even when the permission names its collections. The reference needs the declaration only for a bare space:<type>."
   - scenario: sync.firehose.a-cursor-ahead-of-the-server-is-future-cursor
     status: fail
     reason: "A cursor ahead of the server gets no FutureCursor error frame. Cocoon keeps the subscription open on purpose, since its event sequence can move backwards after a reset or restore, and a relay that gets FutureCursor marks the host idle."
