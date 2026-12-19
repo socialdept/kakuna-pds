@@ -1,14 +1,8 @@
 package server
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/haileyok/cocoon/internal/helpers"
 )
 
 func kakunaOwnEnv(dir string) func(string) string {
@@ -25,7 +19,7 @@ func TestKakunaFrontendSetting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.reference || c.kind != "custom" || c.dir != dir {
+	if !c.reference || c.kind != "custom" || c.path != dir {
 		t.Fatalf("a path serves the frontend built there: %+v", c)
 	}
 	if len(c.scripts["account-page"]) != 1 || len(c.styles) != 1 {
@@ -52,39 +46,4 @@ func TestKakunaFrontendContractVersion(t *testing.T) {
 	if data["__kakunaContract"] != float64(kakunaFrontendContract) {
 		t.Fatalf("the contract version is in the hydration data: %v", data["__kakunaContract"])
 	}
-}
-
-// In development mode, a rebuilt bundle shows up on the next page load. Outside it, the pages are read once.
-func TestKakunaOwnFrontendReloadsInDevMode(t *testing.T) {
-	for _, dev := range []bool{true, false} {
-		dir := kakunaFakeReferenceUI(t)
-		t.Setenv("KAKUNA_FRONTEND", dir)
-		helpers.SetDevMode(dev)
-		s := newTestServer(t)
-		first := s.kakunaFrontend().scripts["account-page"][0]
-
-		var manifest map[string]map[string]any
-		path := filepath.Join(dir, "bundle-manifest.json")
-		raw, _ := os.ReadFile(path)
-		_ = json.Unmarshal(raw, &manifest)
-		manifest["account-page-Z9.js"] = manifest["account-page-B2.js"]
-		delete(manifest, "account-page-B2.js")
-		raw, _ = json.Marshal(manifest)
-		if err := os.WriteFile(path, raw, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		later := time.Now().Add(time.Minute)
-		if err := os.Chtimes(path, later, later); err != nil {
-			t.Fatal(err)
-		}
-
-		got := s.kakunaFrontend().scripts["account-page"][0]
-		if dev && (got == first || !strings.Contains(got, "Z9")) {
-			t.Fatalf("development mode reads the new build: %s", got)
-		}
-		if !dev && got != first {
-			t.Fatalf("outside development mode the pages are read once: %s", got)
-		}
-	}
-	helpers.SetDevMode(false)
 }

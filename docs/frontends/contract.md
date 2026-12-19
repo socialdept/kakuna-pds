@@ -29,9 +29,40 @@ Four entry chunks are required, by `name`:
 | `error-page` | Errors on either route |
 | `cookie-error-page` | A browser that refused the device cookies |
 
+Next to the manifest, `kakuna-frontend.json` names the version of this contract the frontend is built for:
+
+```json
+{ "contract": 1 }
+```
+
+kakuna refuses a frontend built for another version. A frontend without the file is served as one built for the
+version the server speaks, with a warning in the log. The reference PDS's own pages need no file, since they only use
+the reference's API. `bundle-manifest.json` keeps the reference's shape, so the version is not in it.
+
 Every file is served under `/@atproto/oauth-provider/~assets/<file>`. Each page loads its own entry scripts and every
 stylesheet in the manifest. Chunks the entries import are fetched by the browser from the same path, so a Vite build
 needs `base: './'`.
+
+## Checks
+
+kakuna checks a frontend at start-up and on every reload, and refuses it when any of these fail. `cocoon frontend check
+<dir>` runs the same checks and exits non-zero with every reason.
+
+- `bundle-manifest.json` is a JSON object that maps each file name to an object with a `type` of `chunk` or `asset`.
+- Four entries are chunks with `isEntry` true named `authorization-page`, `account-page`, `error-page` and
+  `cookie-error-page`.
+- The folder is flat: each name in the manifest is a plain file name, with no `/` or `\`, and the file is a regular
+  file in that folder, not a symlink or a folder. An entry may carry its contents in base64 in `data` instead.
+- No name starts with `.`, and the manifest does not name itself or `kakuna-frontend.json`.
+- Each entry's `mime` is one of `application/javascript`, `text/javascript`, `text/css` or `application/json`. kakuna
+  serves no other type, since a file of another type, such as `text/html` or `image/svg+xml`, could open as a page of
+  its own on the PDS's address.
+- The files the manifest names come to 64 MiB or less, since kakuna holds them in memory.
+- `kakuna-frontend.json`, when present, is a regular file holding a JSON object whose `contract` is a whole number from
+  1, and that number is the version the server speaks.
+
+Files the manifest does not name, such as a license, are ignored and never served. The folder `KAKUNA_FRONTEND` names
+may be a symlink, and it is resolved before the checks.
 
 ## The page
 
@@ -51,7 +82,7 @@ Every page gets these on `window`:
 | Global | Content |
 | --- | --- |
 | `__customizationData` | The reference's `CustomizationData`: `name`, `logo`, `links`, `availableUserDomains`, `inviteCodeRequired`, `show2FaWarningOnEmailUpdate` |
-| `__kakunaContract` | The version of this contract, a number. It goes up when a change would break a frontend built for the one before, so a frontend can refuse to run or hide what the server does not have. Currently `1`. |
+| `__kakunaContract` | The version of this contract, a number. It goes up when a change would break a frontend built for the one before, so a frontend can refuse to run or hide what the server does not have. Currently `1`. Images published from kakuna's releases carry it as the `garden.kakuna.frontend-contract` label, which can be read from the registry without running the image. `cocoon frontend contract` prints it. |
 
 And per page:
 
