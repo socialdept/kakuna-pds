@@ -274,7 +274,7 @@ func parseAccount(raw, positional string, hasPositional bool, params url.Values)
 	if err != nil {
 		return nil, err
 	}
-	if attr != "email" && attr != "repo" {
+	if attr != "email" && attr != "repo" && attr != "status" { // kakuna: status, as the reference allows
 		return nil, fmt.Errorf("account scope %q has invalid attribute %q", raw, attr)
 	}
 	action := params.Get("action")
