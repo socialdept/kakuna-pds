@@ -56,6 +56,9 @@ func (s *Server) authorizeEndpoint(e echo.Context, next echo.HandlerFunc) error 
 			return e.JSON(403, map[string]string{"error": "Forbidden", "message": "agent accounts can't change their email"})
 		}
 	}
+	if handled, err := s.kakunaAuthorizeAccountStatus(e, kind, nsid, next); handled { // kakuna
+		return err
+	}
 	required := ""
 	switch nsid {
 	case "com.atproto.server.requestEmailUpdate", "com.atproto.server.updateEmail",

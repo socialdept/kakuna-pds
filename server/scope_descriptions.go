@@ -130,6 +130,7 @@ func describeScopes(scope string) []scopePermission {
 	if len(rpc) > 0 {
 		add(scopePermission{Title: "Talk to other services as you", Detail: "Make requests on your behalf to other atproto services.", Raw: rpc})
 	}
+	account = kakunaDescribeAccountStatus(account, add) // kakuna
 	if len(account) > 0 {
 		add(scopePermission{Title: "Manage account settings", Detail: "Access account-level settings such as email or status.", Sensitive: true, Raw: account})
 	}
