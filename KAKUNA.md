@@ -119,7 +119,7 @@ its `packages/pds/lexicons.json` names, as the reference built them. Nobody edit
 reference image moves, rewrite them for the `@atproto/pds` version that image runs:
 
 ```sh
-go run ./kakuna-dev/lexicons --ref @atproto/pds@0.6.0
+go run ./kakuna-dev/lexicons --ref @atproto/pds@0.7.1
 ```
 
 It checks every file against the CID the reference pins and records the tag in `server/kakuna_lexicons.lock.json`.
