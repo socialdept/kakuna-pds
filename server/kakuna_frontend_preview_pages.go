@@ -198,8 +198,8 @@ button,.button{flex:none;white-space:nowrap;font:inherit;font-size:.87rem;font-w
 @media (prefers-color-scheme:dark){button,.button{color:#0f131a}}
 .button.ghost,button.ghost{background:var(--soft);color:var(--fg);border:1px solid var(--line)}
 button:hover,.button:hover{text-decoration:none;filter:brightness(1.06)}
-.docs{display:grid;grid-template-columns:12rem minmax(0,1fr);gap:3rem;margin-top:4rem;padding-top:2.5rem;border-top:1px solid var(--line)}
-.docs>div{min-width:0}.toc{position:sticky;top:1.5rem;align-self:start;font-size:.87rem}
+.docs{display:grid;grid-template-columns:minmax(0,1fr) 12rem;gap:3rem;margin-top:4rem;padding-top:2.5rem;border-top:1px solid var(--line)}
+.docs>div{min-width:0}.toc{grid-column:2;grid-row:1;position:sticky;top:1.5rem;align-self:start;font-size:.87rem}
 .toc p{margin:0 0 .5rem;font-weight:600}.toc a{display:block;padding:.2rem 0;color:var(--muted)}.toc a:hover{color:var(--fg);text-decoration:none}
 .docs section{margin-bottom:2.75rem;scroll-margin-top:1.5rem}.docs section>p{margin:.5rem 0;max-width:44rem}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
