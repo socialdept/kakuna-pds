@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -627,5 +628,75 @@ func TestKakunaPreviewHandleDomains(t *testing.T) {
 	_, body = b.open("sign-up")
 	if strings.Contains(body, ".fern.garden") {
 		t.Error("the plain sign-up offers .fern.garden")
+	}
+}
+
+// A sealed page loads images only from the preview, data URLs and the branding's sources, submits forms only to the
+// preview, and runs the sealed script before anything else. What it tries is listed for the visitor who tried it.
+func TestKakunaPreviewSealed(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	res, body := b.open("consent")
+	if strings.Contains(body, kakunaPreviewSealedTag) {
+		t.Error("an unsealed page carries the sealed script")
+	}
+	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "img-src https:") {
+		t.Errorf("unsealed policy changed: %s", res.Header.Get("Content-Security-Policy"))
+	}
+
+	b.p.sealed = true
+	b.p.fc.branding.imgSrc = []string{"https://cdn.example.net"}
+	res, body = b.open("consent")
+	csp := res.Header.Get("Content-Security-Policy")
+	for _, want := range []string{"img-src 'self' data: https://cdn.example.net", "form-action 'self'", "connect-src 'self'", "default-src 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("sealed policy lacks %q: %s", want, csp)
+		}
+	}
+	if strings.Contains(csp, "https:;") || strings.HasSuffix(csp, "https:") {
+		t.Errorf("sealed policy still allows any https image: %s", csp)
+	}
+	if res.Header.Get("X-DNS-Prefetch-Control") != "off" {
+		t.Error("DNS prefetching is not off")
+	}
+	if !strings.Contains(body, "<head>"+kakunaPreviewSealedTag) {
+		t.Error("the sealed script is not the first thing in the head")
+	}
+
+	res = b.get("/~preview/sealed.js")
+	script, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if strings.Contains(string(script), "KAKUNA_PREVIEW_LINKS") || !strings.Contains(string(script), `"https://app.example.com/terms"`) {
+		t.Error("the sealed script does not carry the sample links")
+	}
+
+	if code, _ := b.call(http.MethodPost, "/~preview/blocked", map[string]any{"kind": "img-src", "url": "https://evil.example/?p=password", "page": "/oauth/authorize"},
+		map[string]string{"Sec-Fetch-Site": "cross-site"}); code != http.StatusForbidden {
+		t.Errorf("a cross-site report: %d", code)
+	}
+	if code, _ := b.call(http.MethodPost, "/~preview/blocked", map[string]any{"kind": "img-src", "url": "https://evil.example/?p=password", "page": "/oauth/authorize"}, nil); code != http.StatusNoContent {
+		t.Errorf("a report: %d", code)
+	}
+	res = b.get("/~preview/blocked.json")
+	var list []kakunaPreviewBlocked
+	json.NewDecoder(res.Body).Decode(&list)
+	res.Body.Close()
+	if len(list) != 1 || list[0].URL != "https://evil.example/?p=password" || list[0].Label != "Loaded an image" {
+		t.Errorf("blocked list: %+v", list)
+	}
+	res = b.get("/~preview/blocked")
+	page, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(page), "https://evil.example/?p=password") {
+		t.Error("the blocked attempts page does not list the attempt")
+	}
+
+	other := newKakunaPreviewBrowser(t)
+	other.srv, other.p = b.srv, b.p
+	res = other.get("/~preview/blocked.json")
+	list = nil
+	json.NewDecoder(res.Body).Decode(&list)
+	res.Body.Close()
+	if len(list) != 0 {
+		t.Error("another visitor sees the attempt")
 	}
 }

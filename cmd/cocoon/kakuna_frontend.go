@@ -49,6 +49,8 @@ var kakunaFrontendCommand = &cli.Command{
 				&cli.BoolFlag{Name: "trust-proxy", Usage: "take the page's address from X-Forwarded-Proto and X-Forwarded-Host"},
 				&cli.StringSliceFlag{Name: "handle-domains", EnvVars: []string{"COCOON_HANDLE_DOMAINS"},
 					Usage: "handle domains the multi-domain sign-up offers, each starting with a dot"},
+				&cli.BoolFlag{Name: "sealed",
+					Usage: "limit images and forms to the preview, block leaving for another site, and report every attempt"},
 				&cli.BoolFlag{Name: "no-toasts", Usage: "serve the pages without the toasts for emailed codes, exactly as the server writes them"},
 			},
 			Action: func(cmd *cli.Context) error {
@@ -60,6 +62,7 @@ var kakunaFrontendCommand = &cli.Command{
 					TrustProxy:    cmd.Bool("trust-proxy"),
 					Getenv:        os.Getenv,
 					NoToasts:      cmd.Bool("no-toasts"),
+					Sealed:        cmd.Bool("sealed"),
 					HandleDomains: cmd.StringSlice("handle-domains"),
 				})
 				for _, w := range warnings {

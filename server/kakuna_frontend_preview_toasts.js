@@ -64,6 +64,39 @@ function show(mail) {
   while (stack.children.length > 3) stack.lastElementChild.remove()
 }
 
+// A load or exit a sealed page tried, with where it went.
+function warn(b) {
+  const close = el('button', 'close', '×')
+  close.type = 'button'
+  close.setAttribute('aria-label', 'Dismiss')
+  const link = el('a', '', 'All blocked attempts')
+  link.href = '/~preview/blocked'
+  const toast = el('div', 'toast blocked',
+    el('div', 'head', el('span', 'from', 'Blocked'), close),
+    el('div', 'subject', b.label),
+    el('code', 'url', b.url || b.detail || b.kind),
+    el('div', 'more', link))
+  close.addEventListener('click', () => toast.remove())
+  stack.prepend(toast)
+  while (stack.children.length > 3) stack.lastElementChild.remove()
+}
+
+async function checkBlocked() {
+  let list
+  try {
+    const res = await fetch('/~preview/blocked.json', { credentials: 'same-origin' })
+    if (!res.ok) return
+    list = await res.json()
+  } catch {
+    return
+  }
+  for (const b of list) {
+    if (seen.has(b.id)) continue
+    remember(b.id)
+    warn(b)
+  }
+}
+
 async function check() {
   let mail
   try {
@@ -86,6 +119,10 @@ window.fetch = async (...args) => {
   const res = await pageFetch(...args)
   const url = String(args[0] instanceof Request ? args[0].url : args[0])
   if (url.includes('/~api/') || url.includes('/xrpc/')) check()
+if (document.querySelector('script[src="/~preview/sealed.js"]')) {
+  window.addEventListener('kakuna-preview-blocked', checkBlocked)
+  checkBlocked()
+}
   return res
 }
 check()
