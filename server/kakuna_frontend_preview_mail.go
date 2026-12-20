@@ -9,7 +9,7 @@ import (
 )
 
 // The preview's inbox. Every API call that makes a server send an email puts the message here instead, with the
-// subject and text the server writes and a new code. The overlay shows it as it arrives. The fixed sample codes
+// subject and text the server writes and a new code. A toast on the page shows each one as it arrives. The fixed sample codes
 // keep working, so a scripted test can sign in without reading the inbox.
 
 type kakunaPreviewMail struct {

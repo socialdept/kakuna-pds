@@ -3,14 +3,13 @@ package server
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"time"
 
-	"github.com/haileyok/cocoon/internal/totp"
 	"github.com/haileyok/cocoon/internal/yubiotp"
 )
 
-// The preview's stand-ins for an authenticator app and a YubiKey. The overlay shows each authenticator app's current
-// code and touches a YubiKey to type its next code, and the API checks those codes the way a server does.
+// The preview's stand-in for a YubiKey. The YubiKey page touches a key to type its next code, and the API checks those
+// codes the way a server does. Authenticator apps are checked against their secret, so a real app that scanned the
+// page's QR code works, and so does the sample code.
 
 // kakunaPreviewYubiKey is a YubiKey slot programmed with a secret key.
 type kakunaPreviewYubiKey struct {
@@ -60,7 +59,7 @@ func (k *kakunaPreviewYubiKey) hexKey() string {
 	return hex.EncodeToString(k.key)
 }
 
-// takeKey is the key a YubiKey was added with. The spare key the overlay offers keeps its counter and is replaced by a
+// takeKey is the key a YubiKey was added with. The spare key the YubiKey page offers keeps its counter and is replaced by a
 // new one. Any other key is taken from the code it was added with.
 func (v *kakunaPreviewVisitor) takeKey(key []byte, otp yubiotp.OTP) *kakunaPreviewYubiKey {
 	if v.spareKey != nil && v.spareKey.hexKey() == hex.EncodeToString(key) {
@@ -72,9 +71,4 @@ func (v *kakunaPreviewVisitor) takeKey(key []byte, otp yubiotp.OTP) *kakunaPrevi
 	k := &kakunaPreviewYubiKey{key: key, publicID: otp.PublicID, privateID: otp.PrivateID,
 		counter: otp.Counter + 1, lastCounter: otp.Counter, lastUse: otp.SessionUse}
 	return k
-}
-
-// kakunaPreviewTOTP is what the overlay shows for an authenticator app: its current code and how long it lasts.
-func kakunaPreviewTOTP(secret []byte, now time.Time) (string, int) {
-	return totp.Code(secret, now), 30 - int(now.Unix()%30)
 }
