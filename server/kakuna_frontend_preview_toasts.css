@@ -1,0 +1,144 @@
+:host {
+  all: initial;
+  --bg: #ffffff;
+  --fg: #1a1f36;
+  --muted: #697386;
+  --line: #e3e8ee;
+  --soft: #f6f8fa;
+  --accent: #4f46e5;
+  --accent-fg: #ffffff;
+  --warn: #b45309;
+  position: fixed;
+  z-index: 2147483647;
+  top: 16px;
+  right: 16px;
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  :host {
+    --bg: #1a1f2b;
+    --fg: #e6e9ef;
+    --muted: #9aa3b5;
+    --line: #2e3545;
+    --soft: #232a38;
+    --accent: #818cf8;
+    --accent-fg: #11131a;
+    --warn: #f59e0b;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+}
+.toast {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
+  animation: enter 160ms ease-out;
+}
+@keyframes enter {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.from {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subject {
+  font-weight: 600;
+  margin-top: 2px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.code {
+  flex: 1;
+  font: 600 18px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 6px 8px;
+  user-select: all;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+}
+.copy {
+  flex: none;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 7px 12px;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.close {
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.close:hover {
+  background: var(--soft);
+}
+@media (max-width: 480px) {
+  :host {
+    left: 16px;
+  }
+  .stack {
+    width: auto;
+  }
+}
+.blocked {
+  border-color: var(--warn);
+}
+.blocked .from {
+  color: var(--warn);
+  font-weight: 600;
+}
+.url {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--soft);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.more {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.more a {
+  color: var(--accent);
+}

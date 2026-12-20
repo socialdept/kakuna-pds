@@ -42,6 +42,8 @@ ENV KAKUNA_FRONTEND=/opt/my-frontend
 A volume works the same way. kakuna checks the build when it starts and stops with an error when it fails any of the
 [checks](contract.md#checks). `cocoon frontend check <dir>` runs the same checks on a folder and prints every reason it
 would be refused.
+`cocoon frontend preview <dir>` serves the build with sample accounts, so each page can be looked at before a server
+runs it. See [Previewing](contract.md#previewing).
 
 ## Swapping a frontend on a running server
 
