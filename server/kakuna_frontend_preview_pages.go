@@ -32,6 +32,9 @@ func (p *kakunaPreview) index(e echo.Context) error {
 			href += "?lang=" + url.QueryEscape(lang)
 		}
 		c := kakunaPreviewCards[sc.id]
+		if sc.manyDomains {
+			c[0] = "Handles on " + kakunaPreviewJoin(p.domains) + "."
+		}
 		g := &groups[len(groups)-1]
 		g.Cards = append(g.Cards, card{Title: sc.title, Blurb: c[0], Sketch: c[1], Href: href})
 	}
@@ -60,8 +63,10 @@ var kakunaPreviewCards = map[string][2]string{
 	"two-accounts":       {"Choose between alice and bob.", "chooser-2"},
 	"consent":            {"alice reviews a permission set.", "consent"},
 	"space":              {"alice grants access to a community space.", "space"},
+	"account-scopes":     {"alice is asked for her identity, status and email.", "escalated"},
 	"loopback":           {"A localhost app with no name, logo or links.", "loopback"},
 	"sign-up":            {"Taken handles and emails are refused.", "sign-up"},
+	"sign-up-domains":    {"Handles on each of the handle domains.", "sign-up-domains"},
 	"email-code":         {"emma signs in with a code sent by email.", "email-code"},
 	"app-code":           {"tom signs in with an authenticator app or YubiKey.", "app-code"},
 	"account":            {"tom and alice, with second factors and sessions.", "account"},
@@ -172,8 +177,10 @@ h3{font-size:1rem;margin:0}
 .row span{flex:1;display:flex;flex-direction:column;gap:3px}
 .av{flex:none;width:11px;height:11px;border-radius:50%;background:var(--sk2)}.av.ghost{background:none;border:1px dashed var(--faint)}
 .pair{display:flex;align-items:center;justify-content:center;gap:4px}.pair .logo{margin:0}.dots{width:12px;border-top:2px dotted var(--faint)}
-.perm{display:flex;align-items:center;gap:5px;padding:2px 3px;border-radius:3px}.perm.hl{background:var(--accent-soft)}
+.perm{display:flex;align-items:center;gap:5px;padding:2px 3px;border-radius:3px}.perm.hl{background:var(--accent-soft)}.perm.risk{background:var(--warn-soft)}.perm.risk .chk{background:var(--warn)}
 .perm span{flex:1;display:flex;flex-direction:column;gap:3px}.perm>.b{flex:none}
+.handle{display:flex;gap:3px}.handle .f{flex:1}.pick{width:38%;height:11px;border-radius:3px;border:1px solid var(--accent);background:var(--accent-soft)}
+.chips{display:flex;gap:3px}.chips i{flex:1;height:6px;border-radius:3px;background:var(--sk)}.chips i.on{background:var(--accent)}
 .chk{flex:none;width:7px;height:7px;border-radius:2px;background:var(--accent)}
 .grid4{flex:none;display:grid!important;grid-template-columns:1fr 1fr;gap:1px;width:9px;height:9px}.grid4 i{background:var(--accent);border-radius:1px}
 .warn{height:9px;border-radius:3px;background:var(--warn-soft);border:1px solid var(--warn)}
@@ -187,7 +194,7 @@ h3{font-size:1rem;margin:0}
 form.inline{display:flex;align-items:center;gap:.5rem}
 label{font-size:.87rem;color:var(--muted)}
 input{font:inherit;font-size:16px;width:7rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
-button,.button{font:inherit;font-size:.87rem;font-weight:500;cursor:pointer;border:0;border-radius:6px;padding:.45rem .85rem;background:var(--accent);color:#fff;display:inline-block}
+button,.button{flex:none;white-space:nowrap;font:inherit;font-size:.87rem;font-weight:500;cursor:pointer;border:0;border-radius:6px;padding:.45rem .85rem;background:var(--accent);color:#fff;display:inline-block}
 @media (prefers-color-scheme:dark){button,.button{color:#0f131a}}
 .button.ghost,button.ghost{background:var(--soft);color:var(--fg);border:1px solid var(--line)}
 button:hover,.button:hover{text-decoration:none;filter:brightness(1.06)}
@@ -281,6 +288,7 @@ var kakunaPreviewIndexTemplate = template.Must(template.New("index").Parse(kakun
 <div class="table"><table><tr><th>Option</th><th>Effect</th></tr>
 <tr><td><code>--addr</code></td><td>The address to listen on. A free port on 127.0.0.1 by default.</td></tr>
 <tr><td><code>--trust-proxy</code></td><td>Takes the page's address from <code>X-Forwarded-Proto</code> and <code>X-Forwarded-Host</code>.</td></tr>
+<tr><td><code>--handle-domains</code></td><td>The handle domains the multi-domain sign-up offers, comma separated, like <code>.example.com,.example.net</code>. Also read from <code>COCOON_HANDLE_DOMAINS</code>. Every other scenario offers <code>.example.com</code> only.</td></tr>
 <tr><td><code>--no-toasts</code></td><td>Serves pages without the toast script, byte for byte as the server writes them.</td></tr>
 </table></div>
 <p>Branding comes from the same <code>PDS_*</code> settings the server reads.</p></section>
@@ -344,8 +352,10 @@ const kakunaPreviewSketches = `{{define "sketch"}}
 {{else if eq . "chooser-2"}}<div class="scr"><i class="b t w60 c"></i><div class="row on"><i class="av"></i><span><i class="b w70"></i><i class="b w40"></i></span></div><div class="row on"><i class="av"></i><span><i class="b w60"></i><i class="b w40"></i></span></div><div class="row"><i class="av ghost"></i><span><i class="b w50"></i></span></div></div>
 {{else if eq . "consent"}}<div class="scr"><div class="pair"><i class="logo"></i><i class="dots"></i><i class="av"></i></div><i class="b t w60 c"></i><div class="perm"><i class="chk"></i><i class="b w70"></i></div><div class="perm hl"><i class="chk"></i><span><i class="b w60"></i><i class="b w80"></i></span></div><div class="perm"><i class="chk"></i><i class="b w50"></i></div><div class="btns"><i class="btn ghost"></i><i class="btn"></i></div></div>
 {{else if eq . "space"}}<div class="scr"><div class="pair"><i class="logo"></i><i class="dots"></i><i class="av"></i></div><i class="b t w60 c"></i><div class="perm"><i class="chk"></i><i class="b w60"></i></div><div class="perm hl"><i class="grid4"><i></i><i></i><i></i><i></i></i><span><i class="b w70"></i><i class="b w50"></i></span></div><div class="btns"><i class="btn ghost"></i><i class="btn"></i></div></div>
+{{else if eq . "escalated"}}<div class="scr"><div class="pair"><i class="logo"></i><i class="dots"></i><i class="av"></i></div><i class="b t w60 c"></i><div class="perm risk"><i class="chk"></i><span><i class="b w70"></i><i class="b w50"></i></span></div><div class="perm risk"><i class="chk"></i><span><i class="b w60"></i><i class="b w40"></i></span></div><div class="perm"><i class="chk"></i><i class="b w50"></i></div><div class="btns"><i class="btn ghost"></i><i class="btn"></i></div></div>
 {{else if eq . "loopback"}}<div class="scr"><div class="pair"><i class="logo empty"></i><i class="dots"></i><i class="av"></i></div><i class="b t w60 c"></i><i class="warn"></i><div class="perm"><i class="chk"></i><i class="b w70"></i></div><div class="btns"><i class="btn ghost"></i><i class="btn"></i></div></div>
 {{else if eq . "sign-up"}}<div class="scr"><i class="logo"></i><i class="b t w60 c"></i><i class="f"></i><i class="f bad"></i><i class="f"></i><i class="btn"></i></div>
+{{else if eq . "sign-up-domains"}}<div class="scr"><i class="logo"></i><i class="b t w60 c"></i><div class="handle"><i class="f"></i><i class="pick"></i></div><div class="chips"><i class="on"></i><i></i><i></i></div><i class="f"></i><i class="btn"></i></div>
 {{else if eq . "email-code"}}<div class="scr"><i class="logo"></i><i class="b t w60 c"></i><i class="b w80 c"></i><div class="digits"><i></i><i></i><i></i><i></i><i></i><em></em><i></i><i></i><i></i><i></i><i></i></div><i class="btn"></i></div>
 {{else if eq . "app-code"}}<div class="scr"><i class="logo"></i><i class="b t w60 c"></i><i class="b w70 c"></i><div class="digits"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="btn"></i></div>
 {{else if eq . "account"}}<div class="scr wide"><div class="side"><i class="av"></i><i class="b w70"></i><i class="b w50 on"></i><i class="b w60"></i><i class="b w40"></i></div><div class="main"><i class="b t w40"></i><div class="setting"><i class="b w50"></i><i class="tog"></i></div><div class="setting"><i class="b w60"></i><i class="tog off"></i></div><div class="setting"><i class="b w40"></i><i class="tog"></i></div></div></div>

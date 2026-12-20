@@ -92,6 +92,8 @@ button {
   border-radius: 6px;
 }
 .copy {
+  flex: none;
+  white-space: nowrap;
   font-size: 13px;
   padding: 7px 12px;
   background: var(--accent);

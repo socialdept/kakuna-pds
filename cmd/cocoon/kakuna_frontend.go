@@ -47,6 +47,8 @@ var kakunaFrontendCommand = &cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{Name: "addr", Value: "127.0.0.1:0", Usage: "address to listen on, a free port by default"},
 				&cli.BoolFlag{Name: "trust-proxy", Usage: "take the page's address from X-Forwarded-Proto and X-Forwarded-Host"},
+				&cli.StringSliceFlag{Name: "handle-domains", EnvVars: []string{"COCOON_HANDLE_DOMAINS"},
+					Usage: "handle domains the multi-domain sign-up offers, each starting with a dot"},
 				&cli.BoolFlag{Name: "no-toasts", Usage: "serve the pages without the toasts for emailed codes, exactly as the server writes them"},
 			},
 			Action: func(cmd *cli.Context) error {
@@ -54,10 +56,11 @@ var kakunaFrontendCommand = &cli.Command{
 					return errors.New("name the frontend's folder: cocoon frontend preview <dir>")
 				}
 				handler, warnings, err := server.NewKakunaFrontendPreview(server.KakunaFrontendPreviewOptions{
-					Dir:        cmd.Args().First(),
-					TrustProxy: cmd.Bool("trust-proxy"),
-					Getenv:     os.Getenv,
-					NoToasts:   cmd.Bool("no-toasts"),
+					Dir:           cmd.Args().First(),
+					TrustProxy:    cmd.Bool("trust-proxy"),
+					Getenv:        os.Getenv,
+					NoToasts:      cmd.Bool("no-toasts"),
+					HandleDomains: cmd.StringSlice("handle-domains"),
 				})
 				for _, w := range warnings {
 					fmt.Fprintln(cmd.App.Writer, "warning: "+w)

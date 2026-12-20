@@ -35,11 +35,17 @@ const (
 	kakunaPreviewRedirectURI = "https://app.example.com/oauth/callback"
 	kakunaPreviewState       = "preview-state"
 
-	kakunaPreviewScope      = "atproto account:email blob:image/* repo:com.example.feed.post rpc:app.bsky.actor.getProfile?aud=did:web:api.example.com%23bsky_appview include:com.example.basic"
-	kakunaPreviewSpaceScope = "atproto space:com.example.board?authority=" + kakunaPreviewCommunityDID
+	kakunaPreviewScope = "atproto account:email blob:image/* repo:com.example.feed.post rpc:app.bsky.actor.getProfile?aud=did:web:api.example.com%23bsky_appview include:com.example.basic"
+	// kakunaPreviewAccountScope asks for what an app that moves or manages accounts needs: the account's status,
+	// its identity, its email, every blob, every space and creating accounts on other servers.
+	kakunaPreviewAccountScope = "atproto account:email account:status?action=manage identity:* rpc:com.atproto.server.createAccount?aud=* blob:*/* space:*?authority=*&action=read_self"
+	kakunaPreviewSpaceScope   = "atproto space:com.example.board?authority=" + kakunaPreviewCommunityDID
 	// kakunaPreviewCommunityDID owns the sample space.
 	kakunaPreviewCommunityDID = "did:plc:communityaaaaaaaaaaaaaaa"
 )
+
+// kakunaPreviewSampleDomains are the handle domains the multi-domain sign-up scenario offers when none are set.
+var kakunaPreviewSampleDomains = []string{kakunaPreviewHandleDomain, ".example.net", ".example.org"}
 
 // kakunaPreviewScenario is one page the preview's index links to.
 type kakunaPreviewScenario struct {
@@ -51,10 +57,12 @@ type kakunaPreviewScenario struct {
 	signedIn []string
 
 	// The OAuth request, for the authorization page. client is the app's client_id, the sample app when empty.
-	client    string
-	scope     string
-	prompt    string
-	loginHint string
+	client string
+	scope  string
+	prompt string
+	// manyDomains offers every handle domain the preview has, not .example.com alone.
+	manyDomains bool
+	loginHint   string
 	// selected opens the request with the login hint's account chosen, which goes straight to consent.
 	selected bool
 
@@ -74,9 +82,13 @@ var kakunaPreviewScenarios = []kakunaPreviewScenario{
 		signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
 	{id: "space", group: "Sign in and consent", title: "Consent with a space grant", page: "authorization-page", scope: kakunaPreviewSpaceScope,
 		signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
+	{id: "account-scopes", group: "Sign in and consent", title: "Consent for account control", page: "authorization-page", scope: kakunaPreviewAccountScope,
+		signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
 	{id: "loopback", group: "Sign in and consent", title: "Consent for a development app", page: "authorization-page", scope: "atproto transition:generic",
 		client: kakunaPreviewLoopbackClientID, signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
 	{id: "sign-up", group: "Sign in and consent", title: "Create an account", page: "authorization-page", scope: kakunaPreviewScope, prompt: "create"},
+	{id: "sign-up-domains", group: "Sign in and consent", title: "Create an account on a choice of domains", page: "authorization-page",
+		scope: kakunaPreviewScope, prompt: "create", manyDomains: true},
 	{id: "email-code", group: "Sign in and consent", title: "Emailed sign-in code", page: "authorization-page", scope: kakunaPreviewScope,
 		loginHint: "emma.example.com"},
 	{id: "app-code", group: "Sign in and consent", title: "Authenticator app code", page: "authorization-page", scope: kakunaPreviewScope,
