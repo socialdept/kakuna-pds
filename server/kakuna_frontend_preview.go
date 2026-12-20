@@ -33,6 +33,9 @@ type KakunaFrontendPreviewOptions struct {
 	TrustProxy bool
 	// Getenv reads the PDS_* branding settings.
 	Getenv func(string) string
+	// HandleDomains are the handle domains the multi-domain sign-up scenario offers, each starting with a dot, like the
+	// server's COCOON_HANDLE_DOMAINS. Sample domains when empty. Every other scenario offers .example.com only.
+	HandleDomains []string
 	// NoToasts serves the pages without the script that shows emailed codes, exactly as the server writes them.
 	NoToasts bool
 	Logger   *slog.Logger
@@ -44,6 +47,8 @@ type kakunaPreview struct {
 	trustProxy bool
 	logger     *slog.Logger
 	toasts     bool
+	// domains are the handle domains the multi-domain sign-up scenario offers.
+	domains []string
 
 	mu       sync.Mutex
 	visitors map[string]*kakunaPreviewVisitor
@@ -110,6 +115,14 @@ func newKakunaPreview(opts KakunaFrontendPreviewOptions) (*kakunaPreview, []stri
 		logger:     logger,
 		visitors:   map[string]*kakunaPreviewVisitor{},
 		toasts:     !opts.NoToasts,
+		domains:    kakunaPreviewSampleDomains,
+	}
+	if len(opts.HandleDomains) > 0 {
+		domains, err := handleDomainsFor(kakunaPreviewHostname, opts.HandleDomains)
+		if err != nil {
+			return nil, nil, err
+		}
+		p.domains = domains
 	}
 	p.echo.HideBanner = true
 	p.echo.HidePort = true
@@ -239,14 +252,22 @@ func (v *kakunaPreviewVisitor) sessions() []kakunaSession {
 	return out
 }
 
-func (p *kakunaPreview) customization() map[string]any {
-	return kakunaCustomizationData(p.fc.branding, []string{kakunaPreviewHandleDomain}, true)
+// domainsFor are the handle domains a scenario's pages offer.
+func (p *kakunaPreview) domainsFor(sc kakunaPreviewScenario) []string {
+	if sc.manyDomains {
+		return p.domains
+	}
+	return []string{kakunaPreviewHandleDomain}
 }
 
 func (p *kakunaPreview) writePage(e echo.Context, status int, page string, data map[string]any) error {
+	return p.writePageFor(e, status, page, data, []string{kakunaPreviewHandleDomain})
+}
+
+func (p *kakunaPreview) writePageFor(e echo.Context, status int, page string, data map[string]any, domains []string) error {
 	secure := p.secure(e.Request())
 	kakunaSetCSRFCookieOn(e, secure)
-	body, header, err := kakunaRenderPage(p.fc, p.customization(), secure, page, data)
+	body, header, err := kakunaRenderPage(p.fc, kakunaCustomizationData(p.fc.branding, domains, true), secure, page, data)
 	if err != nil {
 		return err
 	}
@@ -320,7 +341,7 @@ func (p *kakunaPreview) authorizePage(e echo.Context) error {
 		return p.errorPage(e, http.StatusBadRequest, "invalid_request", "Unknown request_uri")
 	}
 	status, page, data := p.scenarioPage(e, sc, q.Get("lang"))
-	return p.writePage(e, status, page, data)
+	return p.writePageFor(e, status, page, data, p.domainsFor(sc))
 }
 
 func (p *kakunaPreview) errorPage(e echo.Context, status int, code, description string) error {

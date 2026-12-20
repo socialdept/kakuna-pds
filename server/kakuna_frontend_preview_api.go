@@ -305,7 +305,11 @@ func (r *kakunaPreviewRequest) handleAvailable(handle string) error {
 	if handle == kakunaPreviewTakenHandle || r.v.find(handle) != nil {
 		return kakunaHandleUnavailable("HandleNotAvailable", "")
 	}
-	if !strings.HasSuffix(handle, kakunaPreviewHandleDomain) {
+	domains := []string{kakunaPreviewHandleDomain}
+	if sc, err := r.scenario(); err == nil {
+		domains = r.p.domainsFor(sc)
+	}
+	if !slices.ContainsFunc(domains, func(d string) bool { return strings.HasSuffix(handle, d) }) {
 		return kakunaHandleUnavailable("UnsupportedDomain", "Not a supported handle domain")
 	}
 	return nil

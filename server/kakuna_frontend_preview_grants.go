@@ -88,10 +88,17 @@ func kakunaPreviewDescribeScope(raw string) kakunaPreviewScopeLine {
 	case "rpc":
 		line.Title = "Call services as the account"
 		for _, lxm := range s.Lxm {
-			line.Details = append(line.Details, lxm+" on "+s.Aud)
+			aud := s.Aud
+			if aud == "*" {
+				aud = "any service"
+			}
+			line.Details = append(line.Details, lxm+" on "+aud)
 		}
 	case "blob":
 		line.Title = "Upload files: " + kakunaPreviewJoin(s.Accept)
+		if slices.Contains(s.Accept, "*/*") {
+			line.Title = "Upload files of any type"
+		}
 	case "include":
 		line.Title = "Permission set " + s.Nsid
 		if set, ok := kakunaPreviewPermissionSets()[s.Nsid]; ok {
@@ -113,7 +120,14 @@ func kakunaPreviewDescribeScope(raw string) kakunaPreviewScopeLine {
 	case scopes.ResourceSpace:
 		if p := s.Space; p != nil {
 			line.Title = "Space " + p.Type
-			if p.Authority != "" {
+			if p.Type == "*" {
+				line.Title = "Every space"
+			}
+			switch p.Authority {
+			case "":
+			case "*":
+				line.Details = append(line.Details, "Owned by anyone")
+			default:
 				line.Details = append(line.Details, "Owned by "+p.Authority)
 			}
 			line.Details = append(line.Details, "Actions: "+kakunaPreviewActions(p.Action, "all"))

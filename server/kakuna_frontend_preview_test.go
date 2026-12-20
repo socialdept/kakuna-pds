@@ -209,7 +209,7 @@ func TestKakunaPreviewPagesComeFromTheSharedWriter(t *testing.T) {
 		req.Host = strings.TrimPrefix(b.srv.URL, "http://")
 		e := b.p.echo.NewContext(req, httptest.NewRecorder())
 		_, page, data := b.p.scenarioPage(e, sc, "")
-		wantBody, wantHeader, err := kakunaRenderPage(b.p.fc, b.p.customization(), false, page, data)
+		wantBody, wantHeader, err := kakunaRenderPage(b.p.fc, kakunaCustomizationData(b.p.fc.branding, b.p.domainsFor(sc), true), false, page, data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -587,5 +587,45 @@ func TestKakunaPreviewCards(t *testing.T) {
 		if c, ok := kakunaPreviewCards[sc.id]; !ok || c[0] == "" || c[1] == "" {
 			t.Errorf("%s has no card", sc.id)
 		}
+	}
+}
+
+// The account-control scenario's escalated scopes read in words, wildcards included.
+func TestKakunaPreviewAccountScopes(t *testing.T) {
+	var titles []string
+	for _, l := range kakunaPreviewScopeLines(kakunaPreviewAccountScope, kakunaPreviewAccountScope, true) {
+		titles = append(titles, l.Title+" "+strings.Join(l.Details, " "))
+	}
+	got := strings.Join(titles, "\n")
+	for _, want := range []string{"Change the account's status", "Change the account's handle and identity",
+		"com.atproto.server.createAccount on any service", "Upload files of any type", "Every space Owned by anyone"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+}
+
+// The multi-domain sign-up offers the preview's handle domains and takes a handle on any of them. Every other scenario
+// offers .example.com only.
+func TestKakunaPreviewHandleDomains(t *testing.T) {
+	dir := kakunaFakeReferenceUI(t)
+	if _, _, err := newKakunaPreview(KakunaFrontendPreviewOptions{Dir: dir, HandleDomains: []string{"lvndr.town"}}); err == nil {
+		t.Error("a domain without a dot was taken")
+	}
+	b := newKakunaPreviewBrowser(t)
+	b.p.domains = []string{".lvndr.town", ".fern.garden"}
+	_, body := b.open("sign-up-domains")
+	if !strings.Contains(body, ".fern.garden") {
+		t.Error("the multi-domain sign-up does not offer .fern.garden")
+	}
+	if code, out := b.api("/verify-handle-availability", map[string]any{"handle": "new.fern.garden"}); code != http.StatusOK {
+		t.Errorf("new.fern.garden: %d %v", code, out)
+	}
+	if code, _ := b.api("/verify-handle-availability", map[string]any{"handle": "new.example.com"}); code == http.StatusOK {
+		t.Error("new.example.com was taken on the multi-domain sign-up")
+	}
+	_, body = b.open("sign-up")
+	if strings.Contains(body, ".fern.garden") {
+		t.Error("the plain sign-up offers .fern.garden")
 	}
 }
