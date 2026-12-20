@@ -321,14 +321,17 @@ func kakunaContrastColor(c [3]int) [3]int {
 
 // kakunaCustomizationDataFor is the reference's CustomizationData, the __customizationData every page gets.
 func (s *Server) kakunaCustomizationDataFor(fc *kakunaFrontendConfig) map[string]any {
-	b := fc.branding
-	domains := s.config.HandleDomains
+	return kakunaCustomizationData(fc.branding, s.config.HandleDomains, s.config.RequireInvite)
+}
+
+// kakunaCustomizationData builds the __customizationData from the branding and the sign-up settings.
+func kakunaCustomizationData(b kakunaBranding, domains []string, inviteRequired bool) map[string]any {
 	if domains == nil {
 		domains = []string{}
 	}
 	out := map[string]any{
 		"availableUserDomains":        domains,
-		"inviteCodeRequired":          s.config.RequireInvite,
+		"inviteCodeRequired":          inviteRequired,
 		"show2FaWarningOnEmailUpdate": true,
 		"name":                        b.name,
 		"links":                       b.links,
@@ -343,19 +346,38 @@ func (s *Server) kakunaCustomizationDataFor(fc *kakunaFrontendConfig) map[string
 func (s *Server) kakunaWritePage(e echo.Context, status int, page string, data map[string]any) error {
 	fc := s.kakunaFrontend()
 	s.kakunaSetCSRFCookie(e)
-	data["__customizationData"] = s.kakunaCustomizationDataFor(fc)
-	data["__kakunaContract"] = kakunaFrontendContract
+	body, header, err := kakunaRenderPage(fc, s.kakunaCustomizationDataFor(fc), s.kakunaSecureCookies(), page, data)
+	if err != nil {
+		return err
+	}
+	for k, v := range header {
+		e.Response().Header()[k] = v
+	}
+	return e.HTMLBlob(status, body)
+}
 
-	keys := make([]string, 0, len(data))
-	for k := range data {
+// kakunaRenderPage writes the HTML shell for one of the frontend's pages and the headers it is served with: one div,
+// the hydration data in an inline script, the page's module scripts, and the content security policy that allows that
+// script by its hash. `cocoon frontend preview` calls it too, so a preview is the page a server sends. secure adds the
+// headers for a server reached over https.
+func kakunaRenderPage(fc *kakunaFrontendConfig, customization map[string]any, secure bool, page string, data map[string]any) ([]byte, http.Header, error) {
+	all := make(map[string]any, len(data)+2)
+	for k, v := range data {
+		all[k] = v
+	}
+	all["__customizationData"] = customization
+	all["__kakunaContract"] = kakunaFrontendContract
+
+	keys := make([]string, 0, len(all))
+	for k := range all {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	var script strings.Builder
 	for _, k := range keys {
-		value, err := json.Marshal(data[k])
+		value, err := json.Marshal(all[k])
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		// The value goes in as a JSON string read by JSON.parse. Go's encoder writes <, > and & as \u escapes, so
 		// nothing in it can close the script element.
@@ -395,8 +417,8 @@ func (s *Server) kakunaWritePage(e echo.Context, status int, page string, data m
 		"frame-ancestors 'none'",
 		"img-src " + strings.Join(kakunaImgSrc(fc.branding.imgSrc), " "),
 	}
-	h := e.Response().Header()
-	if s.kakunaSecureCookies() {
+	h := http.Header{}
+	if secure {
 		csp = append(csp, "upgrade-insecure-requests")
 		h.Set("Strict-Transport-Security", "max-age=63072000")
 	}
@@ -412,7 +434,7 @@ func (s *Server) kakunaWritePage(e echo.Context, status int, page string, data m
 	h.Set("X-XSS-Protection", "0")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Pragma", "no-cache")
-	return e.HTMLBlob(status, []byte(doc.String()))
+	return []byte(doc.String()), h, nil
 }
 
 func kakunaCSPHash(content string) string {

@@ -53,9 +53,17 @@ func (s *Server) kakunaPageXRPCRoute(method, nsid string, handler kakunaAPIHandl
 }
 
 func (s *Server) kakunaXRPCWriteError(e echo.Context, err error) error {
+	return kakunaWriteXRPCError(e, err, func(err error) {
+		s.logger.Error("account page call failed", "path", e.Request().URL.Path, "error", err)
+	})
+}
+
+// kakunaWriteXRPCError answers a failed garden.kakuna page method the XRPC way. An error that is not a kakunaAPIError
+// is a server error, passed to logErr.
+func kakunaWriteXRPCError(e echo.Context, err error, logErr func(error)) error {
 	var apiErr *kakunaAPIError
 	if !errors.As(err, &apiErr) {
-		s.logger.Error("account page call failed", "path", e.Request().URL.Path, "error", err)
+		logErr(err)
 		apiErr = kakunaAPIFail(http.StatusInternalServerError, "InternalServerError", "Internal server error")
 	}
 	code := apiErr.code
