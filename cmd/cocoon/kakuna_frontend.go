@@ -47,6 +47,8 @@ var kakunaFrontendCommand = &cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{Name: "addr", Value: "127.0.0.1:0", Usage: "address to listen on, a free port by default"},
 				&cli.BoolFlag{Name: "trust-proxy", Usage: "take the page's address from X-Forwarded-Proto and X-Forwarded-Host"},
+				&cli.StringSliceFlag{Name: "client", Usage: "an app's client_id URL to load at start and show by default, repeatable"},
+				&cli.BoolFlag{Name: "no-overlay", Usage: "serve the pages without the helper panel, exactly as the server writes them"},
 			},
 			Action: func(cmd *cli.Context) error {
 				if cmd.NArg() != 1 {
@@ -56,6 +58,8 @@ var kakunaFrontendCommand = &cli.Command{
 					Dir:        cmd.Args().First(),
 					TrustProxy: cmd.Bool("trust-proxy"),
 					Getenv:     os.Getenv,
+					Clients:    cmd.StringSlice("client"),
+					NoOverlay:  cmd.Bool("no-overlay"),
 				})
 				for _, w := range warnings {
 					fmt.Fprintln(cmd.App.Writer, "warning: "+w)

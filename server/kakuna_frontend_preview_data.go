@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/lexicon"
+	"github.com/haileyok/cocoon/internal/totp"
 	"github.com/haileyok/cocoon/oauth"
 )
 
@@ -121,6 +122,9 @@ type kakunaPreviewAccount struct {
 	oauthSessions []map[string]any
 	// otherDevices are the account's sign-ins on other devices.
 	otherDevices []map[string]any
+	// secrets are the authenticator apps' secrets and keys the YubiKeys, by method id.
+	secrets map[string][]byte
+	keys    map[string]*kakunaPreviewYubiKey
 }
 
 func kakunaPreviewDID(name string) string {
@@ -213,7 +217,8 @@ func kakunaPreviewAccounts(now time.Time) []*kakunaPreviewAccount {
 	}
 	backup := []string{"7KQ2-M4TX", "PZ6D-3HWN", "R8VC-JE5Q", "W2NB-9LFS", "C4YH-T7GU", "X3MK-Q8DA"}
 	lastUsed := ago(3 * day)
-	return []*kakunaPreviewAccount{
+	tomSecret, _ := totp.GenerateSecret()
+	accounts := []*kakunaPreviewAccount{
 		{account: account("alice", "Alice Moreau", "#2563eb", true, false), oauthSessions: oauthSessions(), otherDevices: otherDevices()},
 		{account: account("bob", "Bob Okafor", "#ea580c", true, false), oauthSessions: []map[string]any{}, otherDevices: []map[string]any{}},
 		{account: account("emma", "Emma Lindqvist", "#db2777", true, true), twoFactor: "email",
@@ -223,6 +228,13 @@ func kakunaPreviewAccounts(now time.Time) []*kakunaPreviewAccount {
 				{ID: "1", Kind: "totp", Name: "Authenticator app", CreatedAt: ago(90 * day), LastUsedAt: &lastUsed},
 				{ID: "2", Kind: "yubikey", Name: "YubiKey", CreatedAt: ago(30 * day)},
 			},
-			oauthSessions: oauthSessions(), otherDevices: otherDevices()},
+			oauthSessions: oauthSessions(), otherDevices: otherDevices(),
+			secrets: map[string][]byte{"1": tomSecret}, keys: map[string]*kakunaPreviewYubiKey{"2": kakunaPreviewNewYubiKey()}},
 	}
+	for _, a := range accounts {
+		if a.secrets == nil {
+			a.secrets, a.keys = map[string][]byte{}, map[string]*kakunaPreviewYubiKey{}
+		}
+	}
+	return accounts
 }
