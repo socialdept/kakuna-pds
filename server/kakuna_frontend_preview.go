@@ -36,6 +36,9 @@ type KakunaFrontendPreviewOptions struct {
 	// HandleDomains are the handle domains the multi-domain sign-up scenario offers, each starting with a dot, like the
 	// server's COCOON_HANDLE_DOMAINS. Sample domains when empty. Every other scenario offers .example.com only.
 	HandleDomains []string
+	// Sealed limits images to the preview, data URLs and the branding's sources and forms to the preview, and adds a
+	// script that blocks leaving for another site. Every attempt is reported and listed on /~preview/blocked.
+	Sealed bool
 	// NoToasts serves the pages without the script that shows emailed codes, exactly as the server writes them.
 	NoToasts bool
 	Logger   *slog.Logger
@@ -47,6 +50,7 @@ type kakunaPreview struct {
 	trustProxy bool
 	logger     *slog.Logger
 	toasts     bool
+	sealed     bool
 	// domains are the handle domains the multi-domain sign-up scenario offers.
 	domains []string
 
@@ -75,6 +79,8 @@ type kakunaPreviewVisitor struct {
 	// grants are what each authorization code stands for, by code, and lastResult the last answer sent to the app.
 	grants     map[string]*kakunaPreviewGrant
 	lastResult *kakunaPreviewGrant
+	// blocked are the loads and exits a sealed page tried, oldest first.
+	blocked []kakunaPreviewBlocked
 }
 
 type kakunaPreviewToken struct {
@@ -115,6 +121,7 @@ func newKakunaPreview(opts KakunaFrontendPreviewOptions) (*kakunaPreview, []stri
 		logger:     logger,
 		visitors:   map[string]*kakunaPreviewVisitor{},
 		toasts:     !opts.NoToasts,
+		sealed:     opts.Sealed,
 		domains:    kakunaPreviewSampleDomains,
 	}
 	if len(opts.HandleDomains) > 0 {
@@ -135,6 +142,7 @@ func (p *kakunaPreview) routes() {
 	p.echo.GET("/~preview/open/:id", p.open)
 	p.echo.GET("/~preview/reset", p.reset)
 	p.toastRoutes()
+	p.sealedRoutes()
 	p.echo.GET("/~preview/yubikey", p.yubiKeyPage)
 	p.echo.POST("/~preview/yubikey", p.touchYubiKey)
 	p.echo.GET(kakunaAssetsPrefix+"*", p.asset)
@@ -273,6 +281,10 @@ func (p *kakunaPreview) writePageFor(e echo.Context, status int, page string, da
 	}
 	if p.toasts {
 		body = kakunaPreviewAddToasts(body)
+	}
+	if p.sealed {
+		body = kakunaPreviewAddSealed(body)
+		kakunaPreviewSeal(header, p.fc.branding.imgSrc)
 	}
 	for k, values := range header {
 		e.Response().Header()[k] = values

@@ -43,6 +43,7 @@ func (p *kakunaPreview) index(e echo.Context) error {
 		"Groups":   groups,
 		"Lang":     lang,
 		"Toasts":   p.toasts,
+		"Sealed":   p.sealed,
 		"Password": kakunaPreviewPassword,
 		"Values": [][2]string{
 			{kakunaPreviewPassword, "The password of every sample account. Any other password is refused."},
@@ -182,6 +183,7 @@ h3{font-size:1rem;margin:0}
 .perm span{flex:1;display:flex;flex-direction:column;gap:3px}.perm>.b{flex:none}
 .handle{display:flex;gap:3px}.handle .f{flex:1}.pick{width:38%;height:11px;border-radius:3px;border:1px solid var(--accent);background:var(--accent-soft)}
 .chips{display:flex;gap:3px}.chips i{flex:1;height:6px;border-radius:3px;background:var(--sk)}.chips i.on{background:var(--accent)}
+.wrapcode{white-space:normal;overflow-wrap:anywhere;word-break:break-all}
 .chk{flex:none;width:7px;height:7px;border-radius:2px;background:var(--accent)}
 .grid4{flex:none;display:grid!important;grid-template-columns:1fr 1fr;gap:1px;width:9px;height:9px}.grid4 i{background:var(--accent);border-radius:1px}
 .warn{height:9px;border-radius:3px;background:var(--warn-soft);border:1px solid var(--warn)}
@@ -236,7 +238,7 @@ details .rawblock{margin-top:.8rem}.rawblock .label{font-size:.78rem;color:var(-
 .key{display:flex;justify-content:space-between;align-items:center;gap:1rem}.key.spaced{margin-top:1rem}.summary{margin:-.3rem 0 .4rem}.table.flush{margin:0}
 ol{padding-left:1.2rem}ol li{margin:.3rem 0}
 .back{margin-top:2.5rem;font-size:.9rem}
-@media (max-width:600px){.docs .table table{min-width:0}.docs table,.docs tbody,.docs tr,.docs td{display:block}.docs tr:first-child{display:none}.docs tr{padding:.65rem .9rem;border-bottom:1px solid var(--line)}.docs tr:last-child{border-bottom:0}.docs td{border:0;padding:0}.docs td+td{margin-top:.2rem;color:var(--muted);font-size:.87rem}.docs td[data-label]::before{content:attr(data-label) ": ";color:var(--faint)}}
+@media (max-width:600px){.table table{min-width:0}.table table,.table tbody,.table tr,.table td{display:block}.table tr:first-child{display:none}.table tr{padding:.65rem .9rem;border-bottom:1px solid var(--line)}.table tr:last-child{border-bottom:0}.table td{border:0;padding:0}.table td+td{margin-top:.2rem;color:var(--muted);font-size:.87rem}.table td[data-label]::before{content:attr(data-label) ": ";color:var(--faint)}}
 @media (max-width:480px){.scopes li{grid-template-columns:minmax(0,1fr)}.scopes .detail,.scopes .raw{grid-column:1}}
 @media (max-width:760px){.docs{grid-template-columns:minmax(0,1fr);gap:0}.toc{display:none}.wrap{padding-top:1.75rem}h1{font-size:1.6rem}}`
 
@@ -254,7 +256,7 @@ var kakunaPreviewIndexTemplate = template.Must(template.New("index").Parse(kakun
 </div></div>{{end}}
 
 <div class="docs">
-<nav class="toc"><p>Using the preview</p><a href="#how">How it works</a><a href="#accounts">Sample accounts</a><a href="#values">Test values</a><a href="#email">Emailed codes</a><a href="#second">Second factors</a><a href="#answer">The app's answer</a><a href="#options">Command options</a></nav>
+<nav class="toc"><p>Using the preview</p><a href="#how">How it works</a><a href="#accounts">Sample accounts</a><a href="#values">Test values</a><a href="#email">Emailed codes</a><a href="#second">Second factors</a><a href="#answer">The app's answer</a><a href="#sealed">Sealed previews</a><a href="#options">Command options</a></nav>
 <div>
 <section id="how"><h2>How it works</h2>
 <p>Pages are written by the server's own page writer, with the same hydration data and security headers, and the API runs the server's own request checks. So the preview shows what a server would send.</p>
@@ -286,12 +288,20 @@ var kakunaPreviewIndexTemplate = template.Must(template.New("index").Parse(kakun
 <section id="answer"><h2>The app's answer</h2>
 <p>After consent or a denial, the browser goes to a page standing in for the app. It explains what the app received: the account, the app, each requested scope in words with whether it was granted, and the raw code and URL.</p></section>
 
+<section id="sealed"><h2>Sealed previews</h2>
+<p>With <code>--sealed</code>, the preview treats the build as untrusted. Its pages may load images only from the preview, data URLs and the branding's own image sources, and may submit forms only to the preview. Requests to other sites are already refused without it.</p>
+<p>A content security policy cannot stop a page from leaving for another site, so a script the preview adds before the build's stops that where the browser allows it. It cancels navigation to another site, links and windows that open one, WebRTC connections, link hints that resolve other names, and frames. A person may still follow the exact links the sample apps and the branding show.</p>
+<p>Every attempt is logged by the command, shown as a toast and listed on the <a href="/~preview/blocked">blocked attempts</a> page, with what the page tried, the address and the page it was on.</p>
+<div class="callout">Sealing is a review aid, not a guarantee. A build written to get past the preview's script can still send what is typed somewhere else, for example in a browser without the Navigation API. Treat any blocked attempt as a reason to read the build's code.</div>
+{{if not .Sealed}}<p class="muted">This preview is not sealed.</p>{{end}}</section>
+
 <section id="options"><h2>Command options</h2>
 <pre>cocoon frontend preview [options] &lt;dir&gt;</pre>
 <div class="table"><table><tr><th>Option</th><th>Effect</th></tr>
 <tr><td><code>--addr</code></td><td>The address to listen on. A free port on 127.0.0.1 by default.</td></tr>
 <tr><td><code>--trust-proxy</code></td><td>Takes the page's address from <code>X-Forwarded-Proto</code> and <code>X-Forwarded-Host</code>.</td></tr>
 <tr><td><code>--handle-domains</code></td><td>The handle domains the multi-domain sign-up offers, comma separated, like <code>.example.com,.example.net</code>. Also read from <code>COCOON_HANDLE_DOMAINS</code>. Every other scenario offers <code>.example.com</code> only.</td></tr>
+<tr><td><code>--sealed</code></td><td>Limits images and forms to the preview, blocks leaving for another site, and reports every attempt. See sealed previews.</td></tr>
 <tr><td><code>--no-toasts</code></td><td>Serves pages without the toast script, byte for byte as the server writes them.</td></tr>
 </table></div>
 <p>Branding comes from the same <code>PDS_*</code> settings the server reads.</p></section>
@@ -365,3 +375,15 @@ const kakunaPreviewSketches = `{{define "sketch"}}
 {{else if eq . "error"}}<div class="scr"><i class="badge bad">!</i><i class="b t w50 c"></i><i class="b w80 c"></i><i class="b w60 c"></i><i class="btn ghost"></i></div>
 {{else if eq . "cookies"}}<div class="scr"><i class="badge warn">!</i><i class="b t w60 c"></i><i class="b w80 c"></i><i class="b w50 c"></i><i class="btn"></i></div>
 {{end}}{{end}}`
+
+var kakunaPreviewBlockedTemplate = template.Must(template.New("blocked").Parse(kakunaPreviewHead + `
+<title>Blocked attempts</title><style>` + kakunaPreviewCSS + `</style></head><body><main class="wrap narrow">
+<p class="eyebrow">Frontend preview</p>
+<h1>Blocked attempts</h1>
+<p class="lede">Each load or exit the build's pages tried that a sealed preview stopped, newest first. The command logs each one too.</p>
+{{if not .Sealed}}<div class="callout">This preview is not sealed, so nothing is blocked or listed. Start it with <code>--sealed</code>.</div>
+{{else if not .Blocked}}<div class="panel"><p class="muted">No page has tried to load or leave for another site.</p></div>
+{{else}}<div class="table"><table><tr><th>What</th><th>Address</th><th>Page</th></tr>{{range .Blocked}}
+<tr><td>{{.Label}}{{if .Detail}}<div class="muted small">{{.Detail}}</div>{{end}}</td><td data-label="Address">{{if .URL}}<code class="wrapcode">{{.URL}}</code>{{else}}<span class="muted">No address</span>{{end}}</td><td data-label="Page"><code>{{.Page}}</code><div class="muted small">{{.Time}}</div></td></tr>{{end}}</table></div>{{end}}
+<p class="back"><a href="/">All scenarios</a></p>
+</main></body></html>`))

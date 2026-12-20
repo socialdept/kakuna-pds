@@ -7,6 +7,7 @@
   --soft: #f6f8fa;
   --accent: #4f46e5;
   --accent-fg: #ffffff;
+  --warn: #b45309;
   position: fixed;
   z-index: 2147483647;
   top: 16px;
@@ -23,6 +24,7 @@
     --soft: #232a38;
     --accent: #818cf8;
     --accent-fg: #11131a;
+    --warn: #f59e0b;
   }
 }
 * {
@@ -116,4 +118,27 @@ button {
   .stack {
     width: auto;
   }
+}
+.blocked {
+  border-color: var(--warn);
+}
+.blocked .from {
+  color: var(--warn);
+  font-weight: 600;
+}
+.url {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--soft);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.more {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.more a {
+  color: var(--accent);
 }
