@@ -73,11 +73,30 @@ account page, the error page and the cookie error page. Each is written as the s
 hydration data, headers and content security policy, so a build that breaks the policy breaks in the preview too.
 
 The API answers every endpoint on this page with the server's checks, CSRF included, and keeps each browser's changes
-in memory for an hour. The index lists the sample inputs, such as the password and the codes that are refused or
-expired. Branding comes from the same `PDS_*` settings, and `?lang=` on the index sets `uiLocales`. The preview stores
-nothing on disk and makes no outbound requests. `--addr` sets the address, and `--trust-proxy` takes the page's address
-from `X-Forwarded-Proto` and `X-Forwarded-Host` behind a proxy. A preview behind a proxy needs a hostname that shares
-no cookies with a PDS.
+in memory for an hour. Branding comes from the same `PDS_*` settings.
+
+Each page also gets a Preview panel, one same-origin script that draws into a shadow root:
+
+- **Inbox.** Every email the server would send, such as a sign-in code or an email change confirmation, arrives here
+  with the server's subject and text and a new code, which can be filled into the page. The sample codes listed on
+  the index keep working, for scripted tests.
+- **Codes.** The current code of each authenticator app, a button that touches each YubiKey, the backup codes, and a
+  spare YubiKey with its secret key for the add-a-YubiKey form.
+- **Accounts.** Each sample account's email, second factor and whether it is signed in on the device.
+- **Scenario.** Switching or restarting the scenario, signing out everywhere, choosing the app and the language.
+
+The apps are a full sample app, one with no logo or links, one with a long name and a loopback development client.
+An app can also be loaded by its client_id URL, through the server's metadata checks, from the panel or with
+`--client`, which can be repeated and makes the first one the default. That fetch is the only request the preview
+makes, and only when asked. A loaded app asks for its own scope unless it names permission sets. "Show as trusted"
+sets `clientTrusted` and `clientFirstParty`, which kakuna sends as `false` for every app.
+
+When the page sends the browser back to the app, the preview shows what the app would get: the account, the app, the
+URL with its parameters, and each requested scope in words, marked granted or not.
+
+`--no-overlay`, or the panel's link, serves the pages without the panel, byte for byte as the server writes them.
+`--addr` sets the address, and `--trust-proxy` takes the page's address from `X-Forwarded-Proto` and
+`X-Forwarded-Host` behind a proxy. A preview behind a proxy needs a hostname that shares no cookies with a PDS.
 
 ## The page
 
