@@ -68,7 +68,8 @@ may be a symlink, and it is resolved before the checks.
 
 `cocoon frontend preview <dir>` runs the checks, then serves the build on `127.0.0.1` with sample accounts and an
 in-memory API, and prints the address. Its index page links to every page: the authorize page signed out, with one or
-two accounts, at consent with a permission set or a space grant, at sign-up and at each kind of second factor, the
+two accounts, at consent with a permission set, a space grant or scopes that control the account, for a loopback
+development app, at sign-up on one handle domain or a choice of them and at each kind of second factor, the
 account page, the error page and the cookie error page. Each is written as the server writes it, with the same
 hydration data, headers and content security policy, so a build that breaks the policy breaks in the preview too.
 
@@ -84,6 +85,8 @@ with its secret key for the add-a-YubiKey form.
 When the page sends the browser back to the app, the preview shows what the app would get: the account, the app, the
 URL with its parameters, and each requested scope in words, marked granted or not.
 
+`--handle-domains`, or the server's own `COCOON_HANDLE_DOMAINS`, sets the domains the multi-domain sign-up offers, so
+a theme that changes with the handle's domain can be checked. Every other scenario offers `.example.com` only.
 `--no-toasts` serves the pages without the toast script, byte for byte as the server writes them.
 `--addr` sets the address, and `--trust-proxy` takes the page's address from `X-Forwarded-Proto` and
 `X-Forwarded-Host` behind a proxy. A preview behind a proxy needs a hostname that shares no cookies with a PDS.
