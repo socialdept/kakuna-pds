@@ -94,37 +94,12 @@ func (s *Server) kakunaAPIRoute(method, endpoint string, rotate bool, handler ka
 }
 
 func (s *Server) kakunaAPICheck(e echo.Context, rotate bool) (*kakunaAPIRequest, error) {
-	req := e.Request()
-	for _, name := range []string{"Sec-Fetch-Mode", "Sec-Fetch-Site"} {
-		if values := req.Header.Values(name); len(values) != 1 || values[0] != "same-origin" {
-			if len(values) == 0 {
-				return nil, kakunaInvalidRequest("Missing " + strings.ToLower(name) + " header")
-			}
-			return nil, kakunaInvalidRequest(fmt.Sprintf("Forbidden %s header %q (expected same-origin)", strings.ToLower(name), values[0]))
-		}
+	own := func(u *url.URL) bool { return s.kakunaIsOwnOrigin(e, u) }
+	_, requestURI, err := kakunaCheckAPIHeaders(e.Request(), own)
+	if err != nil {
+		return nil, err
 	}
-	if origin := req.Header.Get("Origin"); origin != "" {
-		u, err := url.Parse(origin)
-		if err != nil || !s.kakunaIsOwnOrigin(e, u) {
-			return nil, kakunaInvalidRequest("Invalid origin " + origin)
-		}
-	}
-	referer := req.Header.Get("Referer")
-	refURL, err := url.Parse(referer)
-	if referer == "" || err != nil || !s.kakunaIsOwnOrigin(e, refURL) {
-		return nil, kakunaInvalidRequest("Invalid referrer " + referer)
-	}
-	path := refURL.Path
-	if path != "/oauth/authorize" && path != "/account" && !strings.HasPrefix(path, "/account/") {
-		return nil, kakunaInvalidRequest("Invalid referrer " + referer)
-	}
-	r := &kakunaAPIRequest{s: s, e: e}
-	if path == "/oauth/authorize" {
-		r.requestURI = refURL.Query().Get("request_uri")
-		if _, err := oauth.DecodeRequestUri(r.requestURI); err != nil || !strings.HasPrefix(r.requestURI, "urn:") {
-			return nil, kakunaInvalidRequest("Invalid request_uri in the referrer")
-		}
-	}
+	r := &kakunaAPIRequest{s: s, e: e, requestURI: requestURI}
 	if err := s.kakunaCheckCSRF(e); err != nil {
 		return nil, err
 	}
@@ -134,6 +109,42 @@ func (s *Server) kakunaAPICheck(e echo.Context, rotate bool) (*kakunaAPIRequest,
 	}
 	r.device = device
 	return r, nil
+}
+
+// kakunaCheckAPIHeaders checks that a call is a same-origin fetch from one of the pages, as the reference does. own
+// tells whether a URL has the server's origin. It gives the page's path and, on the authorize page, the OAuth request's
+// request_uri.
+func kakunaCheckAPIHeaders(req *http.Request, own func(*url.URL) bool) (path, requestURI string, err error) {
+	for _, name := range []string{"Sec-Fetch-Mode", "Sec-Fetch-Site"} {
+		if values := req.Header.Values(name); len(values) != 1 || values[0] != "same-origin" {
+			if len(values) == 0 {
+				return "", "", kakunaInvalidRequest("Missing " + strings.ToLower(name) + " header")
+			}
+			return "", "", kakunaInvalidRequest(fmt.Sprintf("Forbidden %s header %q (expected same-origin)", strings.ToLower(name), values[0]))
+		}
+	}
+	if origin := req.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || !own(u) {
+			return "", "", kakunaInvalidRequest("Invalid origin " + origin)
+		}
+	}
+	referer := req.Header.Get("Referer")
+	refURL, err := url.Parse(referer)
+	if referer == "" || err != nil || !own(refURL) {
+		return "", "", kakunaInvalidRequest("Invalid referrer " + referer)
+	}
+	path = refURL.Path
+	if path != "/oauth/authorize" && path != "/account" && !strings.HasPrefix(path, "/account/") {
+		return "", "", kakunaInvalidRequest("Invalid referrer " + referer)
+	}
+	if path == "/oauth/authorize" {
+		requestURI = refURL.Query().Get("request_uri")
+		if _, err := oauth.DecodeRequestUri(requestURI); err != nil || !strings.HasPrefix(requestURI, "urn:") {
+			return "", "", kakunaInvalidRequest("Invalid request_uri in the referrer")
+		}
+	}
+	return path, requestURI, nil
 }
 
 // kakunaIsOwnOrigin reports whether u has the PDS's origin: the one the request reached, or its public https one, as
@@ -150,8 +161,14 @@ func (s *Server) kakunaIsOwnOrigin(e echo.Context, u *url.URL) bool {
 	return false
 }
 
-// kakunaSetCSRFCookie sets the CSRF cookie, keeping the token the browser has. Scripts read it, so it is not HttpOnly.
+// kakunaSetCSRFCookie sets the CSRF cookie, keeping the token the browser has.
 func (s *Server) kakunaSetCSRFCookie(e echo.Context) string {
+	return kakunaSetCSRFCookieOn(e, s.kakunaSecureCookies())
+}
+
+// kakunaSetCSRFCookieOn sets the CSRF cookie, keeping the token the browser has. Scripts read it, so it is not
+// HttpOnly.
+func kakunaSetCSRFCookieOn(e echo.Context, secure bool) string {
 	token := kakunaCookieCSRF(e)
 	if token == "" {
 		b := make([]byte, kakunaCSRFLength/2)
@@ -164,7 +181,7 @@ func (s *Server) kakunaSetCSRFCookie(e echo.Context) string {
 		Name:     kakunaCSRFCookie,
 		Value:    token,
 		Path:     "/",
-		Secure:   s.kakunaSecureCookies(),
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 	return token
@@ -178,11 +195,15 @@ func kakunaCookieCSRF(e echo.Context) string {
 	return c.Value
 }
 
-// kakunaCheckCSRF compares the cookie and the header. The cookie is set again either way, so a client without one can
-// retry.
 func (s *Server) kakunaCheckCSRF(e echo.Context) error {
+	return kakunaCheckCSRFOn(e, s.kakunaSecureCookies())
+}
+
+// kakunaCheckCSRFOn compares the cookie and the header. The cookie is set again either way, so a client without one
+// can retry.
+func kakunaCheckCSRFOn(e echo.Context, secure bool) error {
 	cookie := kakunaCookieCSRF(e)
-	s.kakunaSetCSRFCookie(e)
+	kakunaSetCSRFCookieOn(e, secure)
 	header := e.Request().Header.Get(kakunaCSRFHeader)
 	switch {
 	case len(header) != kakunaCSRFLength:
@@ -199,10 +220,14 @@ func (s *Server) kakunaSecureCookies() bool {
 	return s.config.Version != "dev"
 }
 
-// decode reads the call's input: the JSON body of a POST, or the query of a GET. Unknown fields are refused, as the
-// reference's strict schemas refuse them.
+// decode reads the call's input.
 func (r *kakunaAPIRequest) decode(v any) error {
-	req := r.e.Request()
+	return kakunaDecodeInput(r.e.Request(), v)
+}
+
+// kakunaDecodeInput reads a call's input: the JSON body of a POST, or the query of a GET. Unknown fields are refused,
+// as the reference's strict schemas refuse them.
+func kakunaDecodeInput(req *http.Request, v any) error {
 	if req.Method == http.MethodGet {
 		q := map[string]string{}
 		for k, values := range req.URL.Query() {
@@ -241,9 +266,17 @@ func kakunaDecodeStrict(raw []byte, v any, where string) error {
 }
 
 func (s *Server) kakunaAPIWriteError(e echo.Context, err error) error {
+	return kakunaWriteAPIError(e, err, func(err error) {
+		s.logger.Error("account and OAuth page API call failed", "path", e.Request().URL.Path, "error", err)
+	})
+}
+
+// kakunaWriteAPIError answers a failed ~api call. An error that is not a kakunaAPIError is a server error, passed to
+// logErr.
+func kakunaWriteAPIError(e echo.Context, err error, logErr func(error)) error {
 	var apiErr *kakunaAPIError
 	if !errors.As(err, &apiErr) {
-		s.logger.Error("account and OAuth page API call failed", "path", e.Request().URL.Path, "error", err)
+		logErr(err)
 		apiErr = kakunaAPIFail(http.StatusInternalServerError, "server_error", "Server error")
 	}
 	for name, values := range apiErr.header {
