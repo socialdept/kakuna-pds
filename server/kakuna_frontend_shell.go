@@ -107,6 +107,11 @@ func (s *Server) kakunaServeAsset(e echo.Context) error {
 	if !ok {
 		return e.NoContent(http.StatusNotFound)
 	}
+	return kakunaWriteAsset(e, asset)
+}
+
+// kakunaWriteAsset answers a request for one of the frontend's files.
+func kakunaWriteAsset(e echo.Context, asset kakunaAsset) error {
 	req := e.Request()
 	if err := kakunaHeaderIn(req, "Sec-Fetch-Site", "", "none", "cross-site", "same-origin"); err != nil {
 		return e.String(http.StatusBadRequest, err.Error())
@@ -361,6 +366,9 @@ func (s *Server) kakunaWritePage(e echo.Context, status int, page string, data m
 // script by its hash. `cocoon frontend preview` calls it too, so a preview is the page a server sends. secure adds the
 // headers for a server reached over https.
 func kakunaRenderPage(fc *kakunaFrontendConfig, customization map[string]any, secure bool, page string, data map[string]any) ([]byte, http.Header, error) {
+	if err := kakunaCheckPageGlobals(page, data); err != nil {
+		return nil, nil, err
+	}
 	all := make(map[string]any, len(data)+2)
 	for k, v := range data {
 		all[k] = v
@@ -435,6 +443,32 @@ func kakunaRenderPage(fc *kakunaFrontendConfig, customization map[string]any, se
 	h.Set("Cache-Control", "no-store")
 	h.Set("Pragma", "no-cache")
 	return []byte(doc.String()), h, nil
+}
+
+// kakunaFrontendPageGlobals are the hydration globals each page gets on top of __customizationData and
+// __kakunaContract, as docs/frontends/contract.md lists them. The page writer refuses any other set, so the pages and
+// the preview's scenarios cannot drift from the list.
+var kakunaFrontendPageGlobals = map[string][]string{
+	"authorization-page": {"__authorizeData", "__sessions"},
+	"account-page":       {"__deviceSessions"},
+	"error-page":         {"__errorData", "__errorStatus"},
+	"cookie-error-page":  {"__continueUrl"},
+}
+
+func kakunaCheckPageGlobals(page string, data map[string]any) error {
+	want, ok := kakunaFrontendPageGlobals[page]
+	if !ok {
+		return fmt.Errorf("frontend: %s is not one of the pages", page)
+	}
+	got := make([]string, 0, len(data))
+	for k := range data {
+		got = append(got, k)
+	}
+	sort.Strings(got)
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("frontend: the %s gets %v, and the contract lists %v", page, got, want)
+	}
+	return nil
 }
 
 func kakunaCSPHash(content string) string {

@@ -122,7 +122,22 @@ func (in *kakunaSignInInput) check() error {
 	return nil
 }
 
-var errKakunaInvalidCredentials = kakunaInvalidRequest("Invalid identifier or password")
+// The page API's errors, shared with `cocoon frontend preview` so it answers them the same way.
+var (
+	errKakunaInvalidCredentials = kakunaInvalidRequest("Invalid identifier or password")
+	errKakunaInvalidCode        = kakunaInvalidRequest("Token is invalid")
+	errKakunaExpiredCode        = kakunaInvalidRequest("Token is expired. A new one was sent.")
+	errKakunaCodesLocked        = kakunaAPIFail(http.StatusTooManyRequests, "rate_limit_exceeded", "Too many incorrect codes. Try again in a few minutes.")
+)
+
+// kakunaSecondFactorRequired asks for the account's second factor. hint is the masked email address, or
+// "authenticator" for an account with an authenticator app or YubiKey, and factors names the codes it takes.
+func kakunaSecondFactorRequired(hint string, factors []string) error {
+	err := kakunaAPIFail(http.StatusUnauthorized, "second_authentication_factor_required",
+		fmt.Sprintf("emailOtp authentication factor required (hint: %s)", hint))
+	err.extra = map[string]any{"type": "emailOtp", "hint": hint, "factors": factors}
+	return err
+}
 
 // kakunaOtpBypass is how long a remembered sign-in on a device lets the account skip the emailed code there, as the
 // reference allows for 30 days. The password is still required.
@@ -253,10 +268,7 @@ func (s *Server) kakunaAPISecondFactor(r *kakunaAPIRequest, repo *models.RepoAct
 				return err
 			}
 		}
-		apiErr := kakunaAPIFail(http.StatusUnauthorized, "second_authentication_factor_required",
-			fmt.Sprintf("emailOtp authentication factor required (hint: %s)", hint))
-		apiErr.extra = map[string]any{"type": "emailOtp", "hint": hint, "factors": factors}
-		return apiErr
+		return kakunaSecondFactorRequired(hint, factors)
 	}
 	res, err := s.checkSecondFactor(ctx, repo, token)
 	if errors.Is(err, errYubiCloudUnavailable) {
@@ -271,14 +283,14 @@ func (s *Server) kakunaAPISecondFactor(r *kakunaAPIRequest, repo *models.RepoAct
 	case secondFactorRequired:
 		return required()
 	case secondFactorInvalid:
-		return kakunaInvalidRequest("Token is invalid")
+		return errKakunaInvalidCode
 	case secondFactorLocked:
-		return kakunaAPIFail(http.StatusTooManyRequests, "rate_limit_exceeded", "Too many incorrect codes. Try again in a few minutes.")
+		return errKakunaCodesLocked
 	default: // secondFactorExpired: only emailed codes expire
 		if err := s.createAndSendTwoFactorCode(ctx, *repo); err != nil {
 			return err
 		}
-		return kakunaInvalidRequest("Token is expired. A new one was sent.")
+		return errKakunaExpiredCode
 	}
 }
 
@@ -511,7 +523,7 @@ func (s *Server) kakunaAPIReject(r *kakunaAPIRequest) (any, error) {
 	if err := s.db.Exec(r.e.Request().Context(), "DELETE FROM oauth_authorization_requests WHERE request_id = ?", nil, req.RequestId).Error; err != nil {
 		return nil, err
 	}
-	return map[string]any{"url": s.kakunaRedirectHop(req, url.Values{"error": {"access_denied"}, "error_description": {"The user rejected the request"}})}, nil
+	return map[string]any{"url": s.kakunaRedirectHop(req, kakunaRejectedResult)}, nil
 }
 
 // kakunaRedirectMode is the response mode Cocoon's authorizeRedirectURL uses for the request.
@@ -531,17 +543,25 @@ func kakunaRedirectMode(req *provider.OauthAuthorizationRequest) string {
 // kakunaRedirectHop is the same-origin URL the page navigates to after consent or rejection. The page never sees a
 // redirect to the app, only this URL, which redirects again once it has checked the browser came from the page.
 func (s *Server) kakunaRedirectHop(req *provider.OauthAuthorizationRequest, result url.Values) string {
+	return kakunaRedirectHopURL("https://"+s.config.Hostname, kakunaRedirectMode(req), req.Parameters.RedirectURI, req.Parameters.State, result)
+}
+
+// kakunaRejectedResult is what the app gets back when the user rejects its request.
+var kakunaRejectedResult = url.Values{"error": {"access_denied"}, "error_description": {"The user rejected the request"}}
+
+// kakunaRedirectHopURL is the address on origin that sends the browser back to the app with result.
+func kakunaRedirectHopURL(origin, mode, redirectURI, state string, result url.Values) string {
 	q := url.Values{}
-	q.Set("redirect_mode", kakunaRedirectMode(req))
-	q.Set("redirect_uri", req.Parameters.RedirectURI)
-	q.Set("iss", "https://"+s.config.Hostname)
-	if req.Parameters.State != "" {
-		q.Set("state", req.Parameters.State)
+	q.Set("redirect_mode", mode)
+	q.Set("redirect_uri", redirectURI)
+	q.Set("iss", origin)
+	if state != "" {
+		q.Set("state", state)
 	}
 	for k, v := range result {
 		q[k] = v
 	}
-	return "https://" + s.config.Hostname + "/oauth/authorize/redirect?" + q.Encode()
+	return origin + "/oauth/authorize/redirect?" + q.Encode()
 }
 
 var (

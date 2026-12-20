@@ -108,6 +108,24 @@ func (s *Server) kakunaRunXRPC(parent echo.Context, handler echo.HandlerFunc, re
 
 // kakunaXRPCFailure turns a failed handler into the reference's error: a server error stays one, anything else is an
 // invalid_request carrying the handler's message.
+// The account endpoints' errors, shared with `cocoon frontend preview` so it answers them the same way.
+var (
+	errKakunaInvalidToken      = kakunaInvalidRequest("Invalid token")
+	errKakunaInviteRequired    = kakunaInvalidRequest("Invite code is required")
+	errKakunaInviteInvalid     = kakunaInvalidRequest("This invite code is invalid")
+	errKakunaEmailUsed         = kakunaInvalidRequest("This email is already used")
+	errKakunaEmailInUse        = kakunaInvalidRequest("This email address is already in use, please use a different email.")
+	errKakunaEmailNotConfirmed = kakunaInvalidRequest("Email must be confirmed before enabling email 2FA")
+	errKakunaOtherTwoFactor    = kakunaInvalidRequest("Another two-factor method is already enabled")
+)
+
+// kakunaConfirmationRequired asks for the code mailed to confirm turning off emailed sign-in codes.
+func kakunaConfirmationRequired() error {
+	err := kakunaAPIFail(http.StatusUnauthorized, "second_authentication_factor_required", "confirmation token required")
+	err.extra = map[string]any{"type": "emailOtp", "hint": "***"}
+	return err
+}
+
 func kakunaXRPCFailure(res kakunaXRPCResult) error {
 	if res.status >= 500 {
 		return fmt.Errorf("handler answered %d: %s %s", res.status, res.code, res.message)
@@ -115,7 +133,7 @@ func kakunaXRPCFailure(res kakunaXRPCResult) error {
 	description := res.message
 	switch {
 	case res.code == "InvalidToken" || res.code == "ExpiredToken":
-		description = "Invalid token"
+		return errKakunaInvalidToken
 	case description == "":
 		description = res.code
 	}
@@ -294,7 +312,7 @@ func (s *Server) kakunaAPISignUp(r *kakunaAPIRequest) (any, error) {
 	}
 	ctx := r.e.Request().Context()
 	if s.config.RequireInvite && in.InviteCode == nil {
-		return nil, kakunaInvalidRequest("Invite code is required")
+		return nil, errKakunaInviteRequired
 	}
 	start := time.Now()
 	defer func() { time.Sleep(time.Until(start.Add(300 * time.Millisecond))) }() // the reference's BRUTE_FORCE_MITIGATION_DELAY
@@ -314,9 +332,9 @@ func (s *Server) kakunaAPISignUp(r *kakunaAPIRequest) (any, error) {
 		case "HandleNotAvailable", "InvalidHandle", "UnsupportedDomain":
 			return nil, kakunaHandleUnavailable(res.code, res.message)
 		case "InvalidInviteCode":
-			return nil, kakunaInvalidRequest("This invite code is invalid")
+			return nil, errKakunaInviteInvalid
 		case "EmailNotAvailable":
-			return nil, kakunaInvalidRequest("This email is already used")
+			return nil, errKakunaEmailUsed
 		}
 		if res.status >= 500 {
 			return nil, kakunaXRPCFailure(res)
@@ -442,7 +460,7 @@ func (s *Server) kakunaAPIResetPasswordConfirm(r *kakunaAPIRequest) (any, error)
 		if res.status >= 500 {
 			return nil, kakunaXRPCFailure(res)
 		}
-		return nil, kakunaInvalidRequest("Invalid token")
+		return nil, errKakunaInvalidToken
 	}
 	return map[string]any{"success": true}, nil
 }
@@ -545,7 +563,7 @@ func (s *Server) kakunaAPIUpdateEmailConfirm(r *kakunaAPIRequest) (any, error) {
 		return nil, err
 	}
 	if holder != "" {
-		return nil, kakunaInvalidRequest("This email address is already in use, please use a different email.")
+		return nil, errKakunaEmailInUse
 	}
 	body := map[string]any{"email": in.Email}
 	if in.Token != nil {
@@ -557,7 +575,7 @@ func (s *Server) kakunaAPIUpdateEmailConfirm(r *kakunaAPIRequest) (any, error) {
 	}
 	if !res.ok() {
 		if res.code == "TokenRequired" {
-			return nil, kakunaInvalidRequest("Invalid token")
+			return nil, errKakunaInvalidToken
 		}
 		return nil, kakunaXRPCFailure(res)
 	}
@@ -633,10 +651,10 @@ func (s *Server) kakunaAPIEnableEmailOtp(r *kakunaAPIRequest) (any, error) {
 		return s.kakunaAccountAfter(r, in.Did)
 	}
 	if repo.Repo.Email == "" || repo.Repo.EmailConfirmedAt == nil {
-		return nil, kakunaInvalidRequest("Email must be confirmed before enabling email 2FA")
+		return nil, errKakunaEmailNotConfirmed
 	}
 	if repo.Repo.TwoFactorType != models.TwoFactorTypeNone {
-		return nil, kakunaInvalidRequest("Another two-factor method is already enabled")
+		return nil, errKakunaOtherTwoFactor
 	}
 	res, err := s.kakunaRunXRPC(r.e, s.handleServerUpdateEmail, repo, map[string]any{"email": repo.Repo.Email, "emailAuthFactor": true})
 	if err != nil {
@@ -683,9 +701,7 @@ func (s *Server) kakunaAPIDisableEmailOtp(r *kakunaAPIRequest) (any, error) {
 		if !res.ok() {
 			return nil, kakunaXRPCFailure(res)
 		}
-		apiErr := kakunaAPIFail(http.StatusUnauthorized, "second_authentication_factor_required", "confirmation token required")
-		apiErr.extra = map[string]any{"type": "emailOtp", "hint": "***"}
-		return nil, apiErr
+		return nil, kakunaConfirmationRequired()
 	}
 	res, err := s.kakunaRunXRPC(r.e, s.handleServerUpdateEmail, repo, map[string]any{"email": repo.Repo.Email, "emailAuthFactor": false, "token": *in.Token})
 	if err != nil {
@@ -998,7 +1014,7 @@ func (s *Server) kakunaAPIRevokeOAuthSession(r *kakunaAPIRequest) (any, error) {
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
-		return nil, kakunaInvalidRequest("Invalid token")
+		return nil, errKakunaInvalidToken
 	}
 	return map[string]any{"success": true}, nil
 }
