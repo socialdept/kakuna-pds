@@ -138,8 +138,8 @@ func kakunaPreviewScopeLines(requested, granted string, answered bool) []kakunaP
 }
 
 // grant records an answer for the redirect page.
-func (r *kakunaPreviewRequest) grant(result map[string][]string, did, requested, granted string) map[string]any {
-	m := r.v.client()
+func (r *kakunaPreviewRequest) grant(sc kakunaPreviewScenario, result map[string][]string, did, requested, granted string) map[string]any {
+	m := kakunaPreviewClientFor(sc)
 	g := &kakunaPreviewGrant{did: did, requested: requested, granted: granted, at: time.Now(),
 		redirectURI: kakunaPreviewClientRedirectURI(m), state: kakunaPreviewState}
 	g.clientID, _ = m["client_id"].(string)

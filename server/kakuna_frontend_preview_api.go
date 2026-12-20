@@ -267,9 +267,9 @@ func kakunaPreviewConsent(r *kakunaPreviewRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	requested := r.v.scope(sc)
+	requested := sc.scope
 	fail := func(code, description string) (any, error) {
-		return r.grant(map[string][]string{"error": {code}, "error_description": {description}}, in.Did, requested, ""), nil
+		return r.grant(sc, map[string][]string{"error": {code}, "error_description": {description}}, in.Did, requested, ""), nil
 	}
 	if _, err := r.authenticate(in.Did); err != nil {
 		return fail("invalid_request", err.(*kakunaAPIError).description)
@@ -286,7 +286,7 @@ func kakunaPreviewConsent(r *kakunaPreviewRequest) (any, error) {
 		}
 		granted = *in.Scope
 	}
-	return r.grant(map[string][]string{"code": {kakunaPreviewRandomID("cod-")}}, in.Did, requested, granted), nil
+	return r.grant(sc, map[string][]string{"code": {kakunaPreviewRandomID("cod-")}}, in.Did, requested, granted), nil
 }
 
 func kakunaPreviewReject(r *kakunaPreviewRequest) (any, error) {
@@ -297,7 +297,7 @@ func kakunaPreviewReject(r *kakunaPreviewRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.grant(kakunaRejectedResult, "", r.v.scope(sc), ""), nil
+	return r.grant(sc, kakunaRejectedResult, "", sc.scope, ""), nil
 }
 
 // handleAvailable refuses the sample handle that is taken and every sample account's handle.

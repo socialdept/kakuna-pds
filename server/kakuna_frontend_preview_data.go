@@ -46,13 +46,12 @@ type kakunaPreviewScenario struct {
 	id    string
 	group string
 	title string
-	// note says how to reach the states the scenario is for, on the index page.
-	note string
-	page string
+	page  string
 	// signedIn are the sample accounts remembered on the device when the scenario opens, by handle.
 	signedIn []string
 
-	// The OAuth request, for the authorization page.
+	// The OAuth request, for the authorization page. client is the app's client_id, the sample app when empty.
+	client    string
 	scope     string
 	prompt    string
 	loginHint string
@@ -66,8 +65,7 @@ type kakunaPreviewScenario struct {
 }
 
 var kakunaPreviewScenarios = []kakunaPreviewScenario{
-	{id: "sign-in", group: "Sign in and consent", title: "Signed out", page: "authorization-page", scope: kakunaPreviewScope,
-		note: "Sign in as alice.example.com to reach consent."},
+	{id: "sign-in", group: "Sign in and consent", title: "Signed out", page: "authorization-page", scope: kakunaPreviewScope},
 	{id: "one-account", group: "Sign in and consent", title: "One account on this device", page: "authorization-page", scope: kakunaPreviewScope,
 		signedIn: []string{"alice.example.com"}},
 	{id: "two-accounts", group: "Sign in and consent", title: "Two accounts on this device", page: "authorization-page", scope: kakunaPreviewScope,
@@ -76,15 +74,15 @@ var kakunaPreviewScenarios = []kakunaPreviewScenario{
 		signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
 	{id: "space", group: "Sign in and consent", title: "Consent with a space grant", page: "authorization-page", scope: kakunaPreviewSpaceScope,
 		signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
-	{id: "sign-up", group: "Sign in and consent", title: "Create an account", page: "authorization-page", scope: kakunaPreviewScope, prompt: "create",
-		note: "The handle taken.example.com, the email taken@example.com and the invite code invalid are refused."},
+	{id: "loopback", group: "Sign in and consent", title: "Consent for a development app", page: "authorization-page", scope: "atproto transition:generic",
+		client: kakunaPreviewLoopbackClientID, signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
+	{id: "sign-up", group: "Sign in and consent", title: "Create an account", page: "authorization-page", scope: kakunaPreviewScope, prompt: "create"},
 	{id: "email-code", group: "Sign in and consent", title: "Emailed sign-in code", page: "authorization-page", scope: kakunaPreviewScope,
-		loginHint: "emma.example.com", note: "Sign in, then enter AAAAA-22222. EEEEE-22222 has expired."},
+		loginHint: "emma.example.com"},
 	{id: "app-code", group: "Sign in and consent", title: "Authenticator app code", page: "authorization-page", scope: kakunaPreviewScope,
-		loginHint: "tom.example.com", note: "Sign in, then enter 123456 or a backup code."},
+		loginHint: "tom.example.com"},
 	{id: "account", group: "Account", title: "Signed in", page: "account-page",
-		signedIn: []string{"tom.example.com", "alice.example.com"},
-		note:     "tom.example.com has an authenticator app, a YubiKey and backup codes. alice.example.com has none."},
+		signedIn: []string{"tom.example.com", "alice.example.com"}},
 	{id: "account-signed-out", group: "Account", title: "Signed out", page: "account-page"},
 	{id: "error", group: "Errors", title: "Error page", page: "error-page",
 		status: 400, error: "invalid_client", description: "The app's client metadata could not be loaded"},
