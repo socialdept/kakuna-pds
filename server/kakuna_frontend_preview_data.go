@@ -87,7 +87,7 @@ var kakunaPreviewScenarios = []kakunaPreviewScenario{
 	{id: "loopback", group: "Sign in and consent", title: "Consent for a development app", page: "authorization-page", scope: "atproto transition:generic",
 		client: kakunaPreviewLoopbackClientID, signedIn: []string{"alice.example.com"}, loginHint: "alice.example.com", selected: true},
 	{id: "sign-up", group: "Sign in and consent", title: "Create an account", page: "authorization-page", scope: kakunaPreviewScope, prompt: "create"},
-	{id: "sign-up-domains", group: "Sign in and consent", title: "Create an account on a choice of domains", page: "authorization-page",
+	{id: "sign-up-domains", group: "Sign in and consent", title: "Choose a handle domain", page: "authorization-page",
 		scope: kakunaPreviewScope, prompt: "create", manyDomains: true},
 	{id: "email-code", group: "Sign in and consent", title: "Emailed sign-in code", page: "authorization-page", scope: kakunaPreviewScope,
 		loginHint: "emma.example.com"},

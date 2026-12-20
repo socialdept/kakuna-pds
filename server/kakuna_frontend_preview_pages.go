@@ -33,7 +33,7 @@ func (p *kakunaPreview) index(e echo.Context) error {
 		}
 		c := kakunaPreviewCards[sc.id]
 		if sc.manyDomains {
-			c[0] = "Handles on " + kakunaPreviewJoin(p.domains) + "."
+			c[0] = fmt.Sprintf("A handle on any of %d domains.", len(p.domains))
 		}
 		g := &groups[len(groups)-1]
 		g.Cards = append(g.Cards, card{Title: sc.title, Blurb: c[0], Sketch: c[1], Href: href})
@@ -62,17 +62,17 @@ var kakunaPreviewCards = map[string][2]string{
 	"one-account":        {"alice is remembered on this device.", "chooser-1"},
 	"two-accounts":       {"Choose between alice and bob.", "chooser-2"},
 	"consent":            {"alice reviews a permission set.", "consent"},
-	"space":              {"alice grants access to a community space.", "space"},
-	"account-scopes":     {"alice is asked for her identity, status and email.", "escalated"},
-	"loopback":           {"A localhost app with no name, logo or links.", "loopback"},
+	"space":              {"alice grants access to a space.", "space"},
+	"account-scopes":     {"alice is asked to control her account.", "escalated"},
+	"loopback":           {"A localhost app with no name or logo.", "loopback"},
 	"sign-up":            {"Taken handles and emails are refused.", "sign-up"},
-	"sign-up-domains":    {"Handles on each of the handle domains.", "sign-up-domains"},
-	"email-code":         {"emma signs in with a code sent by email.", "email-code"},
-	"app-code":           {"tom signs in with an authenticator app or YubiKey.", "app-code"},
-	"account":            {"tom and alice, with second factors and sessions.", "account"},
+	"sign-up-domains":    {"A handle on any of several domains.", "sign-up-domains"},
+	"email-code":         {"emma signs in with an emailed code.", "email-code"},
+	"app-code":           {"tom signs in with a code or YubiKey.", "app-code"},
+	"account":            {"tom and alice, with 2FA and sessions.", "account"},
 	"account-signed-out": {"The account page asks to sign in.", "sign-in"},
-	"error":              {"The server refuses the request with invalid_client.", "error"},
-	"cookie-error":       {"The browser blocks the page's cookies.", "cookies"},
+	"error":              {"The request fails with invalid_client.", "error"},
+	"cookie-error":       {"The browser blocks cookies.", "cookies"},
 }
 
 type kakunaPreviewKeyView struct {
@@ -158,11 +158,12 @@ h3{font-size:1rem;margin:0}
 .muted{color:var(--muted)}.small{font-size:.85rem}
 .bar{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:1rem;margin:2.5rem 0 1rem}
 .group{margin-top:2rem}.group>h3{font-size:.8rem;font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.7rem}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(16.5rem,1fr));gap:1rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:1rem}
 .card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);overflow:hidden;transition:border-color .12s,box-shadow .12s}
 .card:hover{text-decoration:none;border-color:var(--accent);box-shadow:0 6px 20px rgb(0 0 0/.07)}
 .card .body{padding:.8rem 1rem .95rem;border-top:1px solid var(--line)}
 .card h4{margin:0;font-size:.95rem}.card p{margin:.2rem 0 0;color:var(--muted);font-size:.85rem;line-height:1.45}
+@media (min-width:761px){.card h4,.card p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .shot{aspect-ratio:16/10;background:var(--soft);display:grid;place-items:center;overflow:hidden}
 .shot i,.shot span,.shot em{display:block;font-style:normal}
 .scr{zoom:1.3;width:46%;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;box-shadow:0 3px 10px rgb(0 0 0/.06)}
