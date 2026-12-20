@@ -88,6 +88,16 @@ URL with its parameters, and each requested scope in words, marked granted or no
 `--handle-domains`, or the server's own `COCOON_HANDLE_DOMAINS`, sets the domains the multi-domain sign-up offers, so
 a theme that changes with the handle's domain can be checked. Every other scenario offers `.example.com` only.
 `--no-toasts` serves the pages without the toast script, byte for byte as the server writes them.
+
+`--sealed` is for reviewing a build you did not write. Pages may load images only from the preview, data URLs and the
+branding's own image sources, and may submit forms only to the preview. A script the preview adds before the build's
+cancels leaving for another site, windows and links that open one, WebRTC, link hints that resolve other names, and
+frames, while still letting a person follow the exact links the sample apps and the branding show. Every attempt is
+logged by the command, shown as a toast and listed at `/~preview/blocked` with the address and the page it came from.
+
+Sealing is a review aid, not a guarantee. A content security policy cannot stop a page from leaving, so that part
+depends on the script, and a build written to get past it can, for example in a browser without the Navigation API.
+Treat any blocked attempt as a reason to read the build's code.
 `--addr` sets the address, and `--trust-proxy` takes the page's address from `X-Forwarded-Proto` and
 `X-Forwarded-Host` behind a proxy. A preview behind a proxy needs a hostname that shares no cookies with a PDS.
 
