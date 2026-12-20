@@ -64,6 +64,21 @@ kakuna checks a frontend at start-up and on every reload, and refuses it when an
 Files the manifest does not name, such as a license, are ignored and never served. The folder `KAKUNA_FRONTEND` names
 may be a symlink, and it is resolved before the checks.
 
+## Previewing
+
+`cocoon frontend preview <dir>` runs the checks, then serves the build on `127.0.0.1` with sample accounts and an
+in-memory API, and prints the address. Its index page links to every page: the authorize page signed out, with one or
+two accounts, at consent with a permission set or a space grant, at sign-up and at each kind of second factor, the
+account page, the error page and the cookie error page. Each is written as the server writes it, with the same
+hydration data, headers and content security policy, so a build that breaks the policy breaks in the preview too.
+
+The API answers every endpoint on this page with the server's checks, CSRF included, and keeps each browser's changes
+in memory for an hour. The index lists the sample inputs, such as the password and the codes that are refused or
+expired. Branding comes from the same `PDS_*` settings, and `?lang=` on the index sets `uiLocales`. The preview stores
+nothing on disk and makes no outbound requests. `--addr` sets the address, and `--trust-proxy` takes the page's address
+from `X-Forwarded-Proto` and `X-Forwarded-Host` behind a proxy. A preview behind a proxy needs a hostname that shares
+no cookies with a PDS.
+
 ## The page
 
 kakuna writes the HTML: one `<div id="root"></div>`, an inline script that sets the hydration data on `window`, then
