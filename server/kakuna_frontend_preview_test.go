@@ -213,8 +213,8 @@ func TestKakunaPreviewPagesComeFromTheSharedWriter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if body != string(wantBody) {
-			t.Errorf("%s: the page is not the shared writer's", sc.id)
+		if strings.Count(body, kakunaPreviewOverlayTag) != 1 || strings.Replace(body, kakunaPreviewOverlayTag, "", 1) != string(wantBody) {
+			t.Errorf("%s: the page is not the shared writer's with the overlay's script", sc.id)
 		}
 		for _, h := range []string{"Content-Security-Policy", "X-Frame-Options", "Cross-Origin-Opener-Policy", "Cache-Control"} {
 			if res.Header.Get(h) != wantHeader.Get(h) {
@@ -398,5 +398,191 @@ func TestKakunaPreviewVisitorCap(t *testing.T) {
 	b.p.visitor(b.p.echo.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder()))
 	if n := len(b.p.visitors); n != 1 {
 		t.Fatalf("%d visitors after an hour idle", n)
+	}
+}
+
+func (b *kakunaPreviewBrowser) state() map[string]any {
+	b.t.Helper()
+	res := b.get("/~preview/state")
+	defer res.Body.Close()
+	var out map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		b.t.Fatal(err)
+	}
+	return out
+}
+
+func (b *kakunaPreviewBrowser) action(body map[string]any) (int, map[string]any) {
+	return b.call(http.MethodPost, "/~preview/action", body, map[string]string{"X-Kakuna-Preview": "1"})
+}
+
+func kakunaPreviewAccountState(t *testing.T, state map[string]any, handle string) map[string]any {
+	t.Helper()
+	for _, a := range state["accounts"].([]any) {
+		if a.(map[string]any)["handle"] == handle {
+			return a.(map[string]any)
+		}
+	}
+	t.Fatalf("no account %s", handle)
+	return nil
+}
+
+// Asking for an emailed code puts an email in the inbox, with the server's text and a code that works once.
+func TestKakunaPreviewInbox(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	b.open("email-code")
+	in := map[string]any{"locale": "en", "identifier": "emma.example.com", "password": kakunaPreviewPassword}
+	if code, _ := b.api("/sign-in", in); code != http.StatusUnauthorized {
+		t.Fatalf("sign-in: %d", code)
+	}
+	mail := b.state()["mail"].([]any)
+	if len(mail) != 1 {
+		t.Fatalf("inbox: %v", mail)
+	}
+	m := mail[0].(map[string]any)
+	otp := m["code"].(string)
+	if m["to"] != "emma@example.com" || m["subject"] != "2FA code for "+kakunaPreviewHostname || !strings.Contains(m["body"].(string), otp) {
+		t.Fatalf("mail: %v", m)
+	}
+	in["emailOtp"] = otp
+	if code, out := b.api("/sign-in", in); code != http.StatusOK {
+		t.Fatalf("sign-in with the emailed code: %d %v", code, out)
+	}
+	if code, out := b.api("/sign-in", in); code != http.StatusBadRequest || out["error_description"] != "Token is invalid" {
+		t.Fatalf("the code again: %d %v", code, out)
+	}
+	in["emailOtp"] = kakunaPreviewEmailCode
+	if code, _ := b.api("/sign-in", in); code != http.StatusOK {
+		t.Fatalf("sample code: %d", code)
+	}
+}
+
+// The authenticator app's code and a touched YubiKey's code sign in, and a YubiKey code works once.
+func TestKakunaPreviewDeviceCodes(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	b.open("app-code")
+	tom := kakunaPreviewAccountState(t, b.state(), "tom.example.com")
+	app := tom["authenticators"].([]any)[0].(map[string]any)
+	in := map[string]any{"locale": "en", "identifier": "tom.example.com", "password": kakunaPreviewPassword, "emailOtp": app["code"]}
+	if code, out := b.api("/sign-in", in); code != http.StatusOK {
+		t.Fatalf("authenticator code: %d %v", code, out)
+	}
+	key := tom["keys"].([]any)[0].(map[string]any)
+	_, out := b.action(map[string]any{"action": "touch", "did": tom["did"], "methodId": key["methodId"]})
+	in["emailOtp"] = out["otp"]
+	if code, out := b.api("/sign-in", in); code != http.StatusOK {
+		t.Fatalf("YubiKey code: %d %v", code, out)
+	}
+	if code, _ := b.api("/sign-in", in); code != http.StatusBadRequest {
+		t.Fatalf("YubiKey code again: %d", code)
+	}
+}
+
+// The spare YubiKey the overlay offers can be added to an account and then signs in.
+func TestKakunaPreviewSpareYubiKey(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	b.open("account")
+	st := b.state()
+	alice := kakunaPreviewAccountState(t, st, "alice.example.com")
+	secret := st["spareKey"].(map[string]any)["secretKey"].(string)
+	_, out := b.action(map[string]any{"action": "touch"})
+	add := map[string]any{"did": alice["did"], "password": kakunaPreviewPassword, "aesKey": secret, "otp": out["otp"], "name": "Desk key"}
+	if code, out := b.xrpc("garden.kakuna.account.addYubikey", add); code != http.StatusOK {
+		t.Fatalf("add: %d %v", code, out)
+	}
+	st = b.state()
+	alice = kakunaPreviewAccountState(t, st, "alice.example.com")
+	keys := alice["keys"].([]any)
+	if len(keys) != 1 || keys[0].(map[string]any)["secretKey"] != secret || st["spareKey"].(map[string]any)["secretKey"] == secret {
+		t.Fatalf("keys: %v, spare %v", keys, st["spareKey"])
+	}
+	in := map[string]any{"locale": "en", "identifier": "alice.example.com", "password": kakunaPreviewPassword}
+	if code, out := b.api("/sign-in", in); code != http.StatusUnauthorized || out["error"] != "second_authentication_factor_required" {
+		t.Fatalf("sign-in: %d %v", code, out)
+	}
+	_, out = b.action(map[string]any{"action": "touch", "did": alice["did"], "methodId": keys[0].(map[string]any)["methodId"]})
+	in["emailOtp"] = out["otp"]
+	if code, out := b.api("/sign-in", in); code != http.StatusOK {
+		t.Fatalf("sign-in with the added key: %d %v", code, out)
+	}
+}
+
+// The page standing in for the app says who signed in, for which app, and which scopes were asked for and given.
+func TestKakunaPreviewRedirectPageExplainsTheCode(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	b.open("consent")
+	did := kakunaPreviewDID("alice")
+	_, out := b.api("/consent", map[string]any{"did": did, "scope": "atproto account:email"})
+	hop, _ := url.Parse(out["url"].(string))
+	res := b.get(hop.RequestURI())
+	var body bytes.Buffer
+	_, _ = body.ReadFrom(res.Body)
+	page := body.String()
+	for _, want := range []string{"alice.example.com", "Example App", "Permissions", "Read the account&#39;s email", "not granted",
+		"Basic access (com.example.basic)", "com.example.feed.post", "2 of the 6 requested scopes were granted", hop.Query().Get("code")} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+
+	_, out = b.api("/reject", map[string]any{})
+	hop, _ = url.Parse(out["url"].(string))
+	res = b.get(hop.RequestURI())
+	body.Reset()
+	_, _ = body.ReadFrom(res.Body)
+	if !strings.Contains(body.String(), "access_denied") || !strings.Contains(body.String(), "Requested") {
+		t.Errorf("the rejected answer: %s", body.String())
+	}
+}
+
+// Choosing an app shows the authorize page for it, and an app the browser does not have is refused.
+func TestKakunaPreviewApps(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	for _, c := range kakunaPreviewSampleClients() {
+		id := c.metadata["client_id"].(string)
+		if code, out := b.action(map[string]any{"action": "client", "clientId": id}); code != http.StatusOK {
+			t.Fatalf("%s: %d %v", id, code, out)
+		}
+		res, body := b.open("sign-in")
+		if res.StatusCode != http.StatusOK || !strings.Contains(body, strings.ReplaceAll(id, "/", `\/`)) && !strings.Contains(body, id) {
+			t.Errorf("%s: %d", id, res.StatusCode)
+		}
+	}
+	if code, _ := b.action(map[string]any{"action": "client", "clientId": "https://other.example/client.json"}); code != http.StatusBadRequest {
+		t.Errorf("unknown app: %d", code)
+	}
+	q := url.Values{"client_id": {"https://other.example/client.json"}, "request_uri": {kakunaPreviewRequestURI("sign-in")}}
+	if res := b.get("/oauth/authorize?" + q.Encode()); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("authorize for an unknown app: %d", res.StatusCode)
+	}
+	for _, id := range []string{"http://example.com/client.json", "https://127.0.0.1/client.json", "not a url"} {
+		if _, err := kakunaPreviewLoadClient(t.Context(), id); err == nil {
+			t.Errorf("%s loaded", id)
+		}
+	}
+}
+
+// The panel's actions need its header, and the panel can be turned off to see the exact page.
+func TestKakunaPreviewOverlayToggle(t *testing.T) {
+	b := newKakunaPreviewBrowser(t)
+	if code, _ := b.call(http.MethodPost, "/~preview/action", map[string]any{"action": "touch"}, nil); code != http.StatusForbidden {
+		t.Errorf("action without the header: %d", code)
+	}
+	b.get("/~preview/overlay/off?to=/")
+	if _, body := b.open("sign-in"); strings.Contains(body, kakunaPreviewOverlayTag) {
+		t.Error("the panel is still on the page")
+	}
+	if res := b.get("/~preview/overlay/on?to=//evil.example"); res.Header.Get("Location") != "/" {
+		t.Errorf("redirect to %s", res.Header.Get("Location"))
+	}
+	if _, body := b.open("sign-in"); !strings.Contains(body, kakunaPreviewOverlayTag) {
+		t.Error("the panel is not back")
+	}
+	p, _, err := newKakunaPreview(KakunaFrontendPreviewOptions{Dir: kakunaFakeReferenceUI(t), NoOverlay: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.overlay {
+		t.Error("NoOverlay left the panel on")
 	}
 }

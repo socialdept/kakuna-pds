@@ -140,24 +140,6 @@ func (p *kakunaPreview) apiRoutes() {
 	p.xrpc(http.MethodPost, "garden.kakuna.account.createBackupCodes", kakunaPreviewCreateBackupCodes)
 }
 
-// kakunaPreviewCheckEmailCode checks an emailed code or token.
-func kakunaPreviewCheckEmailCode(code string) error {
-	switch strings.ToUpper(strings.TrimSpace(code)) {
-	case kakunaPreviewEmailCode:
-		return nil
-	case kakunaPreviewExpiredCode:
-		return errKakunaExpiredCode
-	}
-	return errKakunaInvalidCode
-}
-
-func kakunaPreviewCheckToken(token string) error {
-	if strings.ToUpper(strings.TrimSpace(token)) != kakunaPreviewEmailCode {
-		return errKakunaInvalidToken
-	}
-	return nil
-}
-
 // signIn remembers the account on the device, or gives the page an ephemeral token for it.
 func (r *kakunaPreviewRequest) signIn(a *kakunaPreviewAccount, remember *bool) map[string]any {
 	keep := slices.Contains(r.v.remembered, a.account.Did)
@@ -192,9 +174,10 @@ func kakunaPreviewSignIn(r *kakunaPreviewRequest) (any, error) {
 	switch a.twoFactor {
 	case "email":
 		if otp == "" {
+			r.v.send(kakunaMailTwoFactor, a)
 			return nil, kakunaSecondFactorRequired(kakunaObfuscateEmail(*a.account.Email), []string{"emailOtp"})
 		}
-		if err := kakunaPreviewCheckEmailCode(otp); err != nil {
+		if err := r.v.useCode(a.account.Did, kakunaMailTwoFactor, otp); err != nil {
 			return nil, err
 		}
 	case "strong":
@@ -221,13 +204,27 @@ func (a *kakunaPreviewAccount) signInFactors() []string {
 	return factors
 }
 
-// useStrongCode takes the authenticator app's code or one of the backup codes, which is then used up.
+// useStrongCode takes the sample code, a code from one of the account's authenticator apps or YubiKeys, or one of the
+// backup codes, which is then used up.
 func (a *kakunaPreviewAccount) useStrongCode(code string) bool {
-	code = strings.ToUpper(strings.TrimSpace(code))
+	code = strings.TrimSpace(code)
 	if code == kakunaPreviewAppCode {
 		return true
 	}
-	if i := slices.Index(a.backupCodes, code); i >= 0 {
+	now := time.Now().UTC()
+	for _, secret := range a.secrets {
+		if _, ok := totp.Validate(secret, code, now, 0); ok {
+			return true
+		}
+	}
+	if yubiotp.LooksLikeOTP(code) {
+		for _, k := range a.keys {
+			if k.accept(code) {
+				return true
+			}
+		}
+	}
+	if i := slices.Index(a.backupCodes, strings.ToUpper(code)); i >= 0 {
 		a.backupCodes = slices.Delete(a.backupCodes, i, i+1)
 		return true
 	}
@@ -261,10 +258,6 @@ func (r *kakunaPreviewRequest) scenario() (kakunaPreviewScenario, error) {
 	return sc, nil
 }
 
-func (r *kakunaPreviewRequest) hop(result map[string][]string) map[string]any {
-	return map[string]any{"url": kakunaRedirectHopURL(r.p.origin(r.e.Request()), "query", kakunaPreviewRedirectURI, kakunaPreviewState, result)}
-}
-
 func kakunaPreviewConsent(r *kakunaPreviewRequest) (any, error) {
 	var in kakunaConsentInput
 	if err := r.decode(&in); err != nil {
@@ -274,34 +267,37 @@ func kakunaPreviewConsent(r *kakunaPreviewRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	requested := r.v.scope(sc)
 	fail := func(code, description string) (any, error) {
-		return r.hop(map[string][]string{"error": {code}, "error_description": {description}}), nil
+		return r.grant(map[string][]string{"error": {code}, "error_description": {description}}, in.Did, requested, ""), nil
 	}
 	if _, err := r.authenticate(in.Did); err != nil {
 		return fail("invalid_request", err.(*kakunaAPIError).description)
 	}
+	granted := requested
 	if in.Scope != nil {
-		requested := strings.Fields(sc.scope)
 		for _, s := range strings.Fields(*in.Scope) {
-			if !slices.Contains(requested, s) {
+			if !slices.Contains(strings.Fields(requested), s) {
 				return fail("invalid_scope", "The scope "+s+" was not requested")
 			}
 		}
 		if !slices.Contains(strings.Fields(*in.Scope), "atproto") {
 			return fail("invalid_scope", "The atproto scope is required")
 		}
+		granted = *in.Scope
 	}
-	return r.hop(map[string][]string{"code": {kakunaPreviewRandomID("cod-")}}), nil
+	return r.grant(map[string][]string{"code": {kakunaPreviewRandomID("cod-")}}, in.Did, requested, granted), nil
 }
 
 func kakunaPreviewReject(r *kakunaPreviewRequest) (any, error) {
 	if err := r.decode(&struct{}{}); err != nil {
 		return nil, err
 	}
-	if _, err := r.scenario(); err != nil {
+	sc, err := r.scenario()
+	if err != nil {
 		return nil, err
 	}
-	return r.hop(kakunaRejectedResult), nil
+	return r.grant(kakunaRejectedResult, "", r.v.scope(sc), ""), nil
 }
 
 // handleAvailable refuses the sample handle that is taken and every sample account's handle.
@@ -348,8 +344,10 @@ func kakunaPreviewSignUp(r *kakunaPreviewRequest) (any, error) {
 		account: kakunaAccount{Did: kakunaPreviewNewDID(), Pds: "https://" + kakunaPreviewHostname,
 			Handle: in.Handle, Email: &in.Email, EmailVerified: &verified, EmailAuthFactor: &otp},
 		oauthSessions: []map[string]any{}, otherDevices: []map[string]any{},
+		secrets: map[string][]byte{}, keys: map[string]*kakunaPreviewYubiKey{},
 	}
 	r.v.accounts = append(r.v.accounts, a)
+	r.v.send(kakunaMailWelcome, a)
 	return r.signIn(a, in.Remember), nil
 }
 
@@ -365,6 +363,9 @@ func kakunaPreviewResetRequest(r *kakunaPreviewRequest) (any, error) {
 	if err := r.decode(&in); err != nil {
 		return nil, err
 	}
+	if a := r.v.find(in.Identifier); a != nil {
+		r.v.send(kakunaMailPasswordReset, a)
+	}
 	return map[string]any{"success": true}, nil
 }
 
@@ -373,7 +374,7 @@ func kakunaPreviewResetConfirm(r *kakunaPreviewRequest) (any, error) {
 	if err := r.decode(&in); err != nil {
 		return nil, err
 	}
-	if err := kakunaPreviewCheckToken(in.Token); err != nil {
+	if err := r.v.useToken("", kakunaMailPasswordReset, in.Token); err != nil {
 		return nil, err
 	}
 	return map[string]any{"success": true}, nil
@@ -387,6 +388,9 @@ func kakunaPreviewUpdateEmailRequest(r *kakunaPreviewRequest) (any, error) {
 	a, err := r.authenticate(in.Did)
 	if err != nil {
 		return nil, err
+	}
+	if *a.account.EmailVerified {
+		r.v.send(kakunaMailEmailUpdate, a)
 	}
 	return map[string]any{"tokenRequired": *a.account.EmailVerified}, nil
 }
@@ -407,7 +411,7 @@ func kakunaPreviewUpdateEmailConfirm(r *kakunaPreviewRequest) (any, error) {
 		if in.Token == nil {
 			return nil, errKakunaInvalidToken
 		}
-		if err := kakunaPreviewCheckToken(*in.Token); err != nil {
+		if err := r.v.useToken(a.account.Did, kakunaMailEmailUpdate, *in.Token); err != nil {
 			return nil, err
 		}
 	}
@@ -421,9 +425,11 @@ func kakunaPreviewVerifyEmailRequest(r *kakunaPreviewRequest) (any, error) {
 	if err := r.decode(&in); err != nil {
 		return nil, err
 	}
-	if _, err := r.authenticate(in.Did); err != nil {
+	a, err := r.authenticate(in.Did)
+	if err != nil {
 		return nil, err
 	}
+	r.v.send(kakunaMailEmailVerification, a)
 	return map[string]any{"success": true}, nil
 }
 
@@ -436,7 +442,7 @@ func kakunaPreviewVerifyEmailConfirm(r *kakunaPreviewRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := kakunaPreviewCheckToken(in.Token); err != nil {
+	if err := r.v.useToken(a.account.Did, kakunaMailEmailVerification, in.Token); err != nil {
 		return nil, err
 	}
 	verified := true
@@ -482,9 +488,10 @@ func kakunaPreviewDisableEmailOtp(r *kakunaPreviewRequest) (any, error) {
 		return map[string]any{"account": a.account}, nil
 	}
 	if in.Token == nil {
+		r.v.send(kakunaMailEmailUpdate, a)
 		return nil, kakunaConfirmationRequired()
 	}
-	if err := kakunaPreviewCheckToken(*in.Token); err != nil {
+	if err := r.v.useToken(a.account.Did, kakunaMailEmailUpdate, *in.Token); err != nil {
 		return nil, err
 	}
 	a.setTwoFactor("")
@@ -529,9 +536,11 @@ func kakunaPreviewDeleteRequest(r *kakunaPreviewRequest) (any, error) {
 	if err := r.decode(&in); err != nil {
 		return nil, err
 	}
-	if _, err := r.authenticate(in.Did); err != nil {
+	a, err := r.authenticate(in.Did)
+	if err != nil {
 		return nil, err
 	}
+	r.v.send(kakunaMailAccountDelete, a)
 	return map[string]any{"success": true}, nil
 }
 
@@ -547,7 +556,7 @@ func kakunaPreviewDeleteConfirm(r *kakunaPreviewRequest) (any, error) {
 	if in.Password != kakunaPreviewPassword {
 		return nil, errKakunaInvalidCredentials
 	}
-	if err := kakunaPreviewCheckToken(in.Token); err != nil {
+	if err := r.v.useToken(a.account.Did, kakunaMailAccountDelete, in.Token); err != nil {
 		return nil, err
 	}
 	r.v.accounts = slices.DeleteFunc(r.v.accounts, func(x *kakunaPreviewAccount) bool { return x == a })
@@ -648,6 +657,7 @@ func kakunaPreviewRequestTwoFactorEmail(r *kakunaPreviewRequest) (any, error) {
 	if len(a.methods) > 0 || a.twoFactor == "" {
 		return nil, kakunaAPIFail(http.StatusBadRequest, "InvalidRequest", "This account does not sign in with emailed codes.")
 	}
+	r.v.send(kakunaMailTwoFactor, a)
 	return map[string]any{}, nil
 }
 
@@ -674,7 +684,7 @@ func kakunaPreviewStartTOTP(r *kakunaPreviewRequest) (any, error) {
 
 // authorizeChange is the server's check before a sign-in method changes: the password, then a current code once the
 // account has a second factor. The refusals are the server's own.
-func (a *kakunaPreviewAccount) authorizeChange(in kakunaTwoFactorChangeInput) error {
+func (a *kakunaPreviewAccount) authorizeChange(v *kakunaPreviewVisitor, in kakunaTwoFactorChangeInput) error {
 	if in.Password != kakunaPreviewPassword {
 		return kakunaTwoFactorRefusal("Password is incorrect.")
 	}
@@ -683,7 +693,7 @@ func (a *kakunaPreviewAccount) authorizeChange(in kakunaTwoFactorChangeInput) er
 		if in.CurrentCode == "" {
 			return kakunaTwoFactorRefusal("Enter the code we emailed you.")
 		}
-		switch err := kakunaPreviewCheckEmailCode(in.CurrentCode); err {
+		switch err := v.useCode(a.account.Did, kakunaMailTwoFactor, in.CurrentCode); err {
 		case nil:
 		case errKakunaExpiredCode:
 			return kakunaTwoFactorRefusal("That code has expired.")
@@ -748,10 +758,12 @@ func kakunaPreviewAddTOTP(r *kakunaPreviewRequest) (any, error) {
 	if _, ok := totp.Validate(secret, in.Code, time.Now().UTC(), 0); !ok && strings.TrimSpace(in.Code) != kakunaPreviewAppCode {
 		return nil, kakunaAPIFail(http.StatusBadRequest, "InvalidNewCode", "The code does not match the authenticator app.")
 	}
-	if err := a.authorizeChange(in.kakunaTwoFactorChangeInput); err != nil {
+	if err := a.authorizeChange(r.v, in.kakunaTwoFactorChangeInput); err != nil {
 		return nil, err
 	}
-	return a.addMethod("totp", in.Name, "Authenticator app"), nil
+	out := a.addMethod("totp", in.Name, "Authenticator app")
+	a.secrets[out["method"].(kakunaTwoFactorMethod).ID] = secret
+	return out, nil
 }
 
 func kakunaPreviewAddYubiKey(r *kakunaPreviewRequest) (any, error) {
@@ -770,13 +782,16 @@ func kakunaPreviewAddYubiKey(r *kakunaPreviewRequest) (any, error) {
 	if err != nil || len(key) != yubiotp.KeySize {
 		return nil, kakunaAPIFail(http.StatusBadRequest, "InvalidRequest", "The secret key must be 32 hexadecimal characters.")
 	}
-	if _, err := yubiotp.Parse(in.OTP, key); err != nil {
+	otp, err := yubiotp.Parse(in.OTP, key)
+	if err != nil {
 		return nil, kakunaAPIFail(http.StatusBadRequest, "InvalidNewCode", "The YubiKey code does not match the secret key.")
 	}
-	if err := a.authorizeChange(in.kakunaTwoFactorChangeInput); err != nil {
+	if err := a.authorizeChange(r.v, in.kakunaTwoFactorChangeInput); err != nil {
 		return nil, err
 	}
-	return a.addMethod("yubikey", in.Name, "YubiKey"), nil
+	out := a.addMethod("yubikey", in.Name, "YubiKey")
+	a.keys[out["method"].(kakunaTwoFactorMethod).ID] = r.v.takeKey(key, otp)
+	return out, nil
 }
 
 func kakunaPreviewRemoveTwoFactor(r *kakunaPreviewRequest) (any, error) {
@@ -788,7 +803,7 @@ func kakunaPreviewRemoveTwoFactor(r *kakunaPreviewRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.authorizeChange(in.kakunaTwoFactorChangeInput); err != nil {
+	if err := a.authorizeChange(r.v, in.kakunaTwoFactorChangeInput); err != nil {
 		return nil, err
 	}
 	i := slices.IndexFunc(a.methods, func(m kakunaTwoFactorMethod) bool { return m.ID == in.ID })
@@ -796,6 +811,8 @@ func kakunaPreviewRemoveTwoFactor(r *kakunaPreviewRequest) (any, error) {
 		return nil, kakunaAPIFail(http.StatusBadRequest, "NotFound", "The account has no sign-in method with this id.")
 	}
 	a.methods = slices.Delete(a.methods, i, i+1)
+	delete(a.secrets, in.ID)
+	delete(a.keys, in.ID)
 	if len(a.methods) == 0 {
 		a.backupCodes = nil
 		a.setTwoFactor("")
@@ -815,7 +832,7 @@ func kakunaPreviewCreateBackupCodes(r *kakunaPreviewRequest) (any, error) {
 	if len(a.methods) == 0 {
 		return nil, kakunaAPIFail(http.StatusBadRequest, "InvalidRequest", "Backup codes need an authenticator app or YubiKey first.")
 	}
-	if err := a.authorizeChange(in); err != nil {
+	if err := a.authorizeChange(r.v, in); err != nil {
 		return nil, err
 	}
 	a.backupCodes = kakunaPreviewBackupCodes()

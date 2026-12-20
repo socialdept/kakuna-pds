@@ -2,11 +2,13 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"html/template"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -36,7 +38,11 @@ type KakunaFrontendPreviewOptions struct {
 	TrustProxy bool
 	// Getenv reads the PDS_* branding settings.
 	Getenv func(string) string
-	Logger *slog.Logger
+	// Clients are apps to load by their client_id URL at start. The first one is shown by default.
+	Clients []string
+	// NoOverlay serves the pages without the preview's helper panel, exactly as the server writes them.
+	NoOverlay bool
+	Logger    *slog.Logger
 }
 
 type kakunaPreview struct {
@@ -44,6 +50,10 @@ type kakunaPreview struct {
 	fc         *kakunaFrontendConfig
 	trustProxy bool
 	logger     *slog.Logger
+	overlay    bool
+	// loaded are the apps loaded at start, and defaultClient the one scenarios open with.
+	loaded        map[string]map[string]any
+	defaultClient string
 
 	mu       sync.Mutex
 	visitors map[string]*kakunaPreviewVisitor
@@ -60,6 +70,22 @@ type kakunaPreviewVisitor struct {
 	remembered []string
 	// tokens are the ephemeral tokens of sign-ins that were not remembered.
 	tokens map[string]kakunaPreviewToken
+
+	// scenario is the one last opened, and lang and clientID the choices that carry over to the next.
+	scenario string
+	lang     string
+	clientID string
+	// trusted shows the app as trusted and first party, which kakuna never does but the contract allows.
+	trusted bool
+	// clients are the apps loaded by their client_id URL, by client_id.
+	clients map[string]map[string]any
+	// mail is the inbox, oldest first.
+	mail []kakunaPreviewMail
+	// spareKey is a YubiKey not added to any account yet, which the overlay offers for the add-a-key form.
+	spareKey *kakunaPreviewYubiKey
+	// grants are what each authorization code stands for, by code, and lastResult the last answer sent to the app.
+	grants     map[string]*kakunaPreviewGrant
+	lastResult *kakunaPreviewGrant
 }
 
 type kakunaPreviewToken struct {
@@ -94,11 +120,25 @@ func newKakunaPreview(opts KakunaFrontendPreviewOptions) (*kakunaPreview, []stri
 		logger = slog.Default()
 	}
 	p := &kakunaPreview{
-		echo:       echo.New(),
-		fc:         &kakunaFrontendConfig{reference: true, kind: "custom", path: opts.Dir, kakunaFrontendFiles: files, branding: branding},
-		trustProxy: opts.TrustProxy,
-		logger:     logger,
-		visitors:   map[string]*kakunaPreviewVisitor{},
+		echo:          echo.New(),
+		fc:            &kakunaFrontendConfig{reference: true, kind: "custom", path: opts.Dir, kakunaFrontendFiles: files, branding: branding},
+		trustProxy:    opts.TrustProxy,
+		logger:        logger,
+		visitors:      map[string]*kakunaPreviewVisitor{},
+		overlay:       !opts.NoOverlay,
+		loaded:        map[string]map[string]any{},
+		defaultClient: kakunaPreviewDefaultClientID,
+	}
+	for i, id := range opts.Clients {
+		m, err := kakunaPreviewLoadClient(context.Background(), id)
+		if err != nil {
+			return nil, nil, fmt.Errorf("loading the client %s: %w", id, err)
+		}
+		cid, _ := m["client_id"].(string)
+		p.loaded[cid] = m
+		if i == 0 {
+			p.defaultClient = cid
+		}
 	}
 	p.echo.HideBanner = true
 	p.echo.HidePort = true
@@ -110,6 +150,7 @@ func (p *kakunaPreview) routes() {
 	p.echo.GET("/", p.index)
 	p.echo.GET("/~preview/open/:id", p.open)
 	p.echo.GET("/~preview/reset", p.reset)
+	p.overlayRoutes()
 	p.echo.GET(kakunaAssetsPrefix+"*", p.asset)
 	p.echo.HEAD(kakunaAssetsPrefix+"*", p.asset)
 	p.echo.GET("/oauth/authorize", p.authorizePage)
@@ -179,7 +220,8 @@ func (p *kakunaPreview) visitor(e echo.Context) *kakunaPreviewVisitor {
 		}
 		delete(p.visitors, oldest.id)
 	}
-	v := &kakunaPreviewVisitor{id: kakunaPreviewRandomID(""), seen: now, deviceID: kakunaPreviewRandomID(kakunaDeviceIDPrefix)}
+	v := &kakunaPreviewVisitor{id: kakunaPreviewRandomID(""), seen: now, deviceID: kakunaPreviewRandomID(kakunaDeviceIDPrefix),
+		clientID: p.defaultClient, clients: maps.Clone(p.loaded)}
 	v.start(nil)
 	p.visitors[v.id] = v
 	e.SetCookie(&http.Cookie{Name: kakunaPreviewCookie, Value: v.id, Path: "/", HttpOnly: true, Secure: p.secure(e.Request()), SameSite: http.SameSiteLaxMode})
@@ -191,6 +233,10 @@ func (v *kakunaPreviewVisitor) start(handles []string) {
 	v.accounts = kakunaPreviewAccounts(time.Now())
 	v.remembered = nil
 	v.tokens = map[string]kakunaPreviewToken{}
+	v.mail = nil
+	v.spareKey = kakunaPreviewNewYubiKey()
+	v.grants = map[string]*kakunaPreviewGrant{}
+	v.lastResult = nil
 	for _, h := range handles {
 		if a := v.find(h); a != nil {
 			v.remembered = append(v.remembered, a.account.Did)
@@ -231,6 +277,9 @@ func (p *kakunaPreview) writePage(e echo.Context, status int, page string, data 
 	if err != nil {
 		return err
 	}
+	if p.showOverlay(e) {
+		body = kakunaPreviewAddOverlay(body)
+	}
 	for k, values := range header {
 		e.Response().Header()[k] = values
 	}
@@ -257,9 +306,16 @@ func (p *kakunaPreview) open(e echo.Context) error {
 	}
 	v := p.visitor(e)
 	v.mu.Lock()
+	defer v.mu.Unlock()
 	v.start(sc.signedIn)
-	v.mu.Unlock()
-	return e.Redirect(http.StatusSeeOther, kakunaPreviewScenarioPath(sc, e.QueryParam("lang")))
+	v.scenario = sc.id
+	if q := e.QueryParams(); q.Has("lang") {
+		v.lang = strings.TrimSpace(q.Get("lang"))
+	}
+	if id := e.QueryParam("client"); id != "" && v.hasClient(id) {
+		v.clientID = id
+	}
+	return e.Redirect(http.StatusSeeOther, kakunaPreviewScenarioPath(sc, v.clientID, v.lang))
 }
 
 func (p *kakunaPreview) reset(e echo.Context) error {
@@ -267,15 +323,15 @@ func (p *kakunaPreview) reset(e echo.Context) error {
 	v.mu.Lock()
 	v.start(nil)
 	v.mu.Unlock()
-	return e.Redirect(http.StatusSeeOther, "/")
+	return e.Redirect(http.StatusSeeOther, kakunaPreviewLocalPath(e.QueryParam("to")))
 }
 
 // kakunaPreviewScenarioPath is where a scenario's page is served: the path the server serves it at.
-func kakunaPreviewScenarioPath(sc kakunaPreviewScenario, lang string) string {
+func kakunaPreviewScenarioPath(sc kakunaPreviewScenario, clientID, lang string) string {
 	if sc.page == "account-page" {
 		return "/account"
 	}
-	q := url.Values{"client_id": {kakunaPreviewClientID}, "request_uri": {kakunaPreviewRequestURI(sc.id)}}
+	q := url.Values{"client_id": {clientID}, "request_uri": {kakunaPreviewRequestURI(sc.id)}}
 	if lang != "" {
 		q.Set("lang", lang)
 	}
@@ -294,7 +350,11 @@ func (p *kakunaPreview) accountPage(e echo.Context) error {
 func (p *kakunaPreview) authorizePage(e echo.Context) error {
 	q := e.QueryParams()
 	sc, ok := kakunaPreviewScenarioForRequestURI(q.Get("request_uri"))
-	if !ok || q.Get("client_id") != kakunaPreviewClientID {
+	v := p.visitor(e)
+	v.mu.Lock()
+	known := v.hasClient(q.Get("client_id"))
+	v.mu.Unlock()
+	if !ok || !known {
 		return p.errorPage(e, http.StatusBadRequest, "invalid_request", "Unknown request_uri")
 	}
 	status, page, data := p.scenarioPage(e, sc, q.Get("lang"))
@@ -318,7 +378,7 @@ func (p *kakunaPreview) scenarioPage(e echo.Context, sc kakunaPreviewScenario, l
 		}
 	case "cookie-error-page":
 		signIn, _ := kakunaPreviewScenarioByID("sign-in")
-		return http.StatusBadRequest, sc.page, map[string]any{"__continueUrl": p.origin(e.Request()) + kakunaPreviewScenarioPath(signIn, lang)}
+		return http.StatusBadRequest, sc.page, map[string]any{"__continueUrl": p.origin(e.Request()) + kakunaPreviewScenarioPath(signIn, p.defaultClient, lang)}
 	}
 	v := p.visitor(e)
 	v.mu.Lock()
@@ -327,20 +387,22 @@ func (p *kakunaPreview) scenarioPage(e echo.Context, sc kakunaPreviewScenario, l
 	if sc.page == "account-page" {
 		return http.StatusOK, sc.page, map[string]any{"__deviceSessions": sessions}
 	}
-	spaces, spaceHandles := kakunaPreviewSpaces(sc.scope)
+	scope := v.scope(sc)
+	spaces, spaceHandles := kakunaPreviewSpaces(scope)
 	sets := kakunaPreviewPermissionSets()
 	for nsid := range sets {
-		if !slices.Contains(strings.Fields(sc.scope), "include:"+nsid) {
+		if !slices.Contains(strings.Fields(scope), "include:"+nsid) {
 			delete(sets, nsid)
 		}
 	}
+	m := v.client()
 	data := map[string]any{
 		"requestUri":       kakunaPreviewRequestURI(sc.id),
-		"clientId":         kakunaPreviewClientID,
-		"clientMetadata":   kakunaPreviewClientMetadata(),
-		"clientTrusted":    false,
-		"clientFirstParty": false,
-		"scope":            sc.scope,
+		"clientId":         m["client_id"],
+		"clientMetadata":   m,
+		"clientTrusted":    v.trusted,
+		"clientFirstParty": v.trusted,
+		"scope":            scope,
 		"permissionSets":   sets,
 		"spaces":           spaces,
 		"spaceHandles":     spaceHandles,
@@ -364,16 +426,25 @@ func (p *kakunaPreview) scenarioPage(e echo.Context, sc kakunaPreviewScenario, l
 	return http.StatusOK, sc.page, map[string]any{"__authorizeData": data, "__sessions": sessions}
 }
 
-// redirectPage stands in for the app: it shows what the browser would have taken back to it.
+// redirectPage stands in for the app: it shows what the browser would have taken back to it, and what that stands for.
 func (p *kakunaPreview) redirectPage(e echo.Context) error {
 	q := e.QueryParams()
-	var params [][2]string
-	for _, k := range append(append([]string{}, kakunaSuccessRedirectKeys...), append(kakunaErrorRedirectKeys, "state", "iss")...) {
-		if q.Has(k) {
-			params = append(params, [2]string{k, q.Get(k)})
-		}
+	v := p.visitor(e)
+	v.mu.Lock()
+	g := v.grants[q.Get("code")]
+	if g == nil && q.Has("error") {
+		g = v.lastResult
 	}
-	return p.ownPage(e, kakunaPreviewRedirectTemplate, map[string]any{"RedirectURI": q.Get("redirect_uri"), "Params": params})
+	v.mu.Unlock()
+	return p.ownPage(e, kakunaPreviewRedirectTemplate, kakunaPreviewRedirectView(q, g))
+}
+
+// kakunaPreviewLocalPath keeps a return path on the preview's own origin.
+func kakunaPreviewLocalPath(path string) string {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.HasPrefix(path, "/\\") {
+		return "/"
+	}
+	return path
 }
 
 func (p *kakunaPreview) index(e echo.Context) error {
@@ -397,15 +468,17 @@ func (p *kakunaPreview) index(e echo.Context) error {
 		g.Links = append(g.Links, link{Title: sc.title, Href: href, Note: sc.note})
 	}
 	return p.ownPage(e, kakunaPreviewIndexTemplate, map[string]any{
+		"Overlay":  p.overlay,
+		"Shown":    p.showOverlay(e),
 		"Name":     p.fc.branding.name,
 		"Groups":   groups,
 		"Lang":     lang,
 		"Password": kakunaPreviewPassword,
 		"Inputs": [][2]string{
 			{"Password for every account", kakunaPreviewPassword},
-			{"Emailed code and email tokens", kakunaPreviewEmailCode},
+			{"Emailed code that always works, besides the ones in the inbox", kakunaPreviewEmailCode},
 			{"Expired emailed code", kakunaPreviewExpiredCode},
-			{"Authenticator app code", kakunaPreviewAppCode},
+			{"Authenticator code that always works", kakunaPreviewAppCode},
 			{"Handle already taken", kakunaPreviewTakenHandle},
 			{"Email already used", kakunaPreviewTakenEmail},
 			{"Invite code that does not exist", kakunaPreviewInvalidInvite},
@@ -431,13 +504,20 @@ const kakunaPreviewCSS = `body{font:15px/1.5 system-ui,sans-serif;max-width:44re
 h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:1.8rem}ul{padding-left:1.2rem}li{margin:.35rem 0}
 .note{color:#52606d;font-size:.9rem}table{border-collapse:collapse}td{padding:.25rem .8rem .25rem 0;vertical-align:top}
 code{font-size:.9rem}input{font:inherit;font-size:16px;padding:.2rem .4rem}
-@media (prefers-color-scheme:dark){body{color:#e4e7eb;background:#111418}.note{color:#9aa5b1}a{color:#8ab4f8}}`
+.wrap{word-break:break-all}.facts th{text-align:left;font-weight:500;padding:.35rem 1rem .35rem 0;vertical-align:top;color:#52606d}
+.facts td{padding:.35rem 0}.scopes{list-style:none;padding:0}.scopes li{margin:.8rem 0}
+.tag{font-size:.8rem;padding:.05rem .4rem;border-radius:.3rem;background:#dcfce7;color:#166534}.tag.off{background:#f1f5f9;color:#475569}
+.result{padding:.6rem .8rem;border-radius:.4rem;background:#f0fdf4}.result.refused{background:#fef2f2}
+@media (prefers-color-scheme:dark){body{color:#e4e7eb;background:#111418}.note,.facts th{color:#9aa5b1}a{color:#8ab4f8}
+.tag{background:#14532d;color:#bbf7d0}.tag.off{background:#1f2933;color:#cbd2d9}.result{background:#0f2a1a}.result.refused{background:#3b1212}}`
 
 var kakunaPreviewIndexTemplate = template.Must(template.New("index").Parse(`<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Frontend preview</title><style>` + kakunaPreviewCSS + `</style></head><body>
 <h1>Frontend preview: {{.Name}}</h1>
 <p>Each page below is served the way a server serves it, with sample accounts and an in-memory API. Nothing is saved.</p>
+{{if .Overlay}}{{if .Shown}}<p class="note">Each page has a Preview button with the inbox for emailed codes, authenticator and YubiKey codes, the sample accounts, and the scenario, app and language choices. <a href="/~preview/overlay/off?to=/">Serve the exact pages without it</a></p>
+{{else}}<p class="note">Pages are served exactly as the server writes them, without the Preview panel. <a href="/~preview/overlay/on?to=/">Show the panel</a></p>{{end}}{{end}}
 {{range .Groups}}<h2>{{.Name}}</h2><ul>{{range .Links}}<li><a href="{{.Href}}">{{.Title}}</a>{{if .Note}}<br><span class="note">{{.Note}}</span>{{end}}</li>{{end}}</ul>{{end}}
 <h2>Sample input</h2>
 <table>{{range .Inputs}}<tr><td>{{index . 0}}</td><td><code>{{index . 1}}</code></td></tr>{{end}}</table>
@@ -451,7 +531,20 @@ var kakunaPreviewRedirectTemplate = template.Must(template.New("redirect").Parse
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Back to the app</title><style>` + kakunaPreviewCSS + `</style></head><body>
 <h1>Back to the app</h1>
-<p>The browser now goes back to <code>{{.RedirectURI}}</code> with:</p>
-<table>{{range .Params}}<tr><td><code>{{index . 0}}</code></td><td><code>{{index . 1}}</code></td></tr>{{end}}</table>
+{{if .Error}}<p class="result refused">The app is told the request failed: <code>{{.Error}}</code>{{if .ErrorDescription}}, {{.ErrorDescription}}{{end}}.</p>
+{{else}}<p class="result">The app receives an authorization code, which it exchanges for tokens with the permissions below.</p>{{end}}
+<table class="facts">
+{{if .App}}<tr><th>App</th><td>{{.App}}<br><span class="note">{{.ClientID}}</span></td></tr>{{else if .ClientID}}<tr><th>App</th><td>{{.ClientID}}</td></tr>{{end}}
+{{if .Account}}<tr><th>Account</th><td>{{.Account}}<br><span class="note">{{.Did}}</span></td></tr>{{end}}
+<tr><th>Goes back to</th><td><code>{{.RedirectURI}}</code></td></tr>
+</table>
+{{if .Requested}}<h2>Permissions</h2>
+<p class="note">{{.Summary}}</p>
+<ul class="scopes">{{range .Requested}}<li><strong>{{.Title}}</strong>{{if $.Answered}}{{if .Granted}} <span class="tag">granted</span>{{else}} <span class="tag off">not granted</span>{{end}}{{end}}{{range .Details}}<br><span class="note">{{.}}</span>{{end}}<br><code>{{.Raw}}</code></li>{{end}}</ul>{{end}}
+<h2>Sent to the app</h2>
+<table>{{range .Params}}<tr><td><code>{{index . 0}}</code></td><td><code class="wrap">{{index . 1}}</code></td></tr>{{end}}</table>
+{{if .Full}}<p class="note">Full URL</p><p><code class="wrap">{{.Full}}</code></p>{{end}}
+{{if .GrantedRaw}}<p class="note">Granted scope</p><p><code class="wrap">{{.GrantedRaw}}</code></p>{{end}}
+{{if .RequestedRaw}}<p class="note">Requested scope</p><p><code class="wrap">{{.RequestedRaw}}</code></p>{{end}}
 <p><a href="/">All pages</a></p>
 </body></html>`))
