@@ -198,8 +198,8 @@ button,.button{flex:none;white-space:nowrap;font:inherit;font-size:.87rem;font-w
 @media (prefers-color-scheme:dark){button,.button{color:#0f131a}}
 .button.ghost,button.ghost{background:var(--soft);color:var(--fg);border:1px solid var(--line)}
 button:hover,.button:hover{text-decoration:none;filter:brightness(1.06)}
-.docs{display:grid;grid-template-columns:12rem 1fr;gap:3rem;margin-top:4rem;padding-top:2.5rem;border-top:1px solid var(--line)}
-.toc{position:sticky;top:1.5rem;align-self:start;font-size:.87rem}
+.docs{display:grid;grid-template-columns:12rem minmax(0,1fr);gap:3rem;margin-top:4rem;padding-top:2.5rem;border-top:1px solid var(--line)}
+.docs>div{min-width:0}.toc{position:sticky;top:1.5rem;align-self:start;font-size:.87rem}
 .toc p{margin:0 0 .5rem;font-weight:600}.toc a{display:block;padding:.2rem 0;color:var(--muted)}.toc a:hover{color:var(--fg);text-decoration:none}
 .docs section{margin-bottom:2.75rem;scroll-margin-top:1.5rem}.docs section>p{margin:.5rem 0;max-width:44rem}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
@@ -221,11 +221,11 @@ pre{background:var(--soft);border:1px solid var(--line);border-radius:10px;paddi
 .fact .label{font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--faint)}
 .fact .value{font-weight:600;margin-top:.15rem;overflow-wrap:anywhere}.fact .sub{font-size:.8rem;color:var(--muted);font-family:var(--mono);overflow-wrap:anywhere}.fact .goes{font-size:.85rem;color:var(--fg);margin-top:.25rem}
 .scopes{list-style:none;margin:0;padding:0}
-.scopes li{display:grid;grid-template-columns:6.2rem 1fr;gap:.25rem .8rem;padding:.75rem 0;border-top:1px solid var(--line)}
+.scopes li{display:grid;grid-template-columns:6.2rem minmax(0,1fr);gap:.25rem .8rem;padding:.75rem 0;border-top:1px solid var(--line)}
 .scopes li:first-child{border-top:0;padding-top:.2rem}
 .tag{justify-self:start;font-size:.75rem;font-weight:600;padding:.1rem .5rem;border-radius:999px;background:var(--ok-soft);color:var(--ok);white-space:nowrap;align-self:start;margin-top:.1rem}
 .tag.off{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
-.scopes .title{font-weight:600}.scopes .detail{grid-column:2;font-size:.87rem;color:var(--muted)}
+.scopes .title{font-weight:600;overflow-wrap:anywhere}.scopes .detail{grid-column:2;font-size:.87rem;color:var(--muted);overflow-wrap:anywhere}
 .scopes .raw{grid-column:2;font-family:var(--mono);font-size:.78rem;color:var(--faint);overflow-wrap:anywhere}
 .kv td:first-child{width:1%;white-space:nowrap;color:var(--muted)}.kv td{font-family:var(--mono);font-size:.82rem;overflow-wrap:anywhere}
 details{margin-top:1rem}summary{cursor:pointer;color:var(--muted);font-size:.9rem}
@@ -235,7 +235,9 @@ details .rawblock{margin-top:.8rem}.rawblock .label{font-size:.78rem;color:var(-
 .key{display:flex;justify-content:space-between;align-items:center;gap:1rem}.key.spaced{margin-top:1rem}.summary{margin:-.3rem 0 .4rem}.table.flush{margin:0}
 ol{padding-left:1.2rem}ol li{margin:.3rem 0}
 .back{margin-top:2.5rem;font-size:.9rem}
-@media (max-width:760px){.docs{grid-template-columns:1fr;gap:0}.toc{display:none}.wrap{padding-top:1.75rem}h1{font-size:1.6rem}}`
+@media (max-width:600px){.docs .table table{min-width:0}.docs table,.docs tbody,.docs tr,.docs td{display:block}.docs tr:first-child{display:none}.docs tr{padding:.65rem .9rem;border-bottom:1px solid var(--line)}.docs tr:last-child{border-bottom:0}.docs td{border:0;padding:0}.docs td+td{margin-top:.2rem;color:var(--muted);font-size:.87rem}.docs td[data-label]::before{content:attr(data-label) ": ";color:var(--faint)}}
+@media (max-width:480px){.scopes li{grid-template-columns:minmax(0,1fr)}.scopes .detail,.scopes .raw{grid-column:1}}
+@media (max-width:760px){.docs{grid-template-columns:minmax(0,1fr);gap:0}.toc{display:none}.wrap{padding-top:1.75rem}h1{font-size:1.6rem}}`
 
 var kakunaPreviewIndexTemplate = template.Must(template.New("index").Parse(kakunaPreviewHead + `
 <title>Frontend preview</title><style>` + kakunaPreviewCSS + `</style></head><body><main class="wrap">
@@ -261,10 +263,10 @@ var kakunaPreviewIndexTemplate = template.Must(template.New("index").Parse(kakun
 <section id="accounts"><h2>Sample accounts</h2>
 <p>Every account signs in with the password <code>{{.Password}}</code>.</p>
 <div class="table"><table><tr><th>Handle</th><th>Second factor</th><th>Also has</th></tr>
-<tr><td><code>alice.example.com</code></td><td>None</td><td>Apps and other devices signed in</td></tr>
-<tr><td><code>bob.example.com</code></td><td>None</td><td>Nothing else</td></tr>
-<tr><td><code>emma.example.com</code></td><td>Emailed codes</td><td>Nothing else</td></tr>
-<tr><td><code>tom.example.com</code></td><td>Authenticator app and YubiKey</td><td>Backup codes, apps and other devices signed in</td></tr>
+<tr><td><code>alice.example.com</code></td><td data-label="Second factor">None</td><td data-label="Also has">Apps and other devices signed in</td></tr>
+<tr><td><code>bob.example.com</code></td><td data-label="Second factor">None</td><td data-label="Also has">Nothing else</td></tr>
+<tr><td><code>emma.example.com</code></td><td data-label="Second factor">Emailed codes</td><td data-label="Also has">Nothing else</td></tr>
+<tr><td><code>tom.example.com</code></td><td data-label="Second factor">Authenticator app and YubiKey</td><td data-label="Also has">Backup codes, apps and other devices signed in</td></tr>
 </table></div></section>
 
 <section id="values"><h2>Test values</h2>
