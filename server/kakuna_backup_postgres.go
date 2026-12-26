@@ -96,3 +96,7 @@ func (s *Server) kakunaDumpPostgres(ctx context.Context, out string) error {
 	}
 	return nil
 }
+
+// kakunaBacksUpPostgres lets Cocoon's hourly backup routine run on PostgreSQL, which it skips, since kakunaBackup
+// dumps it with pg_dump.
+const kakunaBacksUpPostgres = true

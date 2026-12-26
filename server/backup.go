@@ -299,7 +299,7 @@ func (s *Server) backupRoutine(ctx context.Context) {
 		return
 	}
 
-	if s.dbType == "postgres" {
+	if s.dbType == "postgres" && !kakunaBacksUpPostgres { // kakuna
 		logger.Info("skipping S3 backup - PostgreSQL backups should be handled externally (pg_dump, managed database backups, etc.)")
 		return
 	}

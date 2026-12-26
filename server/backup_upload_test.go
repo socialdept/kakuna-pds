@@ -391,7 +391,7 @@ func TestBackupMetricFromTheStart(t *testing.T) {
 		series int
 	}{
 		{"disabled", "sqlite", &S3Config{}, 0},
-		{"PostgreSQL", "postgres", &S3Config{BackupsEnabled: true}, 0},
+		{"PostgreSQL", "postgres", &S3Config{BackupsEnabled: true}, 1}, // kakuna: kakunaBackup dumps PostgreSQL
 		{"enabled without a bucket", "sqlite", &S3Config{BackupsEnabled: true, Region: "test"}, 1},
 		{"enabled", "sqlite", &S3Config{BackupsEnabled: true, Region: "test", Bucket: "bucket", AccessKey: "test", SecretKey: "test"}, 1},
 	} {
