@@ -40,10 +40,10 @@ const (
 
 // kakunaMailCodeLifetime matches the expiry each upstream handler stores with its code.
 func kakunaMailCodeLifetime(kind string) time.Duration {
-	if kind == kakunaMailAccountDelete {
-		return 15 * time.Minute
+	if kind == kakunaMailTwoFactor {
+		return 10 * time.Minute // createSession's sign-in code
 	}
-	return 10 * time.Minute
+	return emailCodeLifetime
 }
 
 type kakunaMailEvent struct {

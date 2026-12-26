@@ -79,9 +79,10 @@ func TestKakunaMailWebhookSendsEveryEmail(t *testing.T) {
 			t.Errorf("%s: expires_at set without a code", c.kind)
 		}
 		if c.code != "" {
-			lifetime := 10 * time.Minute
-			if c.kind == "account_delete" {
-				lifetime = 15 * time.Minute
+			// The codes upstream stores last 15 minutes, createSession's sign-in code 10.
+			lifetime := 15 * time.Minute
+			if c.kind == "two_factor" {
+				lifetime = 10 * time.Minute
 			}
 			if ev.ExpiresAt == nil || ev.ExpiresAt.Before(before.Add(lifetime-time.Second)) || ev.ExpiresAt.After(time.Now().Add(lifetime)) {
 				t.Errorf("%s: expires_at %v, want about %v from now", c.kind, ev.ExpiresAt, lifetime)
