@@ -35,7 +35,8 @@ password.
 ## How it was measured
 
 The load comes from the `bench` command of [ditto](https://github.com/socialdept/ditto), the conformance harness kakuna
-is checked with. The command is on ditto's `feature/bench` branch for now.
+is checked with, from version 0.2.16. Its [benchmarks page](https://github.com/socialdept/ditto/blob/main/docs/running/bench.md)
+lists every option and what each workload does.
 
 | | |
 | --- | --- |
@@ -48,14 +49,15 @@ is checked with. The command is on ditto's `feature/bench` branch for now.
 Both runs were on 2026-12-25, and their workloads ran with nothing else under load on the machine. Each figure is from
 one run. Repeat runs of one build on this machine differ by about 10%.
 
-To run it yourself, from a ditto checkout on the `feature/bench` branch:
+To run it yourself, from a ditto checkout at 0.2.16 or later:
 
 ```sh
-bun src/cli.ts bench bluesky --size S --seed s1 --cpus 0.5 --memory 1g \
-  --image ghcr.io/bluesky-social/pds:0.4.7001
-bun src/cli.ts bench cocoon --candidate-only --size S --seed s1 --cpus 0.5 --memory 1g --image <kakuna image> \
+bun src/cli.ts bench cocoon --image <kakuna image> --size S --seed s1 --cpus 0.5 --memory 1g \
   --env KAKUNA_DEV_MODE=true
 ```
+
+This runs the reference first, at the version ditto pins, then kakuna. Add `--candidate-only` to run only
+kakuna, for comparing a new build against an earlier run.
 
 `KAKUNA_DEV_MODE` lets kakuna reach the bench's PLC directory and stub services over plain HTTP. It does not change
 how records are read or written.
