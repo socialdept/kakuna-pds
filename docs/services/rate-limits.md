@@ -37,9 +37,72 @@ attempts in 5 minutes and 300 in a day for one identifier from one address. Turn
 These three and `KAKUNA_RATE_LIMITS_ENABLED` can be changed while the PDS runs, and the counts carry over. See
 [Live settings](../running/live-settings.md).
 
+## Limits that always apply
+
+These apply whether `KAKUNA_RATE_LIMITS_ENABLED` is on or off, since anyone can make the server store or fetch
+something this way. Only development mode lifts the OAuth ones.
+
+- **Admin password.** An address that sends 30 wrong admin passwords in five minutes, or 300 in a day, is answered 429
+  until that time is over, even for the right password. Requests with the right password are never counted, and each
+  is logged as `admin password used`, with its `method`, the `accounts` it named, the client's `ip` and the
+  response's `status`. The counts are kept in memory. If the proxy does not pass on client addresses, anyone can lock
+  the admin out this way.
+- **OAuth sign-in starts.** One address may start at most 3,000 sign-ins (PARs) in five minutes, with 12 MB of data in
+  all, and 30 a minute from apps without a key of their own. A sign-in older than ten minutes stays valid while its
+  page is opened again, which works 3,000 times in five minutes per address.
+- **App documents.** Requests from one address may have the server fetch the documents of at most 60 unknown apps a
+  minute.
+- **DPoP proofs.** Each request of an OAuth app carries a proof that is good for one use. kakuna remembers used proofs
+  for up to three minutes, in at most a sixteenth of the memory free at startup, between 16 MB and 96 MB. Of 1 GB that
+  is enough for about 16,000 such requests a second. Beyond that they are answered 503, and the log says so once a
+  minute. After a restart no proof from before is accepted, and each app is told so once and repeats its request.
+
 ## Client addresses
 
 The client address comes from `X-Forwarded-For` only when the request arrives from a trusted proxy, set by
 `KAKUNA_TRUSTED_PROXIES`, which is read at startup only. It defaults to loopback, link-local and private addresses
 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`), plus the bypass addresses when limits are on. This
-covers Caddy in the compose files, and applies with limits off too.
+covers Caddy in the compose files, and applies with limits off too. The header is read from the right, and the first
+entry that is not a trusted proxy is the client.
+
+A proxy that connects from any other address, a public one or one of Tailscale's (`100.64.0.0/10`), gives every user
+its own address, so they share the per-address limits. Add its address or range to `KAKUNA_TRUSTED_PROXIES`, or let it
+connect over a private network.
+
+The proxy has to set `X-Forwarded-For` or append to it. A proxy that passes a client's header through unchanged lets
+each request choose its own client address, which defeats the per-address limits, including the one on password
+guesses. `X-Real-IP` is not used.
+
+- Caddy's `reverse_proxy` sets the header by default.
+- HAProxy's `option forwardfor` appends to it, but not with `if-none`, which keeps a header the client sent.
+- nginx passes the client's header through unless told otherwise. Add
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, and repeat it in every `location` that has
+  `proxy_set_header` lines of its own, since nginx only inherits them into a block that sets none.
+
+With a CDN in front of the proxy, the address at the right end of the header is the CDN's, which many users share. The
+proxy has to put the client's address there, and believe only the CDN about it:
+
+- nginx: `set_real_ip_from` with each of the CDN's ranges, and `real_ip_header` with the header the CDN sends, beside
+  the line above.
+- Caddy: the global `servers` options `trusted_proxies` with those ranges and `client_ip_headers` with that header, and
+  `header_up X-Forwarded-For {client_ip}` in `reverse_proxy`.
+
+### Over a Unix socket
+
+With `COCOON_ADDR=unix:<path>`, whatever connects to the socket has no address and is trusted as a reverse proxy, so
+the socket's file permissions decide who can claim any client address. Only the proxy should be able to connect. The
+PDS logs a warning saying so at startup.
+
+A request on the socket has no client address when it has no `X-Forwarded-For`, or when the first entry from the right
+that is not a trusted proxy is not an address at all. Entries further left do not matter: `junk, 203.0.113.7` gives
+`203.0.113.7`, and `203.0.113.7, junk` gives none. All such requests share one key in every per-address limit, so for
+them those limits apply to the whole server, and an OAuth sign-in made that way shows its address as unknown.
+
+They are counted in `kakuna_unix_socket_no_client_ip_total`, by `reason`: `header_absent` for no header, which is
+what a health check that connects to the socket directly looks like, and `header_unusable` for an unusable entry,
+which points at the proxy setup. Each reason is also logged as a warning at most every ten minutes, with the number of
+such requests since the last one.
+
+Earlier kakuna releases gave every request on the socket the same empty address, whatever the proxy sent, so the
+per-address limits applied to the whole server. Check the proxy configuration before upgrading from one of them: a
+proxy that passes a client's header through unchanged now lets each request choose its own client address.

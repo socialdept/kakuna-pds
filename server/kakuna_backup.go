@@ -12,10 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
+	cocoondb "github.com/haileyok/cocoon/internal/db"
+	"github.com/haileyok/cocoon/metrics"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -29,19 +27,6 @@ var kakunaBackupLocks sync.Map
 
 // A backup older than this is reported as stale by the health check. Backups run hourly.
 const kakunaBackupStaleAfter = 2 * time.Hour
-
-var (
-	kakunaBackupLastSuccess = promauto.NewGauge(prometheus.GaugeOpts{
-		Namespace: "kakuna",
-		Name:      "backup_last_success_timestamp_seconds",
-		Help:      "when the last S3 backup finished, in Unix seconds",
-	})
-	kakunaBackupFailures = promauto.NewCounter(prometheus.CounterOpts{
-		Namespace: "kakuna",
-		Name:      "backup_failures_total",
-		Help:      "number of S3 backups that failed",
-	})
-)
 
 // The key files, by the environment variable holding their path and their name in the zip.
 var kakunaBackupKeys = []struct{ env, name string }{
@@ -68,6 +53,7 @@ func (s *Server) kakunaBackup(parent context.Context) bool {
 	defer cancel()
 	defer context.AfterFunc(parent, cancel)()
 
+	defer s.wholeReads.begin()()
 	start := time.Now()
 	logger.Info("beginning backup to s3...")
 	archive, cleanup, missing, err := s.kakunaBackupArchive(ctx, os.Getenv)
@@ -76,8 +62,8 @@ func (s *Server) kakunaBackup(parent context.Context) bool {
 		return true
 	}
 	if err != nil {
-		kakunaBackupFailures.Inc()
-		logger.Error("error creating backup archive", "err", err)
+		metrics.BackupFailures.WithLabelValues().Inc()
+		logger.Error("error creating backup archive", append([]any{"err", err}, s.kakunaSinceLastBackup()...)...)
 		return true
 	}
 	defer cleanup()
@@ -91,21 +77,30 @@ func (s *Server) kakunaBackup(parent context.Context) bool {
 		case ctx.Err() != nil:
 			logger.Info("backup cancelled")
 		case errors.Is(err, errKakunaBackupStalled):
-			kakunaBackupFailures.Inc()
-			logger.Error("backup upload stalled for an hour")
+			metrics.BackupFailures.WithLabelValues().Inc()
+			logger.Error("backup upload stalled for an hour", s.kakunaSinceLastBackup()...)
 		default:
-			kakunaBackupFailures.Inc()
-			logger.Error("error uploading file to s3", "err", err)
+			metrics.BackupFailures.WithLabelValues().Inc()
+			logger.Error("error uploading file to s3", append([]any{"err", err}, s.kakunaSinceLastBackup()...)...)
 		}
 		return true
 	}
 	logger.Info("finished uploading backup to s3", "key", key, "duration", time.Since(start).Seconds())
 	now := time.Now()
-	kakunaBackupLastSuccess.Set(float64(now.Unix()))
+	metrics.BackupLastSuccess.WithLabelValues().Set(float64(now.Unix()))
 	if err := os.WriteFile(kakunaStateFile(s.dbName, "last-backup.txt"), []byte(now.Format(time.RFC3339Nano)), 0o644); err != nil {
 		logger.Error("error recording the backup time", "err", err)
 	}
 	return true
+}
+
+// kakunaSinceLastBackup is what a failed backup's log line says about the last one that finished, as Cocoon's does.
+func (s *Server) kakunaSinceLastBackup() []any {
+	last, since := "never", "never"
+	if t := s.kakunaLastBackup(); !t.IsZero() {
+		last, since = t.Format(time.RFC3339), time.Since(t).Round(time.Minute).String()
+	}
+	return []any{"last_backup", last, "since_last_backup", since}
 }
 
 // kakunaBackupsOn reports whether Cocoon's backup routine runs, with the same checks it makes.
@@ -136,7 +131,7 @@ func (s *Server) kakunaBackupStatus() map[string]any {
 	status := map[string]any{"stale": last.IsZero() || time.Since(last) > kakunaBackupStaleAfter}
 	if !last.IsZero() {
 		status["lastSuccess"] = last.UTC().Format(time.RFC3339)
-		kakunaBackupLastSuccess.Set(float64(last.Unix()))
+		metrics.BackupLastSuccess.WithLabelValues().Set(float64(last.Unix()))
 	}
 	return status
 }
@@ -148,7 +143,19 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 	if err != nil {
 		return "", nil, nil, err
 	}
-	cleanup := func() { os.RemoveAll(dir) }
+	// Locked while it is in use, as Cocoon locks its snapshot's directory, so a server that starts meanwhile, or the
+	// backup command, does not take it for a leftover. Without locks on the file system it is not locked.
+	lock, err := lockBackupDir(dir)
+	if err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		os.RemoveAll(dir)
+		return "", nil, nil, err
+	}
+	cleanup := func() {
+		os.RemoveAll(dir)
+		if lock != nil {
+			lock.Close()
+		}
+	}
 	fail := func(err error) (string, func(), []string, error) {
 		cleanup()
 		return "", nil, nil, err
@@ -156,6 +163,11 @@ func (s *Server) kakunaBackupArchive(ctx context.Context, getenv func(string) st
 
 	// VACUUM INTO copies the database as of one read transaction, and pg_dump reads one snapshot, so writes made
 	// meanwhile are wholly in or wholly out.
+	// Like Cocoon's backup, read most of SQLite's file ahead first, without a rush, since the copy reads it in the
+	// order of the tables' keys. It does nothing for PostgreSQL, and a failed read ahead only makes the copy slower.
+	if s.logger != nil { // the backup command's server has no logger
+		s.preload(ctx, s.logger.With("name", "doBackup"), false, cocoondb.One)
+	}
 	dbFile := kakunaBackupSQLiteName
 	if s.dbType == "postgres" {
 		dbFile = kakunaBackupPostgresName
@@ -231,6 +243,11 @@ func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error
 	if err != nil {
 		return err
 	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return err
+	}
 	closeFile := sync.OnceFunc(func() { f.Close() })
 	defer closeFile()
 	// As in Cocoon's doBackup, an upload that makes no progress for an hour is cancelled, so a stalled S3 does not
@@ -240,12 +257,8 @@ func (s *Server) kakunaBackupUpload(ctx context.Context, key, path string) error
 	idle := time.AfterFunc(time.Hour, cancel)
 	defer idle.Stop()
 	defer context.AfterFunc(uploadCtx, closeFile)()
-	_, err = svc.PutObject(uploadCtx, &s3.PutObjectInput{
-		Bucket:      aws.String(c.Bucket),
-		Key:         aws.String(key),
-		Body:        &backupBody{ReadSeeker: f, idle: idle},
-		ContentType: aws.String("application/zip"),
-	}, s3PutObjectOptions)
+	// Cocoon's upload, which sends a zip larger than one PUT takes in parts and removes them when it fails.
+	err = s.uploadBackup(uploadCtx, svc, s.logger.With("name", "doBackup"), key, f, info.Size(), idle)
 	if err != nil && ctx.Err() == nil && uploadCtx.Err() != nil {
 		return errKakunaBackupStalled
 	}
@@ -258,12 +271,20 @@ var errKakunaBackupStalled = errors.New("backup upload stalled")
 // finds it.
 const kakunaBackupTempPattern = "kakuna-backup-*"
 
-// kakunaRemoveBackupLeftovers removes the folders of backups that were cut off, at startup, before any backup runs.
+// kakunaRemoveBackupLeftovers removes the folders of backups that were cut off, at startup, before any backup runs. A
+// folder another process has locked is in use and stays.
 func (s *Server) kakunaRemoveBackupLeftovers() {
 	dirs, _ := filepath.Glob(filepath.Join(kakunaStateDir(s.dbName), kakunaBackupTempPattern))
 	for _, dir := range dirs {
+		lock, err := lockBackupDir(dir)
+		if err != nil && !errors.Is(err, errors.ErrUnsupported) {
+			continue // in use, or not a folder
+		}
 		if err := os.RemoveAll(dir); err != nil {
 			s.logger.Error("error removing an unfinished backup", "dir", dir, "err", err)
+		}
+		if lock != nil {
+			lock.Close()
 		}
 	}
 }

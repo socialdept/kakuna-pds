@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/haileyok/cocoon/internal/db"
+	"github.com/haileyok/cocoon/metrics"
 	"github.com/haileyok/cocoon/models"
 	dto "github.com/prometheus/client_model/go"
 	"gorm.io/driver/sqlite"
@@ -373,7 +374,7 @@ func TestKakunaHealthReportsTheLastBackup(t *testing.T) {
 func kakunaCounterValue(t *testing.T) float64 {
 	t.Helper()
 	var m dto.Metric
-	if err := kakunaBackupFailures.Write(&m); err != nil {
+	if err := metrics.BackupFailures.WithLabelValues().Write(&m); err != nil {
 		t.Fatal(err)
 	}
 	return m.GetCounter().GetValue()

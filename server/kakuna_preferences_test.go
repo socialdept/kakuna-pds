@@ -57,7 +57,8 @@ func TestKakunaPersonalDetailsPref(t *testing.T) {
 	_, created := call(http.MethodPost, "/xrpc/com.atproto.server.createAppPassword", full, `{"name":"phone"}`)
 	app := signIn(created["password"].(string))
 
-	if got := strings.Join(types(app), ","); got != "app.bsky.actor.defs#adultContentPref" {
+	// Cocoon adds the age the birth date gives, as the reference does, without the birth date itself.
+	if got := strings.Join(types(app), ","); got != "app.bsky.actor.defs#adultContentPref,app.bsky.actor.defs#declaredAgePref" {
 		t.Fatalf("app password sees %s", got)
 	}
 	if code, res := call(http.MethodPost, "/xrpc/app.bsky.actor.putPreferences", app,
@@ -68,7 +69,7 @@ func TestKakunaPersonalDetailsPref(t *testing.T) {
 		`{"preferences":[{"$type":"app.bsky.actor.defs#adultContentPref","enabled":true}]}`); code != 200 {
 		t.Fatalf("app password putPreferences: %d %v", code, res)
 	}
-	if got := strings.Join(types(full), ","); got != "app.bsky.actor.defs#adultContentPref,app.bsky.actor.defs#personalDetailsPref" {
+	if got := strings.Join(types(full), ","); got != "app.bsky.actor.defs#personalDetailsPref,app.bsky.actor.defs#adultContentPref,app.bsky.actor.defs#declaredAgePref" {
 		t.Fatalf("after the app password replaced its preferences the account has %s", got)
 	}
 }

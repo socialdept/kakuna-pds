@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/oauth/provider"
 	"github.com/labstack/echo/v4"
 )
@@ -383,5 +384,83 @@ func TestKakunaAuthorizeEndpointAppliesAccountLimits(t *testing.T) {
 	}
 	if rec, ran := call(); ran || rec.Code != 429 {
 		t.Fatalf("upload 1001 answered %d", rec.Code)
+	}
+}
+
+// kakunaPortedMethodLimits turns kakuna's limits on, on the test's clock, for a test of a method that kakuna's port
+// limits in place of Cocoon's limitMethod, so Cocoon's test of the reference's numbers checks kakuna's. It reports
+// whether it did. The reference counts a call in every window even when one refuses it (CombinedRateLimiter in
+// @atproto/xrpc-server consumes them all with Promise.all), and so does kakuna's port.
+func kakunaPortedMethodLimits(t *testing.T, s *Server, method string, now *time.Time) bool {
+	nsid := "com.atproto." + method
+	if !kakunaPortsMethodLimit(nsid) || (accountMethodLimits[nsid] == nil && clientMethodLimits[nsid] == nil) {
+		return false
+	}
+	l := s.kakunaUseRateLimits(kakunaRateLimitConfig{enabled: true})
+	l.now = func() time.Time { return *now }
+	t.Cleanup(func() { s.kakunaUseRateLimits(kakunaRateLimitConfig{}) })
+	return true
+}
+
+// kakunaReferenceOrder lists limits in the order of the reference's route, which kakuna's port keeps. Where two windows
+// have as many calls left, the reference shows the first of them.
+func kakunaReferenceOrder(method string, limits []rateLimit) []rateLimit {
+	nsid := "com.atproto." + method
+	ported := append(append([]kakunaLimit{}, kakunaIPLimits[nsid]...), kakunaAccountLimits[nsid]...)
+	out := make([]rateLimit, 0, len(limits))
+	for _, k := range ported {
+		for _, l := range limits {
+			if l.window == k.window && l.limit == k.points {
+				out = append(out, l)
+			}
+		}
+	}
+	if len(out) != len(limits) {
+		panic("kakuna's port of " + nsid + " has other limits than Cocoon's")
+	}
+	return out
+}
+
+// With kakuna's limits off, the methods its port covers have no limit, as in the reference PDS with
+// PDS_RATE_LIMITS_ENABLED off, though Cocoon's limitMethod has them always on.
+func TestKakunaMethodLimitsFollowTheSwitch(t *testing.T) {
+	s := newRoutedTestServer(t)
+	s.kakunaUseRateLimits(kakunaRateLimitConfig{})
+	for nsid := range clientMethodLimits {
+		if !kakunaPortsMethodLimit(nsid) {
+			t.Fatalf("%s is limited by Cocoon alone, so it is limited even with kakuna's limits off", nsid)
+		}
+	}
+	for nsid := range accountMethodLimits {
+		if !kakunaPortsMethodLimit(nsid) {
+			t.Fatalf("%s is limited by Cocoon alone, so it is limited even with kakuna's limits off", nsid)
+		}
+	}
+	for i := range 150 {
+		r := httptest.NewRequest("POST", "/xrpc/com.atproto.server.createAccount", strings.NewReader(`{"handle":7}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.RemoteAddr = "192.0.2.1:1"
+		w := httptest.NewRecorder()
+		s.echo.ServeHTTP(w, r)
+		if w.Code == 429 {
+			t.Fatalf("call %d was refused with kakuna's limits off", i+1)
+		}
+	}
+}
+
+// Cocoon's per-address OAuth limits hold outside development mode and are lifted in it.
+func TestKakunaOAuthLimitsLiftedInDevelopmentMode(t *testing.T) {
+	t.Cleanup(func() { helpers.SetDevMode(false) })
+	now := time.Unix(1_800_000_000, 0)
+	for _, dev := range []bool{false, true} {
+		helpers.SetDevMode(dev)
+		var l oauthLimiter
+		refused := false
+		for range parPublicLimit.limit + 1 {
+			refused = !l.allow(parPublicLimit, "par", "192.0.2.1", now) || refused
+		}
+		if refused == dev {
+			t.Fatalf("development mode %v: refused %v", dev, refused)
+		}
 	}
 }

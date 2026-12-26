@@ -101,7 +101,7 @@ func KakunaMoveDatabase(ctx context.Context, from, to KakunaDatabase, leaveOut [
 			return fmt.Errorf("migrating the %s: %w", d.name, err)
 		}
 		// The firehose's events, which NewDbPersister creates at startup, outside Migrate.
-		if err := d.db.AutoMigrate(&models.EventRecord{}); err != nil {
+		if err := d.db.AutoMigrate(&models.EventRecord{}, &models.EventLogStart{}); err != nil {
 			return fmt.Errorf("migrating the %s: %w", d.name, err)
 		}
 	}

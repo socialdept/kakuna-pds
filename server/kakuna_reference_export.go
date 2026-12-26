@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/atdata"
+	"github.com/haileyok/cocoon/internal/cidutil"
 	"github.com/haileyok/cocoon/models"
 	"github.com/ipfs/go-cid"
 	"gorm.io/gorm"
@@ -47,6 +48,7 @@ type kakunaExportReport struct {
 	needReset                                                       []string // no reference hash for their password
 	strongSecondFactor                                              []string // authenticator apps, YubiKeys, backup codes
 	agents                                                          []string
+	lostAppPasswords                                                []string // no reference hash for them
 	missingBlobs                                                    []string
 	lastSeq                                                         int64
 }
@@ -171,13 +173,10 @@ func (e *kakunaExporter) account_(r *models.RepoActor) error {
 
 	var deactivatedAt any
 	if r.Repo.Deactivated {
-		var d models.KakunaAccountDeactivation
-		if err := e.g.Where("did = ?", did).Limit(1).Find(&d).Error; err != nil {
-			return err
-		}
-		at := d.DeactivatedAt
-		if at.IsZero() {
-			at = time.Now()
+		// The reference sets deactivatedAt to createdAt for an account created deactivated, which has no time here.
+		at := r.Repo.CreatedAt
+		if r.Repo.DeactivatedAt != nil {
+			at = *r.Repo.DeactivatedAt
 		}
 		deactivatedAt = kakunaRefTime(at)
 	}
@@ -196,19 +195,31 @@ func (e *kakunaExporter) account_(r *models.RepoActor) error {
 	if err != nil {
 		return fmt.Errorf("repo root: %w", err)
 	}
-	var invitesDisabled models.KakunaAccountInvites
-	if err := e.g.Where("did = ?", did).Limit(1).Find(&invitesDisabled).Error; err != nil {
-		return err
-	}
 	var emailConfirmed any
 	if r.Repo.EmailConfirmedAt != nil {
 		emailConfirmed = kakunaRefTime(*r.Repo.EmailConfirmedAt)
 	}
 	now := kakunaRefTime(time.Now())
 
-	var appPasswords []models.KakunaAppPassword
-	if err := e.g.Where("did = ?", did).Find(&appPasswords).Error; err != nil {
+	var stored []models.AppPassword
+	if err := e.g.Where("did = ?", did).Find(&stored).Error; err != nil {
 		return err
+	}
+	type appPassword struct {
+		models.AppPassword
+		scrypt string
+	}
+	var appPasswords []appPassword
+	for _, ap := range stored {
+		hash, err := kakunaAppPasswordScrypt(e.g, ap)
+		if err != nil {
+			return err
+		}
+		if hash == "" {
+			rep.lostAppPasswords = append(rep.lostAppPasswords, r.Actor.Handle+": "+ap.Name)
+			continue
+		}
+		appPasswords = append(appPasswords, appPassword{ap, hash})
 	}
 	rep.appPasswords += len(appPasswords)
 
@@ -220,7 +231,7 @@ func (e *kakunaExporter) account_(r *models.RepoActor) error {
 			{`INSERT INTO actor (did, handle, createdAt, takedownRef, deactivatedAt, kemKeyState) VALUES (?, ?, ?, ?, ?, ?)`,
 				[]any{did, kakunaNullString(r.Actor.Handle), kakunaRefTime(r.Repo.CreatedAt), r.Repo.TakedownRef, deactivatedAt, kemState}},
 			{`INSERT INTO account (did, email, passwordScrypt, emailConfirmedAt, invitesDisabled) VALUES (?, ?, ?, ?, ?)`,
-				[]any{did, email, scrypt, emailConfirmed, invitesDisabled.Disabled}},
+				[]any{did, email, scrypt, emailConfirmed, r.Repo.InvitesDisabled}},
 			{`INSERT INTO repo_root (did, cid, rev, indexedAt) VALUES (?, ?, ?, ?)`, []any{did, root.String(), r.Repo.Rev, now}},
 		}
 		if r.Repo.TwoFactorType == models.TwoFactorTypeEmail {
@@ -249,7 +260,7 @@ func (e *kakunaExporter) account_(r *models.RepoActor) error {
 				q    string
 				args []any
 			}{`INSERT INTO app_password (did, name, passwordScrypt, createdAt, privileged) VALUES (?, ?, ?, ?, ?)`,
-				[]any{did, ap.Name, ap.PasswordScrypt, kakunaRefTime(ap.CreatedAt), ap.Privileged}})
+				[]any{did, ap.Name, ap.scrypt, kakunaRefTime(ap.CreatedAt), ap.Privileged}})
 		}
 		for _, s := range stmts {
 			if _, err := e.account.ExecContext(e.ctx, s.q, s.args...); err != nil {
@@ -327,14 +338,14 @@ func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
 	}
 	rows.Close()
 
-	// Record takedowns, by path.
-	var recordTakedowns []models.KakunaRecordTakedown
-	if err := e.g.Where("did = ?", did).Find(&recordTakedowns).Error; err != nil {
+	// Takedowns, by record path or blob CID.
+	var takedowns []models.Takedown
+	if err := e.g.Where("did = ?", did).Find(&takedowns).Error; err != nil {
 		return err
 	}
-	takenDown := map[string]string{}
-	for _, t := range recordTakedowns {
-		takenDown[t.Nsid+"/"+t.Rkey] = t.TakedownRef
+	takenDown := map[string]models.Takedown{}
+	for _, t := range takedowns {
+		takenDown[t.Subject] = t
 	}
 
 	referenced := map[string]bool{}
@@ -346,8 +357,8 @@ func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
 		e.report.records++
 		uri := "at://" + did + "/" + rec.Nsid + "/" + rec.Rkey
 		var takedown any
-		if ref, ok := takenDown[rec.Nsid+"/"+rec.Rkey]; ok {
-			takedown = ref
+		if t, ok := takenDown[rec.Nsid+"/"+rec.Rkey]; ok {
+			takedown = t.Ref
 		}
 		indexed := kakunaTIDTime(rec.CreatedAt)
 		if indexed.IsZero() {
@@ -375,7 +386,7 @@ func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
 		}
 	}
 
-	if err := e.storeBlobs(did, referenced, exec); err != nil {
+	if err := e.storeBlobs(did, referenced, takenDown, exec); err != nil {
 		return err
 	}
 	if err := e.preferences(r, exec); err != nil {
@@ -392,17 +403,7 @@ func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
 
 // storeBlobs writes the blobs records still use: a row each, and the bytes at blocks/<did>/<cid>, the reference's
 // disk blobstore. Uploads no record kept are left out, as the reference would clear them.
-func (e *kakunaExporter) storeBlobs(did string, referenced map[string]bool, exec func(string, ...any) error) error {
-	var blobTakedowns []models.KakunaBlobTakedown
-	if err := e.g.Where("did = ?", did).Find(&blobTakedowns).Error; err != nil {
-		return err
-	}
-	blobTakenDown := map[string]string{}
-	for _, t := range blobTakedowns {
-		if c, err := cid.Cast(t.Cid); err == nil {
-			blobTakenDown[c.String()] = t.TakedownRef
-		}
-	}
+func (e *kakunaExporter) storeBlobs(did string, referenced map[string]bool, takenDown map[string]models.Takedown, exec func(string, ...any) error) error {
 	var blobs []models.Blob
 	if err := e.g.Where("did = ?", did).Find(&blobs).Error; err != nil {
 		return err
@@ -420,23 +421,34 @@ func (e *kakunaExporter) storeBlobs(did string, referenced map[string]bool, exec
 		seen[key] = true
 		e.report.blobs++
 		var takedown any
-		if ref, ok := blobTakenDown[key]; ok {
-			takedown = ref
+		t, isTakenDown := takenDown[key]
+		if isTakenDown {
+			takedown = t.Ref
 		}
 		created := kakunaTIDTime(b.CreatedAt)
 		if created.IsZero() {
 			created = time.Now()
 		}
+		var data []byte
+		if !e.x.DryRun {
+			if data, err = e.blobBytes(did, b, c, t.S3Key); err != nil {
+				e.report.missingBlobs = append(e.report.missingBlobs, did+"/"+key)
+				data = nil
+			}
+		}
+		// Blobs uploaded before Cocoon recorded their type and size have neither, and the reference needs both.
+		mime, size := "application/octet-stream", int64(len(data))
+		if b.MimeType != nil {
+			mime = *b.MimeType
+		}
+		if b.Size != nil {
+			size = *b.Size
+		}
 		if err := exec(`INSERT INTO blob (cid, mimeType, size, createdAt, takedownRef) VALUES (?, ?, ?, ?, ?)`,
-			key, b.MimeType, b.Size, kakunaRefTime(created), takedown); err != nil {
+			key, mime, size, kakunaRefTime(created), takedown); err != nil {
 			return err
 		}
-		if e.x.DryRun {
-			continue
-		}
-		data, err := e.blobBytes(did, b, c)
-		if err != nil {
-			e.report.missingBlobs = append(e.report.missingBlobs, did+"/"+key)
+		if data == nil {
 			continue
 		}
 		path := filepath.Join(e.x.Out, "blocks", did, key)
@@ -450,12 +462,26 @@ func (e *kakunaExporter) storeBlobs(did string, referenced map[string]bool, exec
 	return nil
 }
 
-func (e *kakunaExporter) blobBytes(did string, b models.Blob, c cid.Cid) ([]byte, error) {
+// blobBytes reads a blob. A taken-down blob on S3 is read from its takedown's key, where Cocoon moved it.
+func (e *kakunaExporter) blobBytes(did string, b models.Blob, c cid.Cid, takedownKey string) ([]byte, error) {
 	if b.Storage == "s3" {
 		if e.blobs == nil {
 			return nil, errors.New("the blob is in S3, and the S3 blobstore is not set up")
 		}
-		body, err := e.blobs.getS3Blob(e.ctx, did, c)
+		k, err := cidutil.CastKey(c.Bytes())
+		if err != nil {
+			return nil, err
+		}
+		object := s3BlobKey(did, k)
+		pending := strings.HasPrefix(takedownKey, kakunaS3TakedownPrefix)
+		if takedownKey != "" && !pending {
+			object = takedownKey
+		}
+		body, err := e.blobs.getS3Object(e.ctx, object)
+		if err != nil && pending {
+			// A takedown migration 3 copied, whose file may not have moved yet.
+			body, err = e.blobs.getS3Object(e.ctx, takedownKey)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -466,7 +492,7 @@ func (e *kakunaExporter) blobBytes(did string, b models.Blob, c cid.Cid) ([]byte
 	if err := e.g.Where("blob_id = ?", b.ID).Order("idx").Find(&parts).Error; err != nil {
 		return nil, err
 	}
-	if len(parts) == 0 && b.Size > 0 {
+	if len(parts) == 0 && b.Size != nil && *b.Size > 0 {
 		return nil, errors.New("no blob data")
 	}
 	var buf bytes.Buffer
@@ -594,23 +620,16 @@ func (e *kakunaExporter) spaces(did string, exec func(string, ...any) error) err
 	return nil
 }
 
-// invites writes the invite codes and their uses. kakuna's own table holds the use count each code was made with;
-// a code from before that table counts its uses left plus its uses.
+// invites writes the invite codes and their uses. A code's available uses are its uses left plus its uses, as Cocoon
+// reports them. The reference keeps one use per account and code, so of an account that used a code again after it
+// was deleted and came back, the latest use is kept.
 func (e *kakunaExporter) invites() error {
 	var codes []models.InviteCode
 	if err := e.g.Find(&codes).Error; err != nil {
 		return err
 	}
-	var extra []models.KakunaInviteCode
-	if err := e.g.Find(&extra).Error; err != nil {
-		return err
-	}
-	byCode := map[string]models.KakunaInviteCode{}
-	for _, k := range extra {
-		byCode[k.Code] = k
-	}
-	var uses []models.KakunaInviteCodeUse
-	if err := e.g.Find(&uses).Error; err != nil {
+	var uses []models.InviteCodeUse
+	if err := e.g.Order("used_at DESC").Find(&uses).Error; err != nil {
 		return err
 	}
 	useCount := map[string]int{}
@@ -622,23 +641,25 @@ func (e *kakunaExporter) invites() error {
 		return nil
 	}
 	for _, c := range codes {
-		k, ok := byCode[c.Code]
-		available, createdBy, createdAt, disabled := c.RemainingUseCount+useCount[c.Code], "admin", time.Now(), false
-		if ok {
-			available, createdBy, createdAt, disabled = k.AvailableUses, k.CreatedBy, k.CreatedAt, k.Disabled
+		createdAt := c.CreatedAt
+		if createdAt == "" || createdAt == kakunaInviteCodeUndated {
+			createdAt = kakunaRefTime(time.Now())
 		}
-		forAccount := c.Did
+		forAccount, createdBy := c.Did, c.CreatedBy
 		if forAccount == "" {
-			forAccount = "admin"
+			forAccount = adminInviteOwner
+		}
+		if createdBy == "" {
+			createdBy = adminInviteOwner
 		}
 		if _, err := e.account.ExecContext(e.ctx, `INSERT INTO invite_code (code, availableUses, disabled, forAccount, createdBy, createdAt) VALUES (?, ?, ?, ?, ?, ?)`,
-			c.Code, available, disabled, forAccount, createdBy, kakunaRefTime(createdAt)); err != nil {
+			c.Code, c.RemainingUseCount+useCount[c.Code], c.Disabled, forAccount, createdBy, createdAt); err != nil {
 			return err
 		}
 	}
 	for _, u := range uses {
-		if _, err := e.account.ExecContext(e.ctx, `INSERT INTO invite_code_use (code, usedBy, usedAt) VALUES (?, ?, ?)`,
-			u.Code, u.UsedBy, kakunaRefTime(u.UsedAt)); err != nil {
+		if _, err := e.account.ExecContext(e.ctx, `INSERT OR IGNORE INTO invite_code_use (code, usedBy, usedAt) VALUES (?, ?, ?)`,
+			u.Code, u.UsedBy, u.UsedAt); err != nil {
 			return err
 		}
 	}
@@ -809,6 +830,7 @@ func (r *kakunaExportReport) print(out io.Writer, x KakunaReferenceExport) {
 	list("Accounts that must reset their password by email, since kakuna has not seen their password since it started keeping the reference's hash", r.needReset)
 	list("Accounts that lose their authenticator apps, YubiKeys or backup codes, which the reference does not have", r.strongSecondFactor)
 	list("Accounts without an email address, given a placeholder one", r.agents)
+	list("App passwords left out, since kakuna has no reference hash for them, so their apps need a new one", r.lostAppPasswords)
 	list("Blobs that could not be read, and are missing from the export", r.missingBlobs)
 	fmt.Fprintln(out, "\nNot carried over: sessions and OAuth grants (everyone signs in again), kakuna's own settings, and agent principals.")
 }

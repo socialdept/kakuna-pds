@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -55,8 +56,13 @@ func TestBlobMimeType(t *testing.T) {
 			if err := s.handleSyncGetBlob(g); err != nil || gw.Code != 200 {
 				t.Fatalf("getBlob: %d %s %v", gw.Code, gw.Body.String(), err)
 			}
-			if got := gw.Header().Get("Content-Type"); got != tc.want {
-				t.Fatalf("getBlob Content-Type %q, want %q", got, tc.want)
+			// Text is served as UTF-8, as the reference's server does where the type doesn't say.
+			want := tc.want
+			if strings.HasPrefix(want, "text/") {
+				want += "; charset=utf-8"
+			}
+			if got := gw.Header().Get("Content-Type"); got != want {
+				t.Fatalf("getBlob Content-Type %q, want %q", got, want)
 			}
 			if gw.Header().Get("X-Content-Type-Options") != "nosniff" || gw.Body.String() != tc.payload {
 				t.Fatalf("getBlob headers %v", gw.Header())

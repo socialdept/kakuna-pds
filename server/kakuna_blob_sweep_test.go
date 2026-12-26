@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/cidutil"
 	"github.com/haileyok/cocoon/models"
-	"github.com/ipfs/go-cid"
+	"github.com/jcalabro/atmos/cbor"
 )
 
 func kakunaCountParts(t *testing.T, s *Server) int64 {
@@ -27,7 +28,7 @@ func kakunaCountParts(t *testing.T, s *Server) int64 {
 	return n
 }
 
-func kakunaCountBlobs(t *testing.T, s *Server, did string, c cid.Cid) int64 {
+func kakunaCountBlobs(t *testing.T, s *Server, did string, c cbor.CID) int64 {
 	t.Helper()
 	var n int64
 	if err := s.db.Client().Model(&models.Blob{}).Where("did = ? AND cid = ?", did, c.Bytes()).Count(&n).Error; err != nil {
@@ -48,7 +49,7 @@ func TestKakunaDeleteAccountDeletesBlobBytes(t *testing.T) {
 		t.Fatal("expected one part per blob")
 	}
 
-	code := "delete-me"
+	code := "DELETE-ME"
 	expires := time.Now().Add(time.Hour)
 	if err := s.db.Client().Model(&models.Repo{}).Where("did = ?", alice.Did).
 		Updates(map[string]any{"account_delete_code": code, "account_delete_code_expires_at": expires}).Error; err != nil {
@@ -138,7 +139,7 @@ func TestKakunaSweepDeletesUnusedBlobs(t *testing.T) {
 	if n != 1 || kakunaCountBlobs(t, s, alice.Did, unusedCID) != 0 {
 		t.Fatalf("swept %d, the unused blob has %d rows", n, kakunaCountBlobs(t, s, alice.Did, unusedCID))
 	}
-	for _, c := range []cid.Cid{usedCID, miscountedCID, spaceCID} {
+	for _, c := range []cbor.CID{usedCID, miscountedCID, spaceCID} {
 		if kakunaCountBlobs(t, s, alice.Did, c) != 1 {
 			t.Fatalf("%s was deleted", c)
 		}
@@ -199,11 +200,11 @@ func TestKakunaSweepDeletesS3Orphans(t *testing.T) {
 
 	old := time.Now().Add(-2 * kakunaS3OrphanAge)
 	fake := &kakunaFakeS3{objects: map[string]time.Time{
-		s3BlobKey(alice.Did, kept):                  old,
-		s3BlobKey(alice.Did, gone):                  old,
-		s3BlobKey(alice.Did, fresh):                 time.Now(),
-		s3BlobKey(alice.Did, legacy) + "/image.jpg": old,
-		"blobs/not-a-did/whatever":                  old,
+		s3BlobKey(alice.Did, cidutil.KeyOf(kept)):                  old,
+		s3BlobKey(alice.Did, cidutil.KeyOf(gone)):                  old,
+		s3BlobKey(alice.Did, cidutil.KeyOf(fresh)):                 time.Now(),
+		s3BlobKey(alice.Did, cidutil.KeyOf(legacy)) + "/image.jpg": old,
+		"blobs/not-a-did/whatever":                                 old,
 	}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
@@ -214,7 +215,7 @@ func TestKakunaSweepDeletesS3Orphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(fake.deleted)
-	want := []string{s3BlobKey(alice.Did, gone), s3BlobKey(alice.Did, legacy) + "/image.jpg"}
+	want := []string{s3BlobKey(alice.Did, cidutil.KeyOf(gone)), s3BlobKey(alice.Did, cidutil.KeyOf(legacy)) + "/image.jpg"}
 	sort.Strings(want)
 	got, _ := json.Marshal(fake.deleted)
 	if n != 2 || strings.Join(fake.deleted, ",") != strings.Join(want, ",") {

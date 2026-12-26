@@ -3,11 +3,12 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
-	"github.com/Azure/go-autorest/autorest/to"
-	"github.com/bluesky-social/indigo/atproto/syntax"
-	"github.com/haileyok/cocoon/internal/helpers"
+	"github.com/haileyok/cocoon/identity"
+	"github.com/haileyok/cocoon/internal/xrpc"
+	"github.com/jcalabro/atmos"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
@@ -19,34 +20,29 @@ func (s *Server) handleResolveHandle(e echo.Context) error {
 		Did string `json:"did"`
 	}
 
-	handle := e.QueryParam("handle")
-
-	if handle == "" {
-		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": `Params must have the property "handle"`}) // kakuna: the message was sent as the error name
-	}
-
-	parsed, err := syntax.ParseHandle(handle)
+	params, err := xrpc.GetParams(e, "com.atproto.identity.resolveHandle")
 	if err != nil {
-		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Invalid handle."}) // kakuna: the message was sent as the error name
+		return xrpc.Write(e, err)
 	}
+	normalized := atmos.Handle(params.String("handle")).Normalize().String()
 
-	normalized := parsed.Normalize().String()
-
-	if actor, err := s.getActorByHandle(e.Request().Context(), normalized); err == nil {
+	if actor, err := s.getAvailableActorByHandle(e.Request().Context(), normalized); err == nil {
 		return e.JSON(200, Resp{Did: actor.Did})
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		logger.Error("error looking up handle", "error", err)
-		return helpers.ServerError(e, nil)
+		return xrpc.InternalError(e, fmt.Errorf("looking up handle: %w", err))
 	}
 	if s.isServiceSubdomain(normalized) || normalized == strings.ToLower(s.config.Hostname) {
-		return helpers.InputError(e, to.StringPtr("HandleNotFound"))
+		return xrpc.Fail(e, 400, "HandleNotFound", "Unable to resolve handle")
 	}
 
 	ctx := context.WithValue(e.Request().Context(), "skip-cache", true)
 	did, err := s.passport.ResolveHandle(ctx, normalized)
 	if err != nil {
-		logger.Warn("unable to resolve handle", "handle", normalized, "error", err)
-		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Unable to resolve handle"})
+		if errors.Is(err, identity.ErrHandleNotFound) {
+			logger.Debug("handle does not resolve", "handle", normalized, "error", err)
+			return xrpc.InvalidRequest(e, "Unable to resolve handle")
+		}
+		return xrpc.InternalError(e, fmt.Errorf("resolving handle %s: %w", normalized, err))
 	}
 
 	return e.JSON(200, Resp{

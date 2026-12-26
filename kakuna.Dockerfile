@@ -7,6 +7,8 @@ FROM golang:1.27.5-bookworm AS build-env
 WORKDIR /dockerbuild
 ADD . .
 
+# SQLite syncs files with fdatasync, as in Cocoon's Dockerfile. See db.Fdatasync.
+ENV CGO_CFLAGS="-g -O2 -DHAVE_FDATASYNC=1"
 # go.mod and go.sum are used as committed, so the same commit always builds the same modules.
 RUN GIT_VERSION=$(git describe --tags --always || echo "dev-local") && \
     go build -mod=readonly -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon

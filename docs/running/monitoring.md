@@ -26,11 +26,14 @@ serves Go's pprof profiler, so keep it on loopback or a private network. See
 
 | Metric | What it measures |
 | --- | --- |
-| `kakuna_backup_last_success_timestamp_seconds` | When the last S3 backup finished, as a Unix time. |
+| `kakuna_backup_last_success_timestamp_seconds` | When the last S3 backup finished, as a Unix time, or 0 when there has been none. |
 | `kakuna_backup_failures_total` | Backups that failed to build or upload. |
 | `kakuna_relays_connected` | Relays connected, by host. |
 | `kakuna_relay_sends` | Events sent to each relay. |
 | `kakuna_repo_operations` | Repo operations. |
+| `kakuna_unix_socket_no_client_ip_total` | Requests on a Unix socket with no client address, by `reason`. See [Over a Unix socket](../services/rate-limits.md#over-a-unix-socket). |
+
+The backup metrics are only served while hourly S3 backups run, so a PDS on PostgreSQL does not have them.
 
 Every HTTP request is counted and timed under the `kakuna_` prefix, such as `kakuna_requests_total` and
 `kakuna_request_duration_seconds`. The Go runtime and process metrics (`go_*`, `process_*`) are served too. Before kakuna 0.1.2, Cocoon's metrics and the
@@ -40,7 +43,13 @@ request metrics used the `cocoon_` prefix.
 
 - **Health:** `/xrpc/_health` answering anything but 200, or `backup.stale` true.
 - **Backups:** `kakuna_backup_failures_total` going up, or the last success older than 2 hours. Failures are logged
-  with the error.
+  with the error and the time of the last good backup. In Prometheus,
+  `time() - kakuna_backup_last_success_timestamp_seconds > 3 * 3600` alerts after three hours without one. Choose
+  more if uploads take longer.
+- **Admin password:** each request it was accepted for is logged as `admin password used`. See
+  [Limits that always apply](../services/rate-limits.md#limits-that-always-apply).
+- **Unix socket:** warnings that requests reached the socket without a client address. See
+  [Over a Unix socket](../services/rate-limits.md#over-a-unix-socket).
 - **Disk:** the size of the data directory and the S3 buckets. The daily blob sweep logs `swept blobs` with what it
   deleted. See [Disk space](../storage/disk-space.md).
 - **Startup:** a container that restarts in a loop, which is how a failed migration shows. See

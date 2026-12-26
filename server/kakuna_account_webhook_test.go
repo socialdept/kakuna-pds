@@ -93,7 +93,7 @@ func kakunaPendingAccountEvents(t *testing.T, s *Server) []models.KakunaAccountE
 func TestKakunaAccountWebhookReportsEachChange(t *testing.T) {
 	s, a := endpointTestServer(t)
 	rec := kakunaStartAccountReceiver(t, s)
-	kakunaExec(t, s, "INSERT INTO kakuna_invite_code_uses (code, used_by, used_at) VALUES (?, ?, ?)", "pds-test-abcde", a.Did, time.Now())
+	kakunaExec(t, s, "INSERT INTO invite_code_uses (code, used_by, used_at) VALUES (?, ?, ?)", "pds-test-abcde", a.Did, "2026-01-02T03:04:05.000Z")
 	ctx := context.Background()
 
 	s.kakunaAccountWebhookTick(ctx)
@@ -218,8 +218,8 @@ func TestKakunaAccountWebhookOffSendsNothingAndKeepsUp(t *testing.T) {
 func TestKakunaAccountWebhookSeedsExistingAccounts(t *testing.T) {
 	s, _ := endpointTestServer(t)
 	kakunaExec(t, s, "DELETE FROM kakuna_account_states")
-	kakunaExec(t, s, "DELETE FROM kakuna_schema_migrations WHERE version = 2")
-	if err := kakunaApplyMigrations(context.Background(), s.db, kakunaMigrations); err != nil {
+	kakunaExec(t, s, "DELETE FROM kakuna_schema_migrations WHERE version >= 2")
+	if err := kakunaMigrateDB(s.db); err != nil {
 		t.Fatal(err)
 	}
 	rec := kakunaStartAccountReceiver(t, s)

@@ -80,11 +80,10 @@ func (s *Server) kakunaAdminListAccounts(e echo.Context) error {
 	var rows []row
 	err := s.db.Raw(ctx, `SELECT repos.did AS did, actors.handle AS handle, repos.email AS email,
 		repos.email_confirmed_at AS email_confirmed_at, repos.deactivated AS deactivated, repos.takedown_ref AS takedown_ref,
-		repos.created_at AS created_at, kakuna_account_deactivations.deactivated_at AS deactivated_at,
-		(SELECT MIN(code) FROM kakuna_invite_code_uses WHERE kakuna_invite_code_uses.used_by = repos.did) AS invite_code
+		repos.created_at AS created_at, repos.deactivated_at AS deactivated_at,
+		(SELECT MIN(code) FROM invite_code_uses WHERE invite_code_uses.used_by = repos.did) AS invite_code
 		FROM repos
 		LEFT JOIN actors ON actors.did = repos.did
-		LEFT JOIN kakuna_account_deactivations ON kakuna_account_deactivations.did = repos.did
 		WHERE `+where+` ORDER BY repos.did LIMIT ?`, nil, args...).Scan(&rows).Error
 	if err != nil {
 		logger.Error("error listing accounts", "error", err)

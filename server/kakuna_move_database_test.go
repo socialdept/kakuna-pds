@@ -32,10 +32,7 @@ func kakunaMoveSource(t *testing.T) (*Server, string, *testAccount) {
 	uploadTestBlob(t, s, alice, payload)
 	mustApply(t, s, alice.Did, Op{Type: OpTypeCreate, Collection: "app.bsky.feed.post", Rkey: strPtr("one"), Record: &rec})
 	gdb := s.db.Client()
-	if err := gdb.Create(&models.InviteCode{Code: "move-test", Did: "admin", RemainingUseCount: 2}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := gdb.Create(&models.KakunaInviteCode{Code: "move-test", AvailableUses: 2, CreatedBy: "admin", CreatedAt: time.Now().UTC(), Disabled: true}).Error; err != nil {
+	if err := gdb.Create(&models.InviteCode{Code: "move-test", Did: "admin", RemainingUseCount: 2, Disabled: true, CreatedBy: "admin", CreatedAt: "2026-01-02T03:04:05.000Z"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var database struct{ File string }

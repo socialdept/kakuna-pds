@@ -18,10 +18,10 @@ import (
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/db"
+	"github.com/haileyok/cocoon/internal/password"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/space"
 	"github.com/ipfs/go-cid"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -32,7 +32,7 @@ const kakunaImportedPassword = "kakuna:imported-scrypt"
 
 // kakunaPasswordHash is the hash to check an account's password against: hash itself, or for an imported account
 // whose password matches its reference hash, the bcrypt hash that has just replaced it. Upstream's checks call it
-// inside bcrypt.CompareHashAndPassword.
+// inside the password package's Matches.
 func (s *Server) kakunaPasswordHash(ctx context.Context, did, hash, password string) string {
 	if hash != kakunaImportedPassword {
 		return hash
@@ -47,11 +47,17 @@ func (s *Server) kakunaPasswordHash(ctx context.Context, did, hash, password str
 	return current
 }
 
-// kakunaComparePassword is bcrypt.CompareHashAndPassword for an account's password, which also accepts the password
-// of an imported account by its reference hash. It returns bcrypt.ErrMismatchedHashAndPassword for a wrong password.
-func (s *Server) kakunaComparePassword(ctx context.Context, did, hash, password string) error {
+// errKakunaWrongPassword is kakunaComparePassword's answer to a wrong password.
+var errKakunaWrongPassword = errors.New("wrong password")
+
+// kakunaComparePassword checks an account's password with Cocoon's password package, and also accepts the password of
+// an imported account by its reference hash. It returns errKakunaWrongPassword for a wrong password.
+func (s *Server) kakunaComparePassword(ctx context.Context, did, hash, pw string) error {
 	if hash != kakunaImportedPassword {
-		return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+		if !password.Matches(hash, pw) {
+			return errKakunaWrongPassword
+		}
+		return nil
 	}
 	var row models.KakunaAccountPassword
 	if err := s.db.Client().WithContext(ctx).Where("did = ? AND bcrypt_hash = ?", did, kakunaImportedPassword).Limit(1).Find(&row).Error; err != nil {
@@ -59,24 +65,24 @@ func (s *Server) kakunaComparePassword(ctx context.Context, did, hash, password 
 	}
 	salt, _, ok := strings.Cut(row.PasswordScrypt, ":")
 	if row.Did == "" || !ok {
-		return bcrypt.ErrMismatchedHashAndPassword
+		return errKakunaWrongPassword
 	}
-	got, err := kakunaHashPasswordWithSalt(password, salt)
+	got, err := kakunaHashPasswordWithSalt(pw, salt)
 	if err != nil {
 		return err
 	}
 	if subtle.ConstantTimeCompare([]byte(got), []byte(row.PasswordScrypt)) != 1 {
-		return bcrypt.ErrMismatchedHashAndPassword
+		return errKakunaWrongPassword
 	}
-	bcryptHash, err := bcrypt.GenerateFromPassword([]byte(password), 10)
+	bcryptHash, err := password.Hash(pw)
 	if err != nil {
 		return err
 	}
 	err = s.db.Client().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("UPDATE repos SET password = ? WHERE did = ? AND password = ?", string(bcryptHash), did, kakunaImportedPassword).Error; err != nil {
+		if err := tx.Exec("UPDATE repos SET password = ? WHERE did = ? AND password = ?", bcryptHash, did, kakunaImportedPassword).Error; err != nil {
 			return err
 		}
-		return tx.Exec("UPDATE kakuna_account_passwords SET bcrypt_hash = ? WHERE did = ?", string(bcryptHash), did).Error
+		return tx.Exec("UPDATE kakuna_account_passwords SET bcrypt_hash = ? WHERE did = ?", bcryptHash, did).Error
 	})
 	if err != nil {
 		s.logger.Error("error storing the password hash of an imported account", "did", did, "error", err)
@@ -259,17 +265,23 @@ func (im *kakunaImporter) importAccount(a kakunaRefAccount) error {
 		return err
 	}
 	repo := models.Repo{
-		Did:           a.did,
-		CreatedAt:     created,
-		Email:         a.email,
-		Password:      kakunaImportedPassword,
-		SigningKey:    signingKey,
-		KemKey:        kemKey,
-		Rev:           a.rev,
-		Root:          root.Bytes(),
-		Preferences:   prefs,
-		Deactivated:   a.deactivatedAt.Valid,
-		TwoFactorType: models.TwoFactorTypeNone,
+		Did:             a.did,
+		CreatedAt:       created,
+		Email:           a.email,
+		Password:        kakunaImportedPassword,
+		SigningKey:      signingKey,
+		KemKey:          kemKey,
+		Rev:             a.rev,
+		Root:            root.Bytes(),
+		Preferences:     prefs,
+		Deactivated:     a.deactivatedAt.Valid,
+		InvitesDisabled: a.invitesDisabled,
+		TwoFactorType:   models.TwoFactorTypeNone,
+	}
+	if a.deactivatedAt.Valid {
+		if t, err := kakunaParseRefTime(a.deactivatedAt.String); err == nil {
+			repo.DeactivatedAt = &t
+		}
 	}
 	if a.takedownRef.Valid {
 		repo.TakedownRef = &a.takedownRef.String
@@ -292,14 +304,6 @@ func (im *kakunaImporter) importAccount(a kakunaRefAccount) error {
 	}
 	if a.handle.Valid {
 		creates = append(creates, &models.Actor{Did: a.did, Handle: a.handle.String})
-	}
-	if a.invitesDisabled {
-		creates = append(creates, &models.KakunaAccountInvites{Did: a.did, Disabled: true})
-	}
-	if a.deactivatedAt.Valid {
-		if t, err := kakunaParseRefTime(a.deactivatedAt.String); err == nil {
-			creates = append(creates, &models.KakunaAccountDeactivation{Did: a.did, DeactivatedAt: t})
-		}
 	}
 	if a.emailAuthFactorAt.Valid {
 		if t, err := kakunaParseRefTime(a.emailAuthFactorAt.String); err == nil {
@@ -328,15 +332,15 @@ func (im *kakunaImporter) importAccount(a kakunaRefAccount) error {
 	if err != nil {
 		return err
 	}
-	var apps []models.KakunaAppPassword
+	// The reference's scrypt hashes are kept as they are, marked for kakunaFindScryptAppPassword.
+	var apps []models.AppPassword
 	for appRows.Next() {
-		var ap models.KakunaAppPassword
+		ap := models.AppPassword{Did: a.did, Tag: kakunaScryptAppPasswordTag}
 		var createdAt string
-		if err := appRows.Scan(&ap.Name, &ap.PasswordScrypt, &createdAt, &ap.Privileged); err != nil {
+		if err := appRows.Scan(&ap.Name, &ap.PasswordHash, &createdAt, &ap.Privileged); err != nil {
 			appRows.Close()
 			return err
 		}
-		ap.Did = a.did
 		ap.CreatedAt, _ = kakunaParseRefTime(createdAt)
 		apps = append(apps, ap)
 	}
@@ -465,7 +469,7 @@ func (im *kakunaImporter) repoData(did string, store *sql.DB) error {
 		return err
 	}
 	var records []models.Record
-	var takedowns []models.KakunaRecordTakedown
+	var takedowns []models.Takedown
 	for recRows.Next() {
 		var c, collection, rkey, indexedAt string
 		var takedown sql.NullString
@@ -482,7 +486,7 @@ func (im *kakunaImporter) repoData(did string, store *sql.DB) error {
 		t, _ := kakunaParseRefTime(indexedAt)
 		records = append(records, models.Record{Did: did, CreatedAt: syntax.NewTIDFromTime(t, 0).String(), Nsid: collection, Rkey: rkey, Cid: c, Value: value})
 		if takedown.Valid {
-			takedowns = append(takedowns, models.KakunaRecordTakedown{Did: did, Nsid: collection, Rkey: rkey, TakedownRef: takedown.String})
+			takedowns = append(takedowns, models.Takedown{Did: did, Subject: collection + "/" + rkey, Ref: takedown.String, CreatedAt: time.Now()})
 		}
 	}
 	recRows.Close()
@@ -541,7 +545,8 @@ func (im *kakunaImporter) blobs(did string, store *sql.DB) error {
 			continue
 		}
 		t, _ := kakunaParseRefTime(b.createdAt)
-		blob := models.Blob{Did: did, Cid: c.Bytes(), RefCount: b.refs, Storage: "sqlite", MimeType: b.mime, Size: int64(len(data)),
+		mime, size := b.mime, int64(len(data))
+		blob := models.Blob{Did: did, Cid: c.Bytes(), RefCount: b.refs, Storage: "sqlite", MimeType: &mime, Size: &size,
 			CreatedAt: syntax.NewTIDFromTime(t, 0).String()}
 		if err := im.g.Create(&blob).Error; err != nil {
 			return err
@@ -553,7 +558,7 @@ func (im *kakunaImporter) blobs(did string, store *sql.DB) error {
 			}
 		}
 		if b.takedown.Valid {
-			if err := im.g.Create(&models.KakunaBlobTakedown{Did: did, Cid: c.Bytes(), TakedownRef: b.takedown.String}).Error; err != nil {
+			if err := im.g.Create(&models.Takedown{Did: did, Subject: c.String(), Ref: b.takedown.String, CreatedAt: time.Now()}).Error; err != nil {
 				return err
 			}
 		}
@@ -687,23 +692,21 @@ func (im *kakunaImporter) spaces(did string, store *sql.DB) error {
 	return nil
 }
 
-// invites copies the invite codes and their uses. Cocoon's invite_codes keeps the uses left, and kakuna's own table
-// the use count the code was made with.
+// invites copies the invite codes and their uses. Cocoon's invite_codes keeps the uses left, which is the reference's
+// available uses less the code's uses.
 func (im *kakunaImporter) invites() error {
 	uses := map[string]int{}
 	useRows, err := im.account.QueryContext(im.ctx, `SELECT code, usedBy, usedAt FROM invite_code_use`)
 	if err != nil {
 		return err
 	}
-	var used []models.KakunaInviteCodeUse
+	var used []models.InviteCodeUse
 	for useRows.Next() {
-		var u models.KakunaInviteCodeUse
-		var at string
-		if err := useRows.Scan(&u.Code, &u.UsedBy, &at); err != nil {
+		var u models.InviteCodeUse
+		if err := useRows.Scan(&u.Code, &u.UsedBy, &u.UsedAt); err != nil {
 			useRows.Close()
 			return err
 		}
-		u.UsedAt, _ = kakunaParseRefTime(at)
 		uses[u.Code]++
 		used = append(used, u)
 	}
@@ -713,32 +716,23 @@ func (im *kakunaImporter) invites() error {
 	if err != nil {
 		return err
 	}
-	type code struct {
-		code, forAccount, createdBy, createdAt string
-		available                              int
-		disabled                               bool
-	}
-	var codes []code
+	var codes []models.InviteCode
 	for rows.Next() {
-		var c code
-		if err := rows.Scan(&c.code, &c.available, &c.disabled, &c.forAccount, &c.createdBy, &c.createdAt); err != nil {
+		var c models.InviteCode
+		var available int
+		if err := rows.Scan(&c.Code, &available, &c.Disabled, &c.Did, &c.CreatedBy, &c.CreatedAt); err != nil {
 			rows.Close()
 			return err
 		}
+		if c.Did == adminInviteOwner {
+			c.Did = ""
+		}
+		c.RemainingUseCount = max(available-uses[c.Code], 0)
 		codes = append(codes, c)
 	}
 	rows.Close()
-	for _, c := range codes {
-		forAccount := c.forAccount
-		if forAccount == "admin" {
-			forAccount = ""
-		}
-		left := max(c.available-uses[c.code], 0)
-		created, _ := kakunaParseRefTime(c.createdAt)
-		if err := im.g.Create(&models.InviteCode{Code: c.code, Did: forAccount, RemainingUseCount: left}).Error; err != nil {
-			return err
-		}
-		if err := im.g.Create(&models.KakunaInviteCode{Code: c.code, AvailableUses: c.available, CreatedBy: c.createdBy, CreatedAt: created, Disabled: c.disabled}).Error; err != nil {
+	for i := range codes {
+		if err := im.g.Create(&codes[i]).Error; err != nil {
 			return err
 		}
 	}

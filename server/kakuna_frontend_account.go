@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/xrpc"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/provider"
@@ -223,11 +224,13 @@ func (in *kakunaHandleInput) check() (err error) {
 
 // kakunaVerifyHandleAvailable is the reference's verifyHandleAvailability.
 func (s *Server) kakunaVerifyHandleAvailable(ctx context.Context, handle string) error {
-	normalized, herr := s.normalizeAndValidateHandle(ctx, handle, "")
-	if herr != nil {
-		return kakunaHandleUnavailable(herr.code, herr.message)
+	normalized, err := s.normalizeAndValidateHandle(ctx, handle, "", "")
+	if xerr := (*xrpc.Error)(nil); errors.As(err, &xerr) && xerr.Status == http.StatusBadRequest {
+		return kakunaHandleUnavailable(xerr.Name, xerr.Message)
+	} else if err != nil {
+		return err
 	}
-	_, err := s.getActorByHandle(ctx, normalized)
+	_, err = s.getActorByHandle(ctx, normalized)
 	if err == nil {
 		return kakunaHandleUnavailable("HandleNotAvailable", "")
 	}
@@ -541,7 +544,7 @@ func (s *Server) kakunaAPIUpdateEmailConfirm(r *kakunaAPIRequest) (any, error) {
 	}
 	ctx := r.e.Request().Context()
 	var holder string
-	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE lower(email) = ? AND did != ?", nil, in.Email, in.Did).Scan(&holder).Error; err != nil {
+	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE email = ? AND did != ?", nil, in.Email, in.Did).Scan(&holder).Error; err != nil {
 		return nil, err
 	}
 	if holder != "" {

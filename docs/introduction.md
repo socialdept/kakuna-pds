@@ -58,9 +58,12 @@ The docs are grouped by area, and each group has an index of its own:
   [Monitoring](running/monitoring.md), [Live settings](running/live-settings.md), [Upgrades](running/upgrades.md)
 - **[Data](storage/README.md)**: [Backups and restore](storage/backups.md), [Keys and state files](storage/keys.md),
   [Moving between SQLite and PostgreSQL](storage/moving-databases.md),
-  [Moving to and from the reference PDS](storage/reference-pds.md), [Disk space](storage/disk-space.md)
-- **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md)
-- **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md)
+  [Moving to and from the reference PDS](storage/reference-pds.md), [Running on SQLite](storage/sqlite.md),
+  [Disk space](storage/disk-space.md)
+- **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md),
+  [Deleting an account](accounts/deleting.md)
+- **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md),
+  [Repository imports](records/imports.md)
 - **[Frontends](frontends/README.md)**: [Choosing a frontend](frontends/choosing.md),
   [Writing a frontend](frontends/contract.md)
 - **[Services](services/README.md)**: [Moderation](services/moderation.md), [Rate limits](services/rate-limits.md),

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"strings"
+
 	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/oauth/scopes"
 	"github.com/labstack/echo/v4"
@@ -32,25 +34,16 @@ func (s *Server) kakunaAuthorizeAccountStatus(e echo.Context, kind credentialKin
 	return false, nil
 }
 
-// kakunaDescribeAccountStatus adds the consent screen's line for account:status and answers the other account
-// permissions, which keep the general line.
-func kakunaDescribeAccountStatus(account []string, add func(scopePermission)) []string {
-	var status, rest []string
-	manage := false
-	for _, raw := range account {
-		sc, err := scopes.Parse(raw)
-		if err != nil || sc.Attr != "status" {
-			rest = append(rest, raw)
-			continue
+// kakunaParseScopes parses a space-separated scope string, as Cocoon's scopes.ParseList did before it was removed.
+func kakunaParseScopes(scope string) ([]*scopes.Scope, error) {
+	fields := strings.Fields(scope)
+	out := make([]*scopes.Scope, 0, len(fields))
+	for _, f := range fields {
+		sc, err := scopes.Parse(f)
+		if err != nil {
+			return nil, err
 		}
-		status = append(status, raw)
-		manage = manage || sc.Action == "manage"
+		out = append(out, sc)
 	}
-	switch {
-	case manage:
-		add(scopePermission{Title: "Your account status", Detail: "Temporarily activate or deactivate your account.", Sensitive: true, Raw: status})
-	case len(status) > 0:
-		add(scopePermission{Title: "Your account status", Detail: "See whether your account is active.", Raw: status})
-	}
-	return rest
+	return out, nil
 }

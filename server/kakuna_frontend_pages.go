@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/lexicon"
+	"github.com/haileyok/cocoon/internal/lexschema"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/constants"
 	"github.com/haileyok/cocoon/oauth/provider"
@@ -125,7 +125,7 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 		if err := s.db.Exec(ctx, "DELETE FROM oauth_authorization_requests WHERE request_id = ?", nil, req.RequestId).Error; err != nil {
 			s.logger.Error("deleting a refused authorization request", "error", err)
 		}
-		return e.Redirect(http.StatusSeeOther, s.authorizeRedirectURL(&req, url.Values{"error": {code}, "error_description": {description}}))
+		return e.Redirect(http.StatusSeeOther, s.authorizeRedirectURL(&req.Parameters, url.Values{"error": {code}, "error_description": {description}}))
 	}
 	if done, err := s.kakunaCookieTest(e, refuse); done {
 		return err
@@ -202,7 +202,7 @@ func (s *Server) kakunaAuthorizePage(e echo.Context) error {
 		if err != nil {
 			return err
 		}
-		return e.Redirect(http.StatusSeeOther, s.authorizeRedirectURL(&req, url.Values{"code": {code}}))
+		return e.Redirect(http.StatusSeeOther, s.authorizeRedirectURL(&req.Parameters, url.Values{"code": {code}}))
 	}
 	if prompt == "none" {
 		switch {
@@ -300,12 +300,12 @@ func (s *Server) kakunaConsentRequired(ctx context.Context, did string, req *pro
 
 // kakunaPermissionSets resolves each include: scope to its permission set lexicon, keyed by NSID, for the consent
 // screen to describe.
-func (s *Server) kakunaPermissionSets(ctx context.Context, scope string) (map[string]*lexicon.SchemaPermissionSet, error) {
-	out := map[string]*lexicon.SchemaPermissionSet{}
+func (s *Server) kakunaPermissionSets(ctx context.Context, scope string) (map[string]*lexschema.SchemaPermissionSet, error) {
+	out := map[string]*lexschema.SchemaPermissionSet{}
 	if s.scopeResolver == nil {
 		return out, nil
 	}
-	parsed, err := scopes.ParseList(scope)
+	parsed, err := kakunaParseScopes(scope)
 	if err != nil {
 		return nil, err
 	}
@@ -346,11 +346,11 @@ func kakunaClientMetadataJSON(m any) map[string]any {
 	return out
 }
 
-// kakunaPromptValues lists the OAuth prompt values the authorize page handles, for the server metadata. Cocoon's own
-// pages do not read prompt, so with them none are listed.
+// kakunaPromptValues lists the OAuth prompt values the authorize page handles, for the server metadata. With Cocoon's
+// own pages they are Cocoon's list, and the reference's pages also handle "create".
 func (s *Server) kakunaPromptValues() []string {
 	if s.kakunaFrontend().kind == "" {
-		return nil
+		return []string{"none", "login", "consent", "select_account"}
 	}
 	return []string{"none", "login", "consent", "select_account", "create"}
 }

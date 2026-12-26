@@ -22,9 +22,6 @@ func TestKakunaParseAccountStatus(t *testing.T) {
 			t.Fatalf("%s: parsed", raw)
 		}
 	}
-	if _, err := ParseList("atproto account:status?action=manage repo:*"); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestKakunaAccountStatusManageImpliesRead(t *testing.T) {

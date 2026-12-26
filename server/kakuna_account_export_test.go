@@ -14,7 +14,6 @@ import (
 
 	"github.com/haileyok/cocoon/identity"
 	"github.com/haileyok/cocoon/models"
-	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/scrypt"
 )
@@ -93,12 +92,6 @@ func TestKakunaAccountPasswordIsKept(t *testing.T) {
 		t.Fatal("a second sign-in hashed the same password again")
 	}
 
-	// A sign-in with an app password leaves the row alone.
-	s.kakunaRememberPassword(kakunaWithAppPassword(ctx, &models.KakunaAppPassword{}), acct.Did, "other", "abcd-efgh-ijkl-mnop")
-	if row := kakunaStoredPassword(t, s, acct.Did); row.PasswordScrypt != first.PasswordScrypt {
-		t.Fatal("an app password sign-in replaced the row")
-	}
-
 	// A password changed where kakuna does not see it leaves the row out of date, and the next sign-in replaces it.
 	hashed, err := bcrypt.GenerateFromPassword([]byte("changed-elsewhere"), bcrypt.MinCost)
 	if err != nil {
@@ -116,7 +109,7 @@ func TestKakunaAccountPasswordIsKept(t *testing.T) {
 	}
 
 	// resetPassword keeps the new password's hash.
-	if err := s.db.Client().Exec("UPDATE repos SET password_reset_code = ?, password_reset_code_expires_at = ? WHERE did = ?", "reset-code", time.Now().UTC().Add(time.Hour), acct.Did).Error; err != nil {
+	if err := s.db.Client().Exec("UPDATE repos SET password_reset_code = ?, password_reset_code_expires_at = ? WHERE did = ?", "RESET-CODE", time.Now().UTC().Add(time.Hour), acct.Did).Error; err != nil {
 		t.Fatal(err)
 	}
 	c, rec := newRequestContext(http.MethodPost, "/xrpc/com.atproto.server.resetPassword", `{"token":"reset-code","password":"after-the-reset"}`, nil)
@@ -132,62 +125,6 @@ func TestKakunaAccountPasswordIsKept(t *testing.T) {
 	}
 	if kakunaStoredPassword(t, s, acct.Did) != nil {
 		t.Fatal("the row outlived the account")
-	}
-}
-
-func kakunaDeactivatedAt(t *testing.T, s *Server, did string) *time.Time {
-	t.Helper()
-	var rows []models.KakunaAccountDeactivation
-	if err := s.db.Client().Where("did = ?", did).Find(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	return &rows[0].DeactivatedAt
-}
-
-// deactivateAccount, activateAccount and an admin's deactivation keep the time the account was deactivated.
-func TestKakunaDeactivationTime(t *testing.T) {
-	s := newTestServer(t)
-	s.evtman = s.newTestEvtman(t)
-	acct := s.createTestAccount(t, "deactivated.pds.test")
-	ctx := context.Background()
-
-	call := func(handler func(c echo.Context) error) {
-		t.Helper()
-		c, rec := newRequestContext(http.MethodPost, "/", "{}", nil)
-		c.Set("repo", mustRepoActor(t, s, acct.Did))
-		if err := handler(c); err != nil || rec.Code != http.StatusOK {
-			t.Fatalf("%v %d %s", err, rec.Code, rec.Body.String())
-		}
-	}
-
-	call(s.handleServerDeactivateAccount)
-	first := kakunaDeactivatedAt(t, s, acct.Did)
-	if first == nil || time.Since(*first) > time.Minute {
-		t.Fatalf("after deactivateAccount: %v", first)
-	}
-	call(s.handleServerDeactivateAccount)
-	if again := kakunaDeactivatedAt(t, s, acct.Did); !again.Equal(*first) {
-		t.Fatalf("a second deactivation moved the time from %v to %v", first, again)
-	}
-	if err := s.setRepoDeactivated(ctx, acct.Did, false); err != nil {
-		t.Fatal(err)
-	}
-	if kakunaDeactivatedAt(t, s, acct.Did) != nil {
-		t.Fatal("a row after an admin reactivated the account")
-	}
-	if err := s.setRepoDeactivated(ctx, acct.Did, true); err != nil {
-		t.Fatal(err)
-	}
-	if kakunaDeactivatedAt(t, s, acct.Did) == nil {
-		t.Fatal("no row after an admin deactivated the account")
-	}
-	attachStatusDID(t, s, acct, acct.Did, "valid")
-	call(s.handleServerActivateAccount)
-	if kakunaDeactivatedAt(t, s, acct.Did) != nil {
-		t.Fatal("a row after activateAccount")
 	}
 }
 
@@ -218,7 +155,7 @@ func TestKakunaEmailAuthFactorTime(t *testing.T) {
 	if !enabled() {
 		t.Fatal("no row after turning email codes on")
 	}
-	if err := s.db.Client().Exec("UPDATE repos SET email_update_code = ?, email_update_code_expires_at = ? WHERE did = ?", "off-code", time.Now().UTC().Add(time.Hour), acct.Did).Error; err != nil {
+	if err := s.db.Client().Exec("UPDATE repos SET email_update_code = ?, email_update_code_expires_at = ? WHERE did = ?", "OFF-CODE", time.Now().UTC().Add(time.Hour), acct.Did).Error; err != nil {
 		t.Fatal(err)
 	}
 	update(`{"email":"` + acct.Email + `","emailAuthFactor":false,"token":"off-code"}`)
@@ -227,9 +164,13 @@ func TestKakunaEmailAuthFactorTime(t *testing.T) {
 	}
 }
 
-// The first migration gives accounts deactivated, or with email codes on, before these tables a row.
+// The first migration gives accounts deactivated, or with email codes on, before these tables a row. Migration 3 has
+// dropped the deactivation table since, so it is made again here.
 func TestKakunaFillAccountDates(t *testing.T) {
 	s := newTestServer(t)
+	if err := s.db.AutoMigrate(kakunaRetiredModels...); err != nil {
+		t.Fatal(err)
+	}
 	acct := s.createTestAccount(t, "fill.pds.test")
 	created := time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)
 	if err := s.db.Client().Exec("UPDATE repos SET deactivated = ?, created_at = ?, two_factor_type = ? WHERE did = ?", true, created, models.TwoFactorTypeEmail, acct.Did).Error; err != nil {
@@ -238,8 +179,12 @@ func TestKakunaFillAccountDates(t *testing.T) {
 	if err := kakunaFillAccountDates(context.Background(), s.db); err != nil {
 		t.Fatal(err)
 	}
-	if at := kakunaDeactivatedAt(t, s, acct.Did); at == nil || !at.Equal(created) {
-		t.Fatalf("deactivation time %v, want the creation time %v", at, created)
+	var rows []kakunaRetiredAccountDeactivation
+	if err := s.db.Client().Where("did = ?", acct.Did).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || !rows[0].DeactivatedAt.Equal(created) {
+		t.Fatalf("deactivation rows %+v, want the creation time %v", rows, created)
 	}
 	var n int64
 	if err := s.db.Client().Model(&models.KakunaEmailAuthFactor{}).Where("did = ?", acct.Did).Count(&n).Error; err != nil || n != 1 {

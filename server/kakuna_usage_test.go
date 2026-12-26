@@ -24,7 +24,7 @@ func TestKakunaAdminGetStorage(t *testing.T) {
 	if err := s.db.Client().Create(&models.Block{Did: a.Did, Cid: []byte("block-one"), Rev: "r1", Value: make([]byte, 1000)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	blob := models.Blob{Did: a.Did, Cid: []byte("blob-one"), RefCount: 1, Storage: "sqlite", Size: 300}
+	blob := models.Blob{Did: a.Did, Cid: []byte("blob-one"), RefCount: 1, Storage: "sqlite", Size: new(int64(300))}
 	if err := s.db.Client().Create(&blob).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -100,7 +100,8 @@ func (s *Server) kakunaSweepOrphanParts(ctx context.Context) (int64, error) {
 }
 
 // kakunaSweepUnusedBlobs deletes blobs no record or space record uses, once they are older than the grace period.
-// The counts are checked against the account's records first, since older versions left some inaccurate.
+// The counts are checked against Cocoon's index of the blobs records use first, since older versions left some
+// inaccurate.
 func (s *Server) kakunaSweepUnusedBlobs(ctx context.Context, now time.Time) (int64, error) {
 	var rows []models.Blob
 	if err := s.db.Raw(ctx, "SELECT id, did, cid, created_at FROM blobs WHERE ref_count <= 0", nil).Scan(&rows).Error; err != nil {
@@ -130,21 +131,26 @@ func (s *Server) kakunaDeleteUnusedBlobs(ctx context.Context, did string, blobs 
 	defer unlock()
 	var total int64
 	err := s.db.Transaction(ctx, func(tx *db.DB) error {
-		var records []models.Record
-		if err := tx.Client().WithContext(ctx).Select("value").Where("did = ?", did).Find(&records).Error; err != nil {
+		// Cocoon's index of the blobs records use. Until it has reached every record, as after an upgrade from a
+		// version without it, nothing of the account's is deleted.
+		var complete []bool
+		if err := tx.Raw(ctx, "SELECT complete FROM public_blob_indices WHERE did = ?", nil, did).Scan(&complete).Error; err != nil {
 			return err
 		}
-		refs, err := countBlobRefs(records)
-		if err != nil {
-			return err
+		if len(complete) == 0 || !complete[0] {
+			return nil
 		}
 		for _, b := range blobs {
 			c, err := cid.Cast(b.Cid)
 			if err != nil {
 				continue
 			}
-			if refs[c] > 0 {
-				if err := tx.Exec(ctx, "UPDATE blobs SET ref_count = ? WHERE id = ?", nil, refs[c], b.ID).Error; err != nil {
+			var refs int64
+			if err := tx.Raw(ctx, "SELECT COUNT(*) FROM public_blob_refs WHERE did = ? AND blob_cid = ?", nil, did, c.String()).Scan(&refs).Error; err != nil {
+				return err
+			}
+			if refs > 0 {
+				if err := tx.Exec(ctx, "UPDATE blobs SET ref_count = ? WHERE id = ?", nil, refs, b.ID).Error; err != nil {
 					return err
 				}
 				continue

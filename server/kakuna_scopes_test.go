@@ -57,27 +57,3 @@ func TestKakunaActivateAccountRefusesOAuth(t *testing.T) {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
 }
-
-func TestKakunaDescribeAccountStatus(t *testing.T) {
-	titles := func(scope string) map[string]string {
-		out := map[string]string{}
-		for _, p := range describeScopes(scope) {
-			out[p.Title] = p.Detail
-		}
-		return out
-	}
-	got := titles("atproto account:status?action=manage account:email")
-	if got["Your account status"] != "Temporarily activate or deactivate your account." {
-		t.Fatalf("manage: %v", got)
-	}
-	if _, ok := got["Manage account settings"]; !ok {
-		t.Fatalf("account:email lost its line: %v", got)
-	}
-	got = titles("atproto account:status")
-	if got["Your account status"] != "See whether your account is active." {
-		t.Fatalf("read: %v", got)
-	}
-	if _, ok := got["Manage account settings"]; ok {
-		t.Fatalf("status also listed as a general account setting: %v", got)
-	}
-}

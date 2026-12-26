@@ -2,7 +2,8 @@
 
 ## What kakuna deletes
 
-Deleting an account deletes its blobs' bytes along with the rows. Once a day, starting 10 minutes after startup, a
+Deleting an account deletes its blobs' bytes along with the rows, in the background. See
+[Deleting an account](../accounts/deleting.md). Once a day, starting 10 minutes after startup, a
 sweep deletes:
 
 - blob bytes whose blob is gone, which older versions left behind when an account was deleted

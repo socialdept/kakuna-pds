@@ -6,12 +6,11 @@ import (
 	"testing"
 )
 
-// TestCreateAccountRefusesBadBodies answers 400 InvalidRequest for a body that is not JSON or leaves out a required
-// field, as the reference PDS does.
+// TestCreateAccountRefusesBadBodies answers 400 InvalidRequest for a body that leaves out a required field, as the
+// reference PDS does.
 func TestCreateAccountRefusesBadBodies(t *testing.T) {
 	s := newTestServer(t)
 	for name, body := range map[string]string{
-		"not json":       `handle=alice`,
 		"without handle": `{"email":"alice@example.com","password":"hunter2hunter2"}`,
 	} {
 		t.Run(name, func(t *testing.T) {

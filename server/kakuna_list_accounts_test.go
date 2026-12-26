@@ -63,7 +63,7 @@ func TestKakunaAdminListAccountsPages(t *testing.T) {
 
 func TestKakunaAdminListAccountsFields(t *testing.T) {
 	s, a := endpointTestServer(t)
-	kakunaExec(t, s, "INSERT INTO kakuna_invite_code_uses (code, used_by, used_at) VALUES (?, ?, ?)", "pds-test-abcde", a.Did, time.Now())
+	kakunaExec(t, s, "INSERT INTO invite_code_uses (code, used_by, used_at) VALUES (?, ?, ?)", "pds-test-abcde", a.Did, "2026-01-02T03:04:05.000Z")
 	kakunaExec(t, s, "UPDATE repos SET email_confirmed_at = ? WHERE did = ?", time.Now(), a.Did)
 
 	code, res := kakunaListAccounts(t, s, url.Values{})
@@ -89,8 +89,7 @@ func TestKakunaAdminListAccountsFilters(t *testing.T) {
 	deactivated := s.createTestAccount(t, "deactivated.pds.test")
 	takendown := s.createTestAccount(t, "takendown.pds.test")
 	deactivatedAt := time.Now().Add(-time.Hour).UTC()
-	kakunaExec(t, s, "UPDATE repos SET deactivated = ? WHERE did = ?", true, deactivated.Did)
-	kakunaExec(t, s, "INSERT INTO kakuna_account_deactivations (did, deactivated_at) VALUES (?, ?)", deactivated.Did, deactivatedAt)
+	kakunaExec(t, s, "UPDATE repos SET deactivated = ?, deactivated_at = ? WHERE did = ?", true, deactivatedAt, deactivated.Did)
 	kakunaExec(t, s, "UPDATE repos SET takedown_ref = ?, deactivated = ? WHERE did = ?", "ref-1", true, takendown.Did)
 	kakunaExec(t, s, "UPDATE repos SET created_at = ? WHERE did = ?", time.Now().Add(-48*time.Hour), active.Did)
 

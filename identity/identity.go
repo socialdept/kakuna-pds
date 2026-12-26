@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -12,9 +13,89 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
-	"github.com/bluesky-social/indigo/util"
+	"github.com/bluesky-social/gttp"
+	"github.com/haileyok/cocoon/internal/httpclient"
+	"github.com/haileyok/cocoon/internal/untrusted"
+	"github.com/jcalabro/atmos"
 )
+
+// Handle resolution errors distinguish two outcomes so callers can tell
+// whether nothing claims a handle (4xx) or a lookup could not be completed
+// and should stay retryable (5xx).
+var (
+	// ErrHandleNotFound means resolution answered definitively without a valid
+	// DID (for example NXDOMAIN, no valid did= TXT record, HTTP 404/410/403, a
+	// non-DID web page, or a disallowed TLD).
+	ErrHandleNotFound = errors.New("handle not found")
+
+	// ErrHandleResolutionFailed means at least one resolution method could not
+	// be completed (DNS failure or timeout, connection/TLS error, cancellation,
+	// or an unexpected HTTP status), so whether the handle resolves is unknown.
+	ErrHandleResolutionFailed = errors.New("handle resolution failed")
+)
+
+// maxWellKnownHandleBodyBytes caps /.well-known/atproto-did reads so callers
+// passing a custom HTTP client cannot be forced to buffer arbitrarily large
+// web pages. Any valid ATProto DID fits well within 4 KiB.
+const maxWellKnownHandleBodyBytes = 4096
+
+// hasTimeoutError reports whether err wraps a timeout net.Error, unwrapping
+// *url.Error first so its own non-recursive Timeout() method does not shadow a
+// timeout buried inside a multi-error wrapper like gttp's.
+func hasTimeoutError(err error) bool {
+	for err != nil {
+		var urlErr *url.Error
+		if !errors.As(err, &urlErr) {
+			break
+		}
+		if urlErr.Timeout() {
+			return true
+		}
+		err = urlErr.Err
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+// IsPermanentClientHTTPStatus reports whether status is a definitive 4xx
+// client/misconfiguration response, excluding retryable 4xx statuses
+// (408 Request Timeout, 421 Misdirected Request, 425 Too Early, 429 Too Many
+// Requests).
+func IsPermanentClientHTTPStatus(status int) bool {
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError &&
+		status != http.StatusRequestTimeout &&
+		status != http.StatusMisdirectedRequest &&
+		status != http.StatusTooEarly &&
+		status != http.StatusTooManyRequests
+}
+
+// IsPermanentFetchPolicyError reports whether err is a definitive safe-fetch
+// policy rejection (blocked IP range, DNS NXDOMAIN, oversized response,
+// decompression bomb, redirect loop, too many redirects, or scheme downgrade)
+// rather than a transient network, DNS, timeout, or cancellation failure.
+func IsPermanentFetchPolicyError(err error) bool {
+	if errors.Is(err, gttp.ErrBlockedByIPPolicy) {
+		// gttp wraps all DNS lookup errors in ErrBlockedByIPPolicy. Keep
+		// cancellations, timeouts, and non-NXDOMAIN DNS failures transient so
+		// temporary resolver outages stay retryable.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return false
+		}
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) {
+			return dnsErr.IsNotFound
+		}
+		if hasTimeoutError(err) {
+			return false
+		}
+		return true
+	}
+	return errors.Is(err, gttp.ErrResponseTooLarge) ||
+		errors.Is(err, gttp.ErrDecompressionBomb) ||
+		errors.Is(err, gttp.ErrRedirectLoop) ||
+		errors.Is(err, gttp.ErrTooManyRedirects) ||
+		errors.Is(err, gttp.ErrSchemeDowngrade)
+}
 
 type txtLookupFunc func(ctx context.Context, name string) ([]string, error)
 
@@ -26,15 +107,15 @@ func parseHandleTXTRecords(recs []string) (string, error) {
 			continue
 		}
 		if found != "" {
-			return "", fmt.Errorf("handle could not be resolved via txt: multiple did records found")
+			return "", fmt.Errorf("%w: handle could not be resolved via txt: multiple did records found", ErrHandleNotFound)
 		}
-		if _, err := syntax.ParseDID(did); err != nil {
-			return "", fmt.Errorf("handle could not be resolved via txt: invalid did in record")
+		if _, err := atmos.ParseDID(did); err != nil {
+			return "", fmt.Errorf("%w: handle could not be resolved via txt: invalid did in record", ErrHandleNotFound)
 		}
 		found = did
 	}
 	if found == "" {
-		return "", fmt.Errorf("handle could not be resolved via txt: no record found")
+		return "", fmt.Errorf("%w: handle could not be resolved via txt: no record found", ErrHandleNotFound)
 	}
 	return found, nil
 }
@@ -46,7 +127,13 @@ func resolveHandleFromTXT(ctx context.Context, lookupTXT txtLookupFunc, handle s
 	name := fmt.Sprintf("_atproto.%s.", handle)
 	recs, err := lookupTXT(ctx, name)
 	if err != nil {
-		return "", fmt.Errorf("handle could not be resolved via txt: %w", err)
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			var dnsErr *net.DNSError
+			if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+				return "", fmt.Errorf("%w: handle could not be resolved via txt: %w", ErrHandleNotFound, err)
+			}
+		}
+		return "", fmt.Errorf("%w: handle could not be resolved via txt: %w", ErrHandleResolutionFailed, err)
 	}
 	return parseHandleTXTRecords(recs)
 }
@@ -64,60 +151,95 @@ func ResolveHandleFromWellKnown(ctx context.Context, cli *http.Client, handle st
 		nil,
 	)
 	if err != nil {
-		return "", fmt.Errorf("handle could not be resolved via web: %w", err)
+		return "", fmt.Errorf("%w: handle could not be resolved via web: %w", ErrHandleResolutionFailed, err)
 	}
 
 	resp, err := cli.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("handle could not be resolved via web: %w", err)
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			if IsPermanentFetchPolicyError(err) {
+				return "", fmt.Errorf("%w: handle could not be resolved via web: %w", ErrHandleNotFound, err)
+			}
+			var dnsErr *net.DNSError
+			if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+				return "", fmt.Errorf("%w: handle could not be resolved via web: %w", ErrHandleNotFound, err)
+			}
+		}
+		return "", fmt.Errorf("%w: handle could not be resolved via web: %w", ErrHandleResolutionFailed, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return "", fmt.Errorf("handle could not be resolved via web: invalid status code %d", resp.StatusCode)
+		if IsPermanentClientHTTPStatus(resp.StatusCode) {
+			return "", fmt.Errorf("%w: handle could not be resolved via web: invalid status code %d", ErrHandleNotFound, resp.StatusCode)
+		}
+		return "", fmt.Errorf("%w: handle could not be resolved via web: invalid status code %d", ErrHandleResolutionFailed, resp.StatusCode)
 	}
 
-	b, err := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxWellKnownHandleBodyBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("handle could not be resolved via web: %w", err)
+		if IsPermanentFetchPolicyError(err) {
+			return "", fmt.Errorf("%w: handle could not be resolved via web: %w", ErrHandleNotFound, err)
+		}
+		return "", fmt.Errorf("%w: handle could not be resolved via web: %w", ErrHandleResolutionFailed, err)
+	}
+	if len(b) > maxWellKnownHandleBodyBytes {
+		return "", fmt.Errorf("%w: handle could not be resolved via web: response body too large to be a did", ErrHandleNotFound)
 	}
 
 	maybeDid := string(bytes.TrimSpace(b))
 
-	if _, err := syntax.ParseDID(maybeDid); err != nil {
-		return "", fmt.Errorf("handle could not be resolved via web: invalid did in document")
+	if _, err := atmos.ParseDID(maybeDid); err != nil {
+		return "", fmt.Errorf("%w: handle could not be resolved via web: invalid did in document", ErrHandleNotFound)
 	}
 
 	return maybeDid, nil
 }
 
+func normalizeResolvableHandle(handle string) (string, error) {
+	parsed, err := atmos.ParseHandle(handle)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrHandleNotFound, err)
+	}
+	if !parsed.AllowedTLD() {
+		return "", fmt.Errorf("%w: handle TLD is invalid or disallowed", ErrHandleNotFound)
+	}
+	return parsed.Normalize().String(), nil
+}
+
 func resolveHandle(ctx context.Context, cli *http.Client, lookupTXT txtLookupFunc, handle string) (string, error) {
 	if cli == nil {
-		cli = util.RobustHTTPClient()
+		cli = httpclient.Robust()
 	}
 
-	parsed, err := syntax.ParseHandle(handle)
+	normalized, err := normalizeResolvableHandle(handle)
 	if err != nil {
 		return "", err
 	}
-	if !parsed.AllowedTLD() {
-		return "", fmt.Errorf("handle TLD is invalid or disallowed")
-	}
-	normalized := parsed.Normalize().String()
 
-	if maybeDidFromTxt, err := resolveHandleFromTXT(ctx, lookupTXT, normalized); err == nil {
+	maybeDidFromTxt, txtErr := resolveHandleFromTXT(ctx, lookupTXT, normalized)
+	if txtErr == nil {
 		return maybeDidFromTxt, nil
-	} else if ctxErr := ctx.Err(); ctxErr != nil {
-		return "", fmt.Errorf("handle could not be resolved: %w", ctxErr)
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", fmt.Errorf("%w: txt: %v: %w", ErrHandleResolutionFailed, txtErr, ctxErr)
 	}
 
-	if maybeDidFromWeb, err := ResolveHandleFromWellKnown(ctx, cli, normalized); err == nil {
+	maybeDidFromWeb, webErr := ResolveHandleFromWellKnown(ctx, cli, normalized)
+	if webErr == nil {
 		return maybeDidFromWeb, nil
-	} else if ctxErr := ctx.Err(); ctxErr != nil {
-		return "", fmt.Errorf("handle could not be resolved: %w", ctxErr)
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", fmt.Errorf("%w: txt: %v; well-known: %v: %w", ErrHandleResolutionFailed, txtErr, webErr, ctxErr)
 	}
 
-	return "", fmt.Errorf("handle could not be resolved")
+	// Only report not-found when both methods answered definitively without a
+	// DID. Fail closed to retryable resolution-failed if either lookup returned
+	// anything else, while carrying both causes for operator logs.
+	if !errors.Is(txtErr, ErrHandleNotFound) || !errors.Is(webErr, ErrHandleNotFound) {
+		return "", fmt.Errorf("%w: txt: %v; well-known: %v", ErrHandleResolutionFailed, txtErr, webErr)
+	}
+	return "", fmt.Errorf("%w: txt: %v; well-known: %v", ErrHandleNotFound, txtErr, webErr)
 }
 
 func ResolveHandle(ctx context.Context, cli *http.Client, handle string) (string, error) {
@@ -184,7 +306,11 @@ func DidToDocUrl(plcURL, did string) (string, error) {
 		if len(host) > 253 || !webDidHostPattern.MatchString(host) {
 			return "", fmt.Errorf("invalid did:web %q", did)
 		}
-		return fmt.Sprintf("https://%s/.well-known/did.json", host), nil
+		// Hostnames are case-insensitive, so the host can't tell which
+		// casing was asked for; the reference's URL parsing lowercases it
+		// too. FetchDidDoc then requires the document's id to match the DID
+		// exactly, so at most one casing of a did:web resolves.
+		return fmt.Sprintf("https://%s/.well-known/did.json", strings.ToLower(host)), nil
 	} else {
 		return "", fmt.Errorf("did was not a supported did type")
 	}
@@ -201,9 +327,24 @@ func (e *FetchStatusError) Error() string {
 	return fmt.Sprintf("unable to find did doc at url. did: %s. url: %s", e.Did, e.URL)
 }
 
+// DidDocIdMismatchError reports a DID document whose id is not the DID it
+// was fetched for.
+type DidDocIdMismatchError struct {
+	Did string
+	Id  string
+}
+
+func (e *DidDocIdMismatchError) Error() string {
+	return fmt.Sprintf("did document id %q does not match did %q", e.Id, e.Did)
+}
+
+// FetchDidDoc fetches the DID document for did. As in the reference
+// resolver (packages/identity did/base-resolver.ts validateDidDoc), the
+// document's id must equal did exactly, with no normalization: a document
+// served for one DID is never accepted as another's.
 func FetchDidDoc(ctx context.Context, cli *http.Client, plcURL, did string) (*DidDoc, error) {
 	if cli == nil {
-		cli = util.RobustHTTPClient()
+		cli = httpclient.Robust()
 	}
 
 	ustr, err := DidToDocUrl(plcURL, did)
@@ -227,13 +368,16 @@ func FetchDidDoc(ctx context.Context, cli *http.Client, plcURL, did string) (*Di
 		return nil, &FetchStatusError{StatusCode: resp.StatusCode, Did: did, URL: ustr}
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := untrusted.Read(resp.Body)
 	if err != nil {
 		return nil, err
 	}
 	var diddoc DidDoc
-	if err := json.Unmarshal(body, &diddoc); err != nil {
+	if err := untrusted.Decode(ctx, len(body), func() error { return json.Unmarshal(body, &diddoc) }); err != nil {
 		return nil, err
+	}
+	if diddoc.Id != did {
+		return nil, &DidDocIdMismatchError{Did: did, Id: diddoc.Id}
 	}
 
 	return &diddoc, nil
@@ -241,7 +385,7 @@ func FetchDidDoc(ctx context.Context, cli *http.Client, plcURL, did string) (*Di
 
 func FetchDidData(ctx context.Context, cli *http.Client, plcURL, did string) (*DidData, error) {
 	if cli == nil {
-		cli = util.RobustHTTPClient()
+		cli = httpclient.Robust()
 	}
 
 	ustr := fmt.Sprintf("%s/%s/data", plcBase(plcURL), did)
@@ -272,7 +416,7 @@ func FetchDidData(ctx context.Context, cli *http.Client, plcURL, did string) (*D
 
 func FetchDidAuditLog(ctx context.Context, cli *http.Client, plcURL, did string) (DidAuditLog, error) {
 	if cli == nil {
-		cli = util.RobustHTTPClient()
+		cli = httpclient.Robust()
 	}
 
 	ustr := fmt.Sprintf("%s/%s/log/audit", plcBase(plcURL), did)
@@ -303,7 +447,7 @@ func FetchDidAuditLog(ctx context.Context, cli *http.Client, plcURL, did string)
 
 func ResolveService(ctx context.Context, cli *http.Client, plcURL, did string) (string, error) {
 	if cli == nil {
-		cli = util.RobustHTTPClient()
+		cli = httpclient.Robust()
 	}
 
 	diddoc, err := FetchDidDoc(ctx, cli, plcURL, did)

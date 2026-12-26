@@ -16,18 +16,16 @@ import (
 	"github.com/haileyok/cocoon/models"
 	"github.com/ipfs/go-cid"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
 )
 
 // kakunaTestDatabase is the test server's SQLite file.
 func kakunaTestDatabase(t *testing.T, s *Server) KakunaDatabase {
 	t.Helper()
-	d, ok := s.db.Client().Dialector.(*sqlite.Dialector)
-	if !ok {
-		t.Fatal("the test server is not on SQLite")
+	var database struct{ File string }
+	if err := s.db.Client().Raw("PRAGMA database_list").Scan(&database).Error; err != nil || database.File == "" {
+		t.Fatalf("the test server's database file: %q %v", database.File, err)
 	}
-	name, _, _ := strings.Cut(d.DSN, "?")
-	return KakunaDatabase{Type: "sqlite", Name: name}
+	return KakunaDatabase{Type: "sqlite", Name: database.File}
 }
 
 // A kakuna PDS exported in the reference's shape and imported back keeps its accounts, repos, blobs, passwords and
@@ -55,12 +53,10 @@ func TestKakunaReferenceExportAndImport(t *testing.T) {
 	prefs := []byte(`{"preferences":[{"$type":"app.bsky.actor.defs#adultContentPref","enabled":true}]}`)
 	appHash, _ := kakunaHashAppPassword(alice.Did, "abcd-efgh-ijkl-mnop")
 	for _, row := range []any{
-		&models.KakunaAppPassword{Did: alice.Did, Name: "phone", PasswordScrypt: appHash, CreatedAt: time.Now(), Privileged: true},
-		&models.KakunaRecordTakedown{Did: alice.Did, Nsid: "app.bsky.feed.post", Rkey: "two", TakedownRef: "spam"},
-		&models.InviteCode{Code: "invite-one", Did: alice.Did, RemainingUseCount: 1},
-		&models.KakunaInviteCode{Code: "invite-one", AvailableUses: 2, CreatedBy: "admin", CreatedAt: time.Now()},
-		&models.KakunaInviteCodeUse{Code: "invite-one", UsedBy: bob.Did, UsedAt: time.Now()},
-		&models.KakunaAccountDeactivation{Did: bob.Did, DeactivatedAt: time.Now()},
+		&models.AppPassword{Did: alice.Did, Name: "phone", PasswordHash: appHash, Tag: kakunaScryptAppPasswordTag, CreatedAt: time.Now(), Privileged: true},
+		&models.Takedown{Did: alice.Did, Subject: "app.bsky.feed.post/two", Ref: "spam", CreatedAt: time.Now()},
+		&models.InviteCode{Code: "invite-one", Did: alice.Did, RemainingUseCount: 1, CreatedBy: "admin", CreatedAt: "2026-01-02T03:04:05.000Z"},
+		&models.InviteCodeUse{Code: "invite-one", UsedBy: bob.Did, UsedAt: "2026-01-03T03:04:05.000Z"},
 		&models.Space{Did: alice.Did, Uri: spaceURI, Authority: alice.Did, Type: "com.example.group", CreatedAt: "2026-12-01T00:00:00.000Z"},
 		&models.SpacePolicy{Did: alice.Did, Uri: spaceURI, PolicyJson: `{"read":"members"}`},
 		&models.MemberspaceMember{Did: alice.Did, Space: spaceURI, MemberDid: bob.Did, Read: true},
@@ -76,7 +72,8 @@ func TestKakunaReferenceExportAndImport(t *testing.T) {
 	if err := s.db.Client().Exec("UPDATE repos SET preferences = ? WHERE did = ?", prefs, alice.Did).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.Client().Exec("UPDATE repos SET deactivated = ? WHERE did = ?", true, bob.Did).Error; err != nil {
+	deactivatedAt := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	if err := s.db.Client().Exec("UPDATE repos SET deactivated = ?, deactivated_at = ? WHERE did = ?", true, deactivatedAt, bob.Did).Error; err != nil {
 		t.Fatal(err)
 	}
 	before := kakunaGetRepo(t, s, alice.Did)
@@ -150,8 +147,8 @@ func TestKakunaReferenceExportAndImport(t *testing.T) {
 		t.Fatalf("preferences: %s", a2.Repo.Preferences)
 	}
 	b2, _ := s2.getRepoActorByDid(ctx, bob.Did)
-	if !b2.Repo.Deactivated {
-		t.Fatal("bob is no longer deactivated")
+	if !b2.Repo.Deactivated || b2.Repo.DeactivatedAt == nil || !b2.Repo.DeactivatedAt.Equal(deactivatedAt) {
+		t.Fatalf("bob's deactivation: %v %v", b2.Repo.Deactivated, b2.Repo.DeactivatedAt)
 	}
 
 	// The password works through the reference's hash, and then has a bcrypt hash again.
@@ -165,23 +162,21 @@ func TestKakunaReferenceExportAndImport(t *testing.T) {
 	if a2.Repo.Password == kakunaImportedPassword || bcrypt.CompareHashAndPassword([]byte(a2.Repo.Password), []byte(alice.Password)) != nil {
 		t.Fatal("the password was not stored as a bcrypt hash")
 	}
-	if ap := s2.kakunaVerifyAppPassword(ctx, &a2.Repo, "abcd-efgh-ijkl-mnop"); ap == nil || !ap.Privileged {
-		t.Fatalf("the app password: %+v", ap)
+	if ap, err := s2.findAppPassword(ctx, "", alice.Did, "abcd-efgh-ijkl-mnop"); err != nil || ap == nil || !ap.Privileged {
+		t.Fatalf("the app password: %+v %v", ap, err)
 	}
 
-	var takedowns []models.KakunaRecordTakedown
+	var takedowns []models.Takedown
 	g.Find(&takedowns)
-	if len(takedowns) != 1 || takedowns[0].Rkey != "two" || takedowns[0].TakedownRef != "spam" {
+	if len(takedowns) != 1 || takedowns[0].Subject != "app.bsky.feed.post/two" || takedowns[0].Ref != "spam" {
 		t.Fatalf("record takedowns: %+v", takedowns)
 	}
 	var code models.InviteCode
-	var codeMade models.KakunaInviteCode
-	var uses []models.KakunaInviteCodeUse
+	var uses []models.InviteCodeUse
 	g.First(&code, "code = ?", "invite-one")
-	g.First(&codeMade, "code = ?", "invite-one")
 	g.Find(&uses)
-	if code.RemainingUseCount != 1 || code.Did != alice.Did || codeMade.AvailableUses != 2 || len(uses) != 1 || uses[0].UsedBy != bob.Did {
-		t.Fatalf("invite: %+v %+v %+v", code, codeMade, uses)
+	if code.RemainingUseCount != 1 || code.Did != alice.Did || code.CreatedAt != "2026-01-02T03:04:05.000Z" || len(uses) != 1 || uses[0].UsedBy != bob.Did || uses[0].UsedAt != "2026-01-03T03:04:05.000Z" {
+		t.Fatalf("invite: %+v %+v", code, uses)
 	}
 	var oplog []models.SpaceRecordOplog
 	var members []models.MemberspaceMember
@@ -205,10 +200,10 @@ func TestKakunaReferenceExportAndImport(t *testing.T) {
 	}
 
 	var blob models.Blob
-	if err := g.First(&blob, "did = ?", alice.Did).Error; err != nil || blob.Size != int64(len(payload)) {
+	if err := g.First(&blob, "did = ?", alice.Did).Error; err != nil || blob.Size == nil || *blob.Size != int64(len(payload)) {
 		t.Fatalf("blob: %+v %v", blob, err)
 	}
-	if c, _ := cid.Cast(blob.Cid); c != blobCID {
+	if c, _ := cid.Cast(blob.Cid); c.String() != blobCID.String() {
 		t.Fatalf("blob cid %s", c)
 	}
 }

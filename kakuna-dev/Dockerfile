@@ -14,6 +14,8 @@ RUN cd "$(go env GOROOT)/src/time" && \
 WORKDIR /dockerbuild
 ADD . .
 
+# SQLite syncs files with fdatasync, as in Cocoon's Dockerfile. See db.Fdatasync.
+ENV CGO_CFLAGS="-g -O2 -DHAVE_FDATASYNC=1"
 RUN GIT_VERSION=$(git describe --tags --always || echo "dev-local") && \
     go build -mod=readonly -ldflags "-X main.Version=$GIT_VERSION" -o cocoon ./cmd/cocoon
 

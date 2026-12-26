@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/haileyok/cocoon/internal/xrpc"
+	"github.com/haileyok/cocoon/models"
+	"github.com/labstack/echo/v4"
 )
 
 // The mail webhook hands every email the PDS would send to the host app, which sends it in its own name.
@@ -128,7 +131,7 @@ func (s *Server) kakunaPostMail(ev kakunaMailEvent) (handled bool, err error) {
 	ev.Hostname = s.config.Hostname
 	email := ev.To
 	var did string
-	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE LOWER(email) = LOWER(?) LIMIT 1", nil, email).Scan(&did).Error; err == nil {
+	if err := s.db.Raw(ctx, "SELECT did FROM repos WHERE email = ? LIMIT 1", nil, normalizeEmail(email)).Scan(&did).Error; err == nil {
 		ev.Did = did
 	}
 
@@ -174,4 +177,18 @@ func kakunaSignedPost(ctx context.Context, client *http.Client, url string, secr
 		return fmt.Errorf("answered %d", res.StatusCode)
 	}
 	return nil
+}
+
+// kakunaAdminMail sends an operator's message (com.atproto.admin.sendEmail) through the webhook when one is configured.
+// handled is false when there is no webhook, and Cocoon mails it.
+func (s *Server) kakunaAdminMail(acct *models.RepoActor, subject, content string) (handled bool, err error) {
+	return s.kakunaPostMail(kakunaMailEvent{Type: kakunaMailAdminMessage, To: acct.Email, Handle: acct.Actor.Handle, Subject: subject, Content: content})
+}
+
+// kakunaAdminMailSent answers sendEmail after the webhook took the message.
+func kakunaAdminMailSent(e echo.Context, err error) error {
+	if err != nil {
+		return xrpc.InternalError(e, fmt.Errorf("posting the message to the mail webhook: %w", err))
+	}
+	return e.JSON(http.StatusOK, map[string]bool{"sent": true})
 }

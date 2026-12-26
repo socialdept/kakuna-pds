@@ -27,6 +27,9 @@ var kakunaExport = &cli.Command{
 		&cli.BoolFlag{Name: "dry-run", Usage: "only print what the export would write and leave out"},
 	},
 	Action: func(cmd *cli.Context) error {
+		if err := kakunaCheckDatabase(cmd); err != nil {
+			return err
+		}
 		if cmd.String("out") == "" && !cmd.Bool("dry-run") {
 			return errors.New("name the data directory to write with --out")
 		}
@@ -64,6 +67,9 @@ var kakunaImport = &cli.Command{
 		&cli.StringFlag{Name: "password", Usage: "the password of an encrypted backup", EnvVars: []string{"KAKUNA_BACKUP_PASSWORD"}},
 	},
 	Action: func(cmd *cli.Context) error {
+		if err := kakunaCheckDatabase(cmd); err != nil {
+			return err
+		}
 		logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 		from := cmd.String("from")
 		info, err := os.Stat(from)
@@ -92,6 +98,9 @@ var kakunaBackup = &cli.Command{
 		&cli.StringFlag{Name: "password", Usage: "encrypt the zip with this password", EnvVars: []string{"KAKUNA_BACKUP_PASSWORD"}},
 	},
 	Action: func(cmd *cli.Context) error {
+		if err := kakunaCheckDatabase(cmd); err != nil {
+			return err
+		}
 		settings := map[string]string{
 			"COCOON_ROTATION_KEY_PATH": cmd.String("rotation-key-path"),
 			"COCOON_JWK_PATH":          cmd.String("jwk-path"),

@@ -18,7 +18,6 @@ import (
 	"github.com/haileyok/cocoon/oauth/constants"
 	"github.com/haileyok/cocoon/oauth/provider"
 	"github.com/labstack/echo/v4"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -149,7 +148,7 @@ func (s *Server) kakunaAPISignIn(r *kakunaAPIRequest) (any, error) {
 		return nil, err
 	}
 	if err := s.kakunaComparePassword(ctx, repo.Repo.Did, repo.Password, in.Password); err != nil {
-		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		if errors.Is(err, errKakunaWrongPassword) {
 			return nil, errKakunaInvalidCredentials
 		}
 		return nil, err
@@ -448,7 +447,7 @@ func (s *Server) kakunaSetAuthorized(ctx context.Context, req *provider.OauthAut
 		if scope != req.Parameters.Scope {
 			params := req.Parameters
 			params.Scope = scope
-			if err := tx.Model(&provider.OauthAuthorizationRequest{}).Where("request_id = ?", req.RequestId).Update("parameters", params).Error; err != nil {
+			if err := tx.Exec("UPDATE oauth_authorization_requests SET parameters = ? WHERE request_id = ? AND sub IS NULL AND code IS NULL", params, req.RequestId).Error; err != nil {
 				return err
 			}
 		}
@@ -535,8 +534,8 @@ func (s *Server) kakunaRedirectHop(req *provider.OauthAuthorizationRequest, resu
 	q.Set("redirect_mode", kakunaRedirectMode(req))
 	q.Set("redirect_uri", req.Parameters.RedirectURI)
 	q.Set("iss", "https://"+s.config.Hostname)
-	if req.Parameters.State != "" {
-		q.Set("state", req.Parameters.State)
+	if req.Parameters.State != nil && *req.Parameters.State != "" {
+		q.Set("state", *req.Parameters.State)
 	}
 	for k, v := range result {
 		q[k] = v

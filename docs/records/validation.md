@@ -32,3 +32,20 @@ record's `validationStatus`.
 
 A host app with its own collections can write them without `validate`, and they are stored as `unknown`. Writing them
 with `validate: true` fails until their lexicons are part of a kakuna build.
+
+## Lexicons fetched from the network
+
+OAuth permission sets and Spaces types are the only lexicons the PDS fetches. It fetches identity documents and lexicon
+records directly, without `HTTP_PROXY` and the other proxy settings. Outside development mode, a fetch needs HTTPS, a
+DNS hostname and port 443, private addresses are refused even when DNS returns them or a redirect leads there, and
+identity-document redirects are not followed. Each request has ten seconds, and a document larger than 512 KiB is
+refused, as in the reference PDS. One lookup has thirty seconds, and all of one sign-in request a minute.
+
+A lexicon record has to come from `com.atproto.sync.getRecord` with a signed commit and a proof that the record is in
+it. The signature is checked against the authority's signing key, along with the record's content and NSID. A valid
+proof shows the record was published. It can still be an older version of the record.
+
+The permission sets and Spaces types that tokens were issued with are kept in the `lexicons` table, at most 1,000 and
+16 MB. As in the reference PDS, the last good one is used while a lookup fails, also when the lexicon was deleted, and
+it is looked up again after five minutes. To withdraw a permission set, publish one with no permissions under the
+same name.

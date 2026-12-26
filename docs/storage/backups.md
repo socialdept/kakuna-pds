@@ -1,7 +1,9 @@
 # Backups and restore
 
 Backups are Cocoon's hourly S3 backups, turned on with `COCOON_S3_BACKUPS_ENABLED` and the `COCOON_S3_*` settings as
-[Configuration](../getting-started/configuration.md#cocoons-settings) lists. They cover SQLite and PostgreSQL.
+[Configuration](../getting-started/configuration.md#cocoons-settings) lists. They run on SQLite only. On PostgreSQL
+the server skips them and logs that it does, so schedule [`cocoon backup`](#backing-up-to-a-file) or
+[a download](#downloading-a-backup), which write the same zip for both databases.
 
 ## What a backup holds
 
@@ -17,8 +19,19 @@ The rotation key controls every did:plc the PDS created, so a backup without it 
 file that cannot be read is left out and logged.
 
 The zip is built in a `kakuna-backup-*` folder in the state directory (`KAKUNA_STATE_DIR`, or the database's folder)
-and streamed to S3, and a run that starts while the last one is still going is skipped. The folder needs room for
-one copy of the database. A folder left by a killed process is removed at the next start.
+and streamed to S3. The folder needs room for one copy of the database, and the database's folder needs room for what
+is written meanwhile, since the write-ahead log grows during the copy. See
+[The write-ahead log](sqlite.md#the-write-ahead-log). A folder left by a killed process is removed at the next start.
+
+One backup runs at a time, an hour after the start of the last one. A backup that took more than half an hour is
+followed by a break at least as long as it took, so long backups come less often. Some minutes before each one, the
+database file is read into memory, see [Reading the file into memory](sqlite.md#reading-the-file-into-memory). An
+upload that makes no progress for an hour is stopped.
+
+A zip larger than 5 GB, the most S3 takes in one request, is uploaded in parts. That needs `s3:PutObject`, as a
+smaller one does. Grant `s3:AbortMultipartUpload` on `kakuna-backup-*` as well, so the parts of a failed upload can be
+removed. When the process is killed during such an upload, its parts stay in the bucket, in no list of objects but
+billed as one. A lifecycle rule that aborts incomplete multipart uploads after two days removes them.
 
 The image carries `pg_dump` for PostgreSQL 14 to 19 and dumps with the server's own version. An older `pg_dump`
 refuses to dump a newer server, and a newer one writes settings an older server rejects on restore. A server version
