@@ -8,6 +8,7 @@ on:
 
 jobs:
   test:
+    if: github.repository == 'haileyok/cocoon' # kakuna: kakuna-go-test.yml runs the tests in shards
     runs-on: ubuntu-latest
     services:
       postgres:

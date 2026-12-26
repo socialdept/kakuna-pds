@@ -29,7 +29,8 @@ it. These rules keep the fork small enough to carry.
    needs from Cocoon's into `docs/`. The fork's own material lives in new
    files: this one, `CLAUDE.md`, `.ditto.yml`, the operator docs under `docs/`, and how kakuna is built and deployed:
    `kakuna.Dockerfile`, `compose.yaml`, `compose.postgres.yaml`, `kakuna.Caddyfile`, the image workflow
-   `.github/workflows/kakuna-image.yml` (Cocoon's `docker-image.yml` runs only in Cocoon's repo), the lexicon check
+   `.github/workflows/kakuna-image.yml` (Cocoon's `docker-image.yml` runs only in Cocoon's repo), the tests split across
+   jobs in `.github/workflows/kakuna-go-test.yml` (Cocoon's `go-test.yml` runs only in Cocoon's repo), the lexicon check
    `.github/workflows/kakuna-lexicons.yml` and the Tangled mirror `.github/workflows/kakuna-tangled-mirror.yml`, plus
    its lexicons in
    `lexicons-src` and the JSON it emits into `lexicons/garden`. The starter kit's pages live in their own repo,

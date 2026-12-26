@@ -1,0 +1,115 @@
+name: kakuna tests
+
+# kakuna runs Cocoon's tests from go-test.yml split across jobs. The server package takes about 45 minutes with the race
+# detector in one job, so its tests are dealt round robin to five jobs, and every other package and the compat module
+# run in a job of their own. The tests job passes when all of them do, and is the check a pull request needs.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+env:
+  CGO_ENABLED: "1"
+  COCOON_TEST_POSTGRES_URL: postgres://cocoon:cocoon-test@localhost:5432/cocoon_test?sslmode=disable
+
+jobs:
+  server:
+    name: server (${{ matrix.shard }}/5)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: cocoon
+          POSTGRES_PASSWORD: cocoon-test
+          POSTGRES_DB: cocoon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cocoon -d cocoon_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test
+        # Listing with -race builds the test binary the run below reuses. Fuzz targets and examples are listed too, so
+        # their seed corpora and output checks still run.
+        run: |
+          names=$(go test -race -list '.*' ./server/ | grep -E '^(Test|Fuzz|Example)' | sort | awk -v k=5 -v i=${{ matrix.shard }} 'NR % k == i % k')
+          echo "$(printf '%s\n' "$names" | wc -l) tests in this shard"
+          go test -race -timeout 40m -run "^($(printf '%s\n' "$names" | paste -sd '|' -))\$" ./server/
+
+  rest:
+    name: other packages
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: cocoon
+          POSTGRES_PASSWORD: cocoon-test
+          POSTGRES_DB: cocoon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cocoon -d cocoon_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            compat/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race -timeout 30m $(go list ./... | grep -v '/server$')
+
+      - name: Check binary dependencies
+        # The same check as go-test.yml: the cocoon module's non-test packages must not link indigo or the
+        # go-ipfs/ipld/cbor-gen stack.
+        run: |
+          deps=$(go list -deps ./...)
+          if printf '%s\n' "$deps" | grep -E 'indigo|ipfs|ipld|cbor-gen|go-cid|multiformats/go-multihash|polydawn/refmt|whyrusleeping/'; then
+            echo "forbidden dependency linked into the cocoon module" >&2
+            exit 1
+          fi
+
+      - name: Vet compat module
+        working-directory: compat
+        run: go vet ./...
+
+      - name: Test compat module
+        working-directory: compat
+        run: go test -race -timeout 30m ./...
+
+  tests:
+    needs: [server, rest]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        run: |
+          echo "server: ${{ needs.server.result }}, other packages: ${{ needs.rest.result }}"
+          test "${{ needs.server.result }}" = success && test "${{ needs.rest.result }}" = success
