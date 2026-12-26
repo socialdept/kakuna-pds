@@ -42,6 +42,8 @@ There are no retries, since the person can ask for a new code.
 
 `did` is left out when no account has that address.
 
+`expires_at` is when the code stops working: 15 minutes after it is sent, or 10 for `two_factor`.
+
 ## Duplicates
 
 `id` is a UUID unique to each email, also sent as the `Kakuna-Id` header. A request with an `id` the host app has

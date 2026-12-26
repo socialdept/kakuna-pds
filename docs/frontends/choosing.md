@@ -67,7 +67,7 @@ the folder is replaced. kakuna follows the symlink again on every reload.
 # /frontends is mounted into the container, and KAKUNA_FRONTEND=/frontends/current
 cp -r dist /frontends/3f9a2c
 ln -sfn 3f9a2c /frontends/current.new && mv -T /frontends/current.new /frontends/current
-docker kill --signal HUP kakuna
+docker kill --signal HUP kakuna-pds
 ```
 
 Renaming a new link over the old one changes it in one step, so a page load never finds the link missing. The signal

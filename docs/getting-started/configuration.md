@@ -8,7 +8,7 @@ while the PDS runs. See [Live settings](../running/live-settings.md).
 | --- | --- |
 | `KAKUNA_ROTATION_KEY_HEX`, `KAKUNA_JWK` | The rotation key as hex and the JWK as JSON, in place of the key files. See [Keys as settings](../storage/keys.md#keys-as-settings). |
 | `KAKUNA_BACKUP_PASSWORD` | Encrypts each S3 backup with this password (AES-256). Unset, backups are not encrypted. See [Backups and restore](../storage/backups.md). |
-| `KAKUNA_STATE_DIR` | Where the PDS keeps `nonce.secret` and `last-backup.txt`. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See [Keys and state files](../storage/keys.md). |
+| `KAKUNA_STATE_DIR` | Where the PDS keeps `last-backup.txt` and builds backup zips. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See [Keys and state files](../storage/keys.md). |
 | `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See [Startup and shutdown](../running/startup-and-shutdown.md). |
 | `KAKUNA_MOD_SERVICE_URL` | The moderation service (Ozone) the PDS trusts, like the reference's `PDS_MOD_SERVICE_URL`. Needs `KAKUNA_MOD_SERVICE_DID`. See [Moderation](../services/moderation.md). |
 | `KAKUNA_MOD_SERVICE_DID` | The moderation service's DID. Its tokens can call the moderator admin methods, and `tools.ozone.*` calls go to it. |
@@ -59,13 +59,15 @@ paths and the database for the container. See [Installation](installation.md).
 | `COCOON_S3_BACKUPS_ENABLED` | Hourly backups to S3. See [Backups and restore](../storage/backups.md). |
 | `COCOON_S3_BLOBSTORE_ENABLED` | Stores blobs in S3 in place of the database. |
 | `COCOON_S3_REGION`, `COCOON_S3_BUCKET`, `COCOON_S3_ENDPOINT`, `COCOON_S3_ACCESS_KEY`, `COCOON_S3_SECRET_KEY` | The S3 bucket and its credentials. |
-| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there, and the CDN keeps serving a file after kakuna stops. See [Blobs](../records/blobs.md#downloads). |
+| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there, and the CDN can keep serving a file after kakuna stops serving it. See [Blobs](../records/blobs.md#downloads). |
 | `COCOON_SESSION_COOKIE_KEY` | The name of the session cookie. Defaults to `session`. |
 | `COCOON_SESSION_HS256` | Signs new session tokens with HS256, as the reference PDS does. Off by default. See [Session tokens](#session-tokens). |
 | `COCOON_YUBICO_CLIENT_ID`, `COCOON_YUBICO_API_KEY` | Yubico API credentials, so a YubiKey can be added by touching it. |
 | `COCOON_AGENT_PRINCIPALS`, `COCOON_AGENTS_PER_HOUR` | The accounts that may create agent accounts, and how many each may create an hour (120 by default). See [Agents](../agents.md). |
 | `COCOON_SPACES_MIGRATION` | Publishing existing accounts' Spaces keys: `enabled`, the default, `disabled` or `complete`. The other `COCOON_SPACES_MIGRATION_*` settings are in [Spaces](../spaces.md#spaces-migration). |
-| `COCOON_LOG_LEVEL` | `debug`, `info`, the default, `warn` or `error`. `LOG_LEVEL` works too. |
+| `COCOON_SPACE_WRITE_LIMITS` | Limits each account's space writes to 5,000 points an hour and 35,000 a day. Off by default. See [Spaces](../spaces.md). |
+| `COCOON_LOG_LEVEL` | `debug`, `info`, the default, `warn` or `error`. `LOG_LEVEL` works too, and `DEBUG=true` sets `debug`. |
+| `COCOON_BLOCKSTORE_VARIANT` | Where repository blocks are kept. `sqlite`, the default, is the only value, and it works with PostgreSQL too. Any other value stops the PDS at startup. |
 
 ## Default services
 

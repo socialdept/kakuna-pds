@@ -28,16 +28,21 @@ serves Go's pprof profiler, so keep it on loopback or a private network. See
 | --- | --- |
 | `kakuna_backup_last_success_timestamp_seconds` | When the last S3 backup finished, as a Unix time, or 0 when there has been none. |
 | `kakuna_backup_failures_total` | Backups that failed to build or upload. |
-| `kakuna_relays_connected` | Relays connected, by host. |
-| `kakuna_relay_sends` | Events sent to each relay. |
-| `kakuna_repo_operations` | Repo operations. |
+| `kakuna_relays_connected` | Open `subscribeRepos` connections. |
+| `kakuna_relay_sends` | Frames sent to `subscribeRepos` connections, by `kind`. |
+| `kakuna_relay_request_crawl_total` | `requestCrawl` calls to each relay in `COCOON_RELAYS`, by `relay` and `result`. |
+| `kakuna_repo_operations` | Repo operations, by `kind`. |
+| `kakuna_outbound_requests_total`, `kakuna_outbound_request_duration_seconds` | Requests the PDS makes to other services, by `service`, `host` and `result`. Each retry and redirect counts. |
+| `kakuna_account_webhook_dropped_total` | Account webhook deliveries dropped after failing for a day. See [Account webhook](../services/account-webhook.md). |
 | `kakuna_unix_socket_no_client_ip_total` | Requests on a Unix socket with no client address, by `reason`. See [Over a Unix socket](../services/rate-limits.md#over-a-unix-socket). |
 
-The backup metrics are only served while hourly S3 backups run, so a PDS on PostgreSQL does not have them.
+The backup metrics are served while hourly S3 backups are turned on, on SQLite and PostgreSQL. A backup download that
+fails to build also counts in `kakuna_backup_failures_total`.
 
 Every HTTP request is counted and timed under the `kakuna_` prefix, such as `kakuna_requests_total` and
 `kakuna_request_duration_seconds`. The Go runtime and process metrics (`go_*`, `process_*`) are served too. Before kakuna 0.1.2, Cocoon's metrics and the
-request metrics used the `cocoon_` prefix.
+request metrics used the `cocoon_` prefix. Two firehose counters still do: `cocoon_events_enqueued_for_broadcast_total`
+and `cocoon_events_broadcast_total`.
 
 ## What to watch
 

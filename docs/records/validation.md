@@ -16,8 +16,10 @@ published on the network for a collection outside the set is not used.
 | `site.standard` | Publications, documents, subscriptions, recommendations and themes |
 | `social.grain` | Photos, galleries, gallery items and favorites |
 | `place.stream` | Livestreams, chat profiles and pinned chat records |
+| `com.atproto` | Lexicon schemas, label records, space policies and memberspace members |
+| `com.germnetwork` | `com.germnetwork.declaration` |
 
-The full list is the `"type": "record"` files under `server/kakuna_lexicons`.
+The full list is the `"type": "record"` files under `lexicons/`.
 
 ## The validate flag
 

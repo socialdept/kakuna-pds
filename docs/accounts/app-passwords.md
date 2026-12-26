@@ -33,6 +33,7 @@ password, with these differences:
   - `com.atproto.identity.signPlcOperation`
   - `com.atproto.identity.requestPlcOperationSignature`
   - `com.atproto.server.updateEmail`
+  - Cocoon's `at.hailey.cocoon.createAgent`, which the reference does not have
   - Every `com.atproto.space.*` and `com.atproto.memberspace.*` method except `listWriters`, `authorizeSpaceSync`,
     `notifyRepoUpdate` and `notifyCredentialsRevoked`
 - `app.bsky.actor.getPreferences` leaves out `personalDetailsPref`, and `putPreferences` refuses it with

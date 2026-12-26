@@ -1,6 +1,6 @@
 # Repository imports
 
-`com.atproto.repo.importRepo` accepts CAR files of up to 100 MB and stores one at a time. Other imports wait for
+`com.atproto.repo.importRepo` accepts CAR files of up to 100 MiB and stores one at a time. Other imports wait for
 their turn, and several for one account replace one another in the order they arrived. If a record is written after an
 import has begun to arrive, the import is answered 409 `InvalidSwap` and changes nothing.
 
@@ -19,4 +19,5 @@ the old repository had already lost blocks.
 If the server stops after the new repository is in place, the next start only removes what is left of the old one.
 Until then `getRepo` and `getBlocks` wait, and every other method works.
 
-The `unfinished_imports` table lists the accounts in either state.
+The `unfinished_imports` table lists the accounts in either state. It should be empty before an older version is
+started on the database, since that version would serve a mix of both repositories.

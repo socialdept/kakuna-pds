@@ -5,10 +5,10 @@ These settings and notes apply to SQLite, the default database. PostgreSQL has i
 ## Durability
 
 SQLite runs with `synchronous=NORMAL` by default, as the reference PDS does. A power loss or an OS crash can then lose
-the newest writes, but never corrupts the database. On ext4 and XFS (Linux 5.12 or newer) the disk stores them about a
-second later and nobody waits for that, so a crash can cost about the last second, or two to three seconds under
-constant full load. On other file systems, including btrfs, ZFS and FUSE mounts, the system stores them after about half
-a minute, ZFS after 5 to 10 seconds, and writes may have to wait for it.
+the newest writes, but never corrupts the database. On ext4 (Linux 5.4 or newer) and XFS (Linux 5.12 or newer) the disk
+stores them about a second later and nobody waits for that, so a crash can cost about the last second, or two to three
+seconds under constant full load. On other file systems, including btrfs, ZFS and FUSE mounts, the system stores them
+after about half a minute, ZFS after 5 to 10 seconds, and writes may have to wait for it.
 
 `COCOON_SQLITE_SYNCHRONOUS_FULL=true` syncs the disk on every commit, like the reference's
 `PDS_SQLITE_SYNCHRONOUS_FULL`. Writers then wait now and then while the write-ahead log is copied into the database, for

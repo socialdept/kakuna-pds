@@ -14,7 +14,13 @@ also go to a file when many arrive at once.
 ## Records that point at blobs
 
 A record can only point at blobs its own account uploaded and that are not taken down. A write with a record that
-points at any other blob is refused with 400 `BlobNotFound`, and nothing in the write is stored.
+points at any other blob is refused with 400 `BlobNotFound`, and nothing in the write is stored. While no record uses
+an upload yet, the record has to give the type and size the upload stored, or the write is refused with 400
+`InvalidMimeType` or `InvalidSize`, as in the reference PDS.
+
+A blob the record's previous version already pointed at is not checked again, so an edit that carries over a profile's
+avatar still works when the account no longer stores that blob. Each such blob is counted in
+`kakuna_blob_verify_carried_over_missing_total`.
 
 Blobs that no record points at are deleted later. See [Disk space](../storage/disk-space.md).
 
