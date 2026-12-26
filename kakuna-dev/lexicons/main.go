@@ -4,7 +4,7 @@
 // each one, checks it hashes to that CID, and writes it, along with server/kakuna_lexicons.lock.json, which records the
 // reference tag and every lexicon's source and CID.
 //
-//	go run ./kakuna-dev/lexicons --ref @atproto/pds@0.6.0   write the set for that reference
+//	go run ./kakuna-dev/lexicons --ref @atproto/pds@0.7.1   write the set for that reference
 //	go run ./kakuna-dev/lexicons --check                    fetch the set for the locked reference and compare
 //	go run ./kakuna-dev/lexicons --check --published        also list published lexicons that changed since
 //
@@ -55,7 +55,7 @@ type lock struct {
 var client = &http.Client{Timeout: 30 * time.Second}
 
 func main() {
-	ref := flag.String("ref", "", "the reference's git tag, such as @atproto/pds@0.6.0. Defaults to the one in the lock file")
+	ref := flag.String("ref", "", "the reference's git tag, such as @atproto/pds@0.7.1. Defaults to the one in the lock file")
 	check := flag.Bool("check", false, "compare the committed set with a fresh fetch instead of writing it")
 	pub := flag.Bool("published", false, "also list the lexicons whose published record changed since the reference pinned it")
 	flag.Parse()

@@ -69,5 +69,5 @@ The docs are grouped by area, and each group has an index of its own:
 - **[Services](services/README.md)**: [Moderation](services/moderation.md), [Rate limits](services/rate-limits.md),
   [Mail webhook](services/mail-webhook.md)
 - **[Matching the reference PDS](compatibility.md)**: The fixes to Cocoon's answers that clients may notice.
-- **[Spaces](spaces.md)**: permissioned data, matching the reference PDS 0.6.0.
+- **[Spaces](spaces.md)**: permissioned data, matching the reference PDS 0.7.1.
 - **[Agents](agents.md)**: Cocoon's agent accounts, which act for a principal account.

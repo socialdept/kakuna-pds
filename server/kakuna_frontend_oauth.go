@@ -29,6 +29,7 @@ func (s *Server) kakunaFrontendRoutes() {
 	s.kakunaAPIRoute(http.MethodPost, "/sign-in", true, s.kakunaAPISignIn)
 	s.kakunaAPIRoute(http.MethodPost, "/sign-out", true, s.kakunaAPISignOut)
 	s.kakunaAPIRoute(http.MethodGet, "/device-sessions", false, s.kakunaAPIDeviceSessions)
+	s.kakunaAPIRoute(http.MethodPost, "/consent-terms", false, s.kakunaAPIConsentTerms)
 	s.kakunaAPIRoute(http.MethodPost, "/consent", false, s.kakunaAPIConsent)
 	s.kakunaAPIRoute(http.MethodPost, "/reject", true, s.kakunaAPIReject)
 	s.echo.GET("/oauth/authorize/redirect", s.kakunaAuthorizeRedirect)
@@ -351,6 +352,8 @@ func (s *Server) kakunaAPIDeviceSessions(r *kakunaAPIRequest) (any, error) {
 type kakunaConsentInput struct {
 	Did   string  `json:"did"`
 	Scope *string `json:"scope"`
+	// AcceptedTerms are the ids of the terms the person ticked. The reference PDS lists no terms, so none are kept.
+	AcceptedTerms []string `json:"acceptedTerms"`
 }
 
 func (in *kakunaConsentInput) check() error {
@@ -374,6 +377,39 @@ func (s *Server) kakunaLoadAuthorizeRequest(r *kakunaAPIRequest) (*provider.Oaut
 		return nil, kakunaInvalidRequest("Unknown request_uri")
 	}
 	return &req, nil
+}
+
+// kakunaAPIConsentTerms lists the terms an account must agree to before it authorizes the request. The reference PDS
+// sets no getAuthorizationTerms hook, so the list is empty, after the same checks.
+func (s *Server) kakunaAPIConsentTerms(r *kakunaAPIRequest) (any, error) {
+	var in kakunaDIDInput
+	if err := r.decode(&in); err != nil {
+		return nil, err
+	}
+	req, err := s.kakunaLoadAuthorizeRequest(r)
+	if err != nil {
+		return nil, err
+	}
+	denied := ""
+	switch {
+	case req.Sub != nil || req.Code != nil:
+		denied = "This request was already authorized"
+	case time.Now().After(req.ExpiresAt):
+		denied = "This request has expired"
+	case req.DeviceId != nil && *req.DeviceId != "" && *req.DeviceId != r.device.ID:
+		denied = "This request was initiated from another device"
+	}
+	if denied != "" {
+		// The reference deletes a request it refuses here, as on consent.
+		if err := s.db.Exec(r.e.Request().Context(), "DELETE FROM oauth_authorization_requests WHERE request_id = ?", nil, req.RequestId).Error; err != nil {
+			s.logger.Error("deleting a refused authorization request", "error", err)
+		}
+		return nil, kakunaAPIFail(http.StatusBadRequest, "access_denied", denied)
+	}
+	if _, err := r.authenticate(in.Did); err != nil {
+		return nil, err
+	}
+	return map[string]any{"terms": []any{}}, nil
 }
 
 func (s *Server) kakunaAPIConsent(r *kakunaAPIRequest) (any, error) {

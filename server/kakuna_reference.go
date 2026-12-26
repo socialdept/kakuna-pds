@@ -15,10 +15,10 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// The reference PDS version the export writes and the import reads: 0.6.0, published as
-// ghcr.io/bluesky-social/pds:0.4.600. The SQL files are its account, sequencer and actor store databases as its own
-// migrations leave them, dumped from that image.
-const kakunaReferenceVersion = "0.6.0 (ghcr.io/bluesky-social/pds:0.4.600)"
+// The reference PDS version the export writes and the import reads: 0.7.1, published as
+// ghcr.io/bluesky-social/pds:0.4.7001. The SQL files are its account, sequencer and actor store databases as its own
+// migrations leave them. Its migrations are the same as 0.6.0's (pds:0.4.600), so data directories of both are read.
+const kakunaReferenceVersion = "0.7.1 (ghcr.io/bluesky-social/pds:0.4.7001)"
 
 //go:embed kakuna_reference/*.sql
 var kakunaReferenceSchemas embed.FS

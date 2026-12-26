@@ -93,7 +93,7 @@ And per page:
 | `error-page` | `__errorStatus`, `__errorData` (`error`, `error_description`) |
 | `cookie-error-page` | `__continueUrl` |
 
-The shapes are the reference's, from `@atproto/oauth-provider-api` 0.12.2.
+The shapes are the reference's, from `@atproto/oauth-provider-api` 0.12.5.
 
 `spaces` holds the declaration of each space type the requested scopes name, by NSID, and `spaceHandles` the verified
 handle of each space authority DID, so the consent screen can describe `space:` grants. `promptMode` is the request's
@@ -104,12 +104,15 @@ account the login hint names.
 
 The pages call `/@atproto/oauth-provider/~api/<endpoint>` with JSON, as in `@atproto/oauth-provider-api`:
 
-- sign-in and consent: `sign-in`, `sign-out`, `device-sessions`, `consent`, `reject`
+- sign-in and consent: `sign-in`, `sign-out`, `device-sessions`, `consent-terms`, `consent`, `reject`
 - accounts: `sign-up`, `verify-handle-availability`, `reset-password-request`, `reset-password-confirm`
 - account management: `update-email-request`, `update-email-confirm`, `verify-email-request`, `verify-email-confirm`,
   `enable-email-otp`, `disable-email-otp`, `update-handle`, `deactivate-account`, `reactivate-account`,
   `delete-account-request`, `delete-account-confirm`, `account-sessions`, `oauth-sessions`,
   `revoke-account-session`, `revoke-oauth-session`
+
+`consent-terms` lists the terms an account must agree to before it authorizes an app. The reference PDS lists none, so
+kakuna answers `{"terms": []}`, and `consent` takes the ticked ones in `acceptedTerms`.
 
 Each call is checked as the reference checks it. A `fetch` from the page passes without extra work, except the CSRF
 token:

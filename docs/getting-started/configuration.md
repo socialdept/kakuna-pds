@@ -109,7 +109,7 @@ old. Anyone who has not used theirs by then has to sign in again.
 ## Branding the reference pages
 
 With `KAKUNA_FRONTEND=reference`, the sign-in, consent and account pages are the reference PDS's own
-(`@atproto/oauth-provider-ui` 0.11.3, the version in `ghcr.io/bluesky-social/pds:0.4.600`). They read the reference's
+(`@atproto/oauth-provider-ui` 0.11.7, the version in `ghcr.io/bluesky-social/pds:0.4.7001`). They read the reference's
 branding settings, so a host that brands a reference PDS brands kakuna with the same values. Every other frontend
 reads the same settings.
 

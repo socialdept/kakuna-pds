@@ -448,3 +448,36 @@ func TestKakunaAPISignInTakenDown(t *testing.T) {
 		t.Fatalf("a taken-down account: %d %v", code, out)
 	}
 }
+
+// The consent screen of @atproto/oauth-provider-ui 0.11.4 and later loads the terms to agree to, and sends the ticked
+// ones back with the consent. The reference PDS lists none.
+func TestKakunaAPIConsentTerms(t *testing.T) {
+	s, acct := kakunaAPITestServer(t)
+	insertAuthRequest(t, s, "req-terms")
+	insertAuthRequest(t, s, "req-expired", func(r *provider.OauthAuthorizationRequest) { r.ExpiresAt = time.Now().Add(-time.Minute) })
+	b := newKakunaBrowser(t, s)
+	b.referer = kakunaAuthorizeReferer("req-terms")
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did}); code != 401 && code != 400 {
+		t.Fatalf("terms without a session: %d %v", code, out)
+	}
+	b.signIn(acct, true)
+	code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did})
+	if terms, ok := out["terms"].([]any); code != 200 || !ok || len(terms) != 0 {
+		t.Fatalf("terms: %d %v", code, out)
+	}
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did, "extra": 1}); code != 400 {
+		t.Fatalf("an unknown field should be refused: %d %v", code, out)
+	}
+	b.referer = "https://" + testHostname + "/account"
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did}); code != 400 || out["error"] != "invalid_request" {
+		t.Fatalf("terms outside an OAuth request: %d %v", code, out)
+	}
+	b.referer = kakunaAuthorizeReferer("req-expired")
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did}); code != 400 || out["error"] != "access_denied" {
+		t.Fatalf("terms of an expired request: %d %v", code, out)
+	}
+	b.referer = kakunaAuthorizeReferer("req-terms")
+	if code, out := b.call("POST", "/consent", map[string]any{"did": acct.Did, "acceptedTerms": []string{}}); code != 200 || !strings.Contains(out["url"].(string), "code=") {
+		t.Fatalf("consent with acceptedTerms: %d %v", code, out)
+	}
+}

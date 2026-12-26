@@ -19,7 +19,7 @@ import (
 )
 
 // The JSON API the reference PDS's account and OAuth pages call, under /@atproto/oauth-provider/~api. kakuna answers
-// it the way @atproto/oauth-provider 0.28.0 does (the version in ghcr.io/bluesky-social/pds:0.4.600), so the
+// it the way @atproto/oauth-provider 0.30.0 does (the version in ghcr.io/bluesky-social/pds:0.4.7001), so the
 // reference's UI, and anything written against it, runs on kakuna.
 //
 // Every call is checked the same way before its handler runs: it must be a same-origin fetch from one of the pages

@@ -22,7 +22,7 @@ import (
 // The reference PDS's own account and OAuth pages, served by kakuna when KAKUNA_FRONTEND is reference. The pages are
 // @atproto/oauth-provider-ui's built files, which the image fetches from npm (kakuna.Dockerfile). This file reads their
 // manifest, builds the branding from the reference's PDS_* settings, and writes the HTML shell the way
-// @atproto/oauth-provider 0.28.0 does: one div, the hydration data in an inline script, and the page's module scripts,
+// @atproto/oauth-provider 0.30.0 does: one div, the hydration data in an inline script, and the page's module scripts,
 // under a strict content security policy. kakuna_frontend_pages.go answers the pages themselves.
 
 const (

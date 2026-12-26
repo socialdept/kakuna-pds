@@ -1,8 +1,9 @@
 # Moving to and from the reference PDS
 
 kakuna reads and writes the reference PDS's data directory, so a whole PDS can move between the two with its accounts,
-repos, blobs, passwords and moderation state. Both commands work with version 0.6.0 of the reference
-(`ghcr.io/bluesky-social/pds:0.4.600`). A data directory written by another version is refused.
+repos, blobs, passwords and moderation state. Both commands work with version 0.7.1 of the reference
+(`ghcr.io/bluesky-social/pds:0.4.7001`). Version 0.6.0 (`pds:0.4.600`) writes the same databases, so its data
+directories are read too. A data directory written by another version is refused.
 
 | Command | What it does |
 | --- | --- |
