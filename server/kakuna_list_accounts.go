@@ -92,12 +92,12 @@ func (s *Server) kakunaAdminListAccounts(e echo.Context) error {
 
 	accounts := make([]kakunaListedAccount, 0, len(rows))
 	for _, r := range rows {
-		a := kakunaListedAccount{Did: r.Did, Handle: "handle.invalid", Email: r.Email, CreatedAt: r.CreatedAt.UTC().Format(httpclient.ISO8601)}
+		a := kakunaListedAccount{Did: r.Did, Handle: "handle.invalid", Email: r.Email, CreatedAt: httpclient.FormatISO8601(r.CreatedAt)}
 		if r.Handle != nil && *r.Handle != "" {
 			a.Handle = *r.Handle
 		}
 		if r.EmailConfirmedAt != nil {
-			t := r.EmailConfirmedAt.UTC().Format(httpclient.ISO8601)
+			t := httpclient.FormatISO8601(*r.EmailConfirmedAt)
 			a.EmailConfirmedAt = &t
 		}
 		if r.TakedownRef != nil {
@@ -115,7 +115,7 @@ func (s *Server) kakunaAdminListAccounts(e echo.Context) error {
 			a.Status = "active"
 		}
 		if r.Deactivated && r.DeactivatedAt != nil {
-			t := r.DeactivatedAt.UTC().Format(httpclient.ISO8601)
+			t := httpclient.FormatISO8601(*r.DeactivatedAt)
 			a.DeactivatedAt = &t
 		}
 		accounts = append(accounts, a)
