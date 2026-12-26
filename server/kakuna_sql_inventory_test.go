@@ -135,6 +135,10 @@ func kakunaInventoryCases() []inventoryCase {
 			authorizing(iv, b)
 			return map[string]any{"did": a.did, "scope": "atproto"}
 		}),
+		api("", "POST", "/consent-terms", true, 200, func(iv *inventory, b *kakunaBrowser, a *actor) any {
+			authorizing(iv, b)
+			return map[string]any{"did": a.did}
+		}),
 		api("", "POST", "/reject", true, 200, func(iv *inventory, b *kakunaBrowser, _ *actor) any {
 			authorizing(iv, b)
 			return map[string]any{}
@@ -282,6 +286,7 @@ var kakunaSQLBudgets = map[string]sqlBudget{
 	"POST /@atproto/oauth-provider/~api/sign-up":                    {stmts: 32, locks: 8, loops: 0},
 	"POST /@atproto/oauth-provider/~api/verify-handle-availability": {stmts: 2, locks: 0, loops: 0},
 	"POST /@atproto/oauth-provider/~api/consent":                    {stmts: 12, locks: 2, loops: 0},
+	"POST /@atproto/oauth-provider/~api/consent-terms":              {stmts: 4, locks: 0, loops: 0},
 	"POST /@atproto/oauth-provider/~api/reject":                     {stmts: 4, locks: 2, loops: 0},
 	"POST /@atproto/oauth-provider/~api/update-handle":              {stmts: 12, locks: 1, loops: 0},
 	"POST /@atproto/oauth-provider/~api/verify-email-request":       {stmts: 6, locks: 1, loops: 0},
@@ -312,7 +317,7 @@ var kakunaSQLBudgets = map[string]sqlBudget{
 	"GET /xrpc/garden.kakuna.admin.getSettings":                     {stmts: 0, locks: 0, loops: 0},
 	"POST /xrpc/garden.kakuna.admin.updateSettings":                 {stmts: 0, locks: 0, loops: 0},
 	"POST /xrpc/garden.kakuna.admin.addInviteCodes":                 {stmts: 3, locks: 1, loops: 0},
-	"GET /xrpc/garden.kakuna.admin.getBackup":                       {stmts: 1, locks: 0, loops: 0},
+	"GET /xrpc/garden.kakuna.admin.getBackup":                       {stmts: 2, locks: 0, loops: 0}, // Cocoon's preload before a backup looks up the database file
 }
 
 // kakunaSQLBudgetRaises are Cocoon's routes that kakuna's hooks make cost more, with the reason for each.
