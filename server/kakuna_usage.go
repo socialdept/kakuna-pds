@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/httpclient"
 	"github.com/haileyok/cocoon/models"
+	"github.com/jcalabro/atmos"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -138,7 +138,7 @@ func (s *Server) kakunaAdminGetAccountActivity(e echo.Context) error {
 	logger := s.logger.With("name", "kakunaAdminGetAccountActivity")
 
 	did := e.QueryParam("did")
-	if _, err := syntax.ParseDID(did); err != nil {
+	if _, err := atmos.ParseDID(did); err != nil {
 		return kakunaUsageInvalid(e, "did must be a DID")
 	}
 	limit := 5

@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/xrpc"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/provider"
+	"github.com/jcalabro/atmos"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
@@ -206,7 +206,7 @@ func kakunaCheckNewPassword(password string) error {
 }
 
 func kakunaCheckHandle(handle string) (string, error) {
-	h, err := syntax.ParseHandle(handle)
+	h, err := atmos.ParseHandle(handle)
 	if err != nil {
 		return "", errors.New("Invalid handle")
 	}

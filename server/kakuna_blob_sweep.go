@@ -7,10 +7,11 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/cidutil"
 	"github.com/haileyok/cocoon/internal/db"
 	"github.com/haileyok/cocoon/models"
-	"github.com/ipfs/go-cid"
+	"github.com/jcalabro/atmos"
+	"github.com/jcalabro/atmos/cbor"
 )
 
 // Cocoon leaves three kinds of blob data behind: the bytes of a deleted account's blobs (its blobs rows go, its
@@ -109,7 +110,7 @@ func (s *Server) kakunaSweepUnusedBlobs(ctx context.Context, now time.Time) (int
 	}
 	byDid := map[string][]models.Blob{}
 	for _, b := range rows {
-		tid, err := syntax.ParseTID(b.CreatedAt)
+		tid, err := atmos.ParseTID(b.CreatedAt)
 		if err != nil || now.Sub(tid.Time()) < kakunaUnusedBlobGrace {
 			continue
 		}
@@ -141,7 +142,7 @@ func (s *Server) kakunaDeleteUnusedBlobs(ctx context.Context, did string, blobs 
 			return nil
 		}
 		for _, b := range blobs {
-			c, err := cid.Cast(b.Cid)
+			c, err := cidutil.Cast(b.Cid)
 			if err != nil {
 				continue
 			}
@@ -219,24 +220,24 @@ func (s *Server) kakunaSweepS3(ctx context.Context, conf *S3Config, now time.Tim
 }
 
 // kakunaParseS3BlobKey reads blobs/{did}/{cid}, or blobs/{did}/{cid}/{name}, the older layout getS3Blob still reads.
-func kakunaParseS3BlobKey(key string) (string, cid.Cid, bool) {
+func kakunaParseS3BlobKey(key string) (string, cbor.CID, bool) {
 	parts := strings.Split(strings.TrimPrefix(key, "blobs/"), "/")
 	if len(parts) < 2 || len(parts) > 3 {
-		return "", cid.Undef, false
+		return "", cbor.CID{}, false
 	}
-	if _, err := syntax.ParseDID(parts[0]); err != nil {
-		return "", cid.Undef, false
+	if _, err := atmos.ParseDID(parts[0]); err != nil {
+		return "", cbor.CID{}, false
 	}
-	c, err := cid.Decode(parts[1])
+	c, err := cidutil.Decode(parts[1])
 	if err != nil {
-		return "", cid.Undef, false
+		return "", cbor.CID{}, false
 	}
 	return parts[0], c, true
 }
 
 // kakunaDeleteS3Orphan deletes the object when no blobs row names it, under the account's write lock, which an upload
 // holds from writing the object to writing its row.
-func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.Client, bucket, key, did string, c cid.Cid) (bool, error) {
+func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.Client, bucket, key, did string, c cbor.CID) (bool, error) {
 	unlock := s.lockRepoWrite(did)
 	defer unlock()
 	var n int64

@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atcrypto"
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/identity"
+	"github.com/jcalabro/atmos"
+	atcrypto "github.com/jcalabro/atmos/crypto"
 	"github.com/labstack/echo/v4"
 )
 
@@ -247,7 +247,7 @@ func (s *Server) kakunaGetPreferences(e echo.Context) error {
 		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Moderator requests cannot be proxied to other app views"})
 	}
 	did := e.QueryParam("did")
-	if _, err := syntax.ParseDID(did); err != nil {
+	if _, err := atmos.ParseDID(did); err != nil {
 		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Invalid or missing did parameter"})
 	}
 	repo, err := s.getRepoActorByDid(e.Request().Context(), did)

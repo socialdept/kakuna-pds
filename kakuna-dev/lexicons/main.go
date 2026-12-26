@@ -31,9 +31,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
-	"github.com/ipfs/go-cid"
-	"github.com/multiformats/go-multihash"
+	"github.com/haileyok/cocoon/internal/lexdata"
+	"github.com/jcalabro/atmos/cbor"
 )
 
 const (
@@ -183,7 +182,7 @@ func fetchLexicon(ctx context.Context, ref, nsid string, r resolution) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	doc, err := atdata.UnmarshalJSON(b)
+	doc, err := lexdata.ParseJSON(b)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
@@ -212,15 +211,11 @@ func MatchesCID(doc map[string]any, want string) (bool, error) {
 		if typed {
 			rec["$type"] = "com.atproto.lexicon.schema"
 		}
-		b, err := atdata.MarshalCBOR(rec)
+		b, err := lexdata.EncodeCBOR(rec)
 		if err != nil {
 			return false, err
 		}
-		c, err := cid.NewPrefixV1(cid.DagCBOR, multihash.SHA2_256).Sum(b)
-		if err != nil {
-			return false, err
-		}
-		if c.String() == want {
+		if cbor.ComputeCID(cbor.CodecDagCBOR, b).String() == want {
 			return true, nil
 		}
 	}
@@ -289,7 +284,7 @@ func fetchRecord(ctx context.Context, uri string) (map[string]any, error) {
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil, err
 	}
-	return atdata.UnmarshalJSON(out.Value)
+	return lexdata.ParseJSON(out.Value)
 }
 
 var (

@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atcrypto"
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/cidutil"
 	"github.com/haileyok/cocoon/internal/db"
 	"github.com/haileyok/cocoon/internal/password"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/space"
-	"github.com/ipfs/go-cid"
+	"github.com/jcalabro/atmos"
+	atcrypto "github.com/jcalabro/atmos/crypto"
 	"gorm.io/gorm"
 )
 
@@ -233,19 +233,19 @@ func (im *kakunaImporter) importAccount(a kakunaRefAccount) error {
 	if err != nil {
 		return fmt.Errorf("reading the signing key: %w", err)
 	}
-	if _, err := atcrypto.ParsePrivateBytesK256(signingKey); err != nil {
+	if _, err := atcrypto.ParsePrivateK256(signingKey); err != nil {
 		return fmt.Errorf("the signing key: %w", err)
 	}
 	var kemKey []byte
 	if b, err := os.ReadFile(filepath.Join(actorDir, "kem_key")); err == nil {
-		if _, err := atcrypto.ParsePrivateBytesP256(b); err != nil {
+		if _, err := atcrypto.ParsePrivateP256(b); err != nil {
 			return fmt.Errorf("the KEM key: %w", err)
 		}
 		kemKey = b
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	root, err := cid.Decode(a.rootCid)
+	root, err := cidutil.Decode(a.rootCid)
 	if err != nil {
 		return fmt.Errorf("repo root: %w", err)
 	}
@@ -444,7 +444,7 @@ func (im *kakunaImporter) repoData(did string, store *sql.DB) error {
 			rows.Close()
 			return err
 		}
-		parsed, err := cid.Decode(c)
+		parsed, err := cidutil.Decode(c)
 		if err != nil {
 			rows.Close()
 			return fmt.Errorf("block %s: %w", c, err)
@@ -484,7 +484,7 @@ func (im *kakunaImporter) repoData(did string, store *sql.DB) error {
 		}
 		// Cocoon keeps a TID from its clock as a record's creation time, so the reference's indexedAt becomes one.
 		t, _ := kakunaParseRefTime(indexedAt)
-		records = append(records, models.Record{Did: did, CreatedAt: syntax.NewTIDFromTime(t, 0).String(), Nsid: collection, Rkey: rkey, Cid: c, Value: value})
+		records = append(records, models.Record{Did: did, CreatedAt: atmos.NewTIDFromTime(t, 0).String(), Nsid: collection, Rkey: rkey, Cid: c, Value: value})
 		if takedown.Valid {
 			takedowns = append(takedowns, models.Takedown{Did: did, Subject: collection + "/" + rkey, Ref: takedown.String, CreatedAt: time.Now()})
 		}
@@ -535,7 +535,7 @@ func (im *kakunaImporter) blobs(did string, store *sql.DB) error {
 	}
 
 	for _, b := range blobs {
-		c, err := cid.Decode(b.cid)
+		c, err := cidutil.Decode(b.cid)
 		if err != nil {
 			return fmt.Errorf("blob %s: %w", b.cid, err)
 		}
@@ -547,7 +547,7 @@ func (im *kakunaImporter) blobs(did string, store *sql.DB) error {
 		t, _ := kakunaParseRefTime(b.createdAt)
 		mime, size := b.mime, int64(len(data))
 		blob := models.Blob{Did: did, Cid: c.Bytes(), RefCount: b.refs, Storage: "sqlite", MimeType: &mime, Size: &size,
-			CreatedAt: syntax.NewTIDFromTime(t, 0).String()}
+			CreatedAt: atmos.NewTIDFromTime(t, 0).String()}
 		if err := im.g.Create(&blob).Error; err != nil {
 			return err
 		}
@@ -778,29 +778,21 @@ func (im *kakunaImporter) reservedKeys() error {
 	}
 	now := time.Now()
 	err := read("reserved_keys", func(name string, key []byte) error {
-		k, err := atcrypto.ParsePrivateBytesK256(key)
+		k, err := atcrypto.ParsePrivateK256(key)
 		if err != nil {
 			return err
 		}
-		pub, err := k.PublicKey()
-		if err != nil {
-			return err
-		}
-		return im.g.Create(&models.ReservedKey{KeyDid: pub.DIDKey(), Did: forDid(name), PrivateKey: key, CreatedAt: now}).Error
+		return im.g.Create(&models.ReservedKey{KeyDid: k.PublicKey().DIDKey(), Did: forDid(name), PrivateKey: key, CreatedAt: now}).Error
 	})
 	if err != nil {
 		return err
 	}
 	return read("reserved_kem_keys", func(name string, key []byte) error {
-		k, err := atcrypto.ParsePrivateBytesP256(key)
+		k, err := atcrypto.ParsePrivateP256(key)
 		if err != nil {
 			return err
 		}
-		pub, err := k.PublicKey()
-		if err != nil {
-			return err
-		}
-		return im.g.Create(&models.ReservedKemKey{KeyDid: pub.DIDKey(), Did: forDid(name), PrivateKey: key, CreatedAt: now}).Error
+		return im.g.Create(&models.ReservedKemKey{KeyDid: k.PublicKey().DIDKey(), Did: forDid(name), PrivateKey: key, CreatedAt: now}).Error
 	})
 }
 

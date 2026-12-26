@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/lexdata"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/constants"
 	"github.com/haileyok/cocoon/oauth/provider"
+	"github.com/jcalabro/atmos"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
@@ -75,13 +75,13 @@ func (s *Server) kakunaProfileNameAndPicture(ctx context.Context, did string) (s
 	if err := s.db.Raw(ctx, "SELECT * FROM records WHERE did = ? AND nsid = ? AND rkey = ?", nil, did, "app.bsky.actor.profile", "self").Scan(&rec).Error; err != nil || len(rec.Value) == 0 {
 		return "", ""
 	}
-	val, err := atdata.UnmarshalCBOR(rec.Value)
+	val, err := lexdata.DecodeStoredRecord(rec.Value)
 	if err != nil {
 		return "", ""
 	}
 	name, _ := val["displayName"].(string)
 	var picture string
-	if blob, ok := val["avatar"].(atdata.Blob); ok {
+	if blob, ok := val["avatar"].(lexdata.Blob); ok {
 		q := url.Values{"did": {did}, "cid": {blob.Ref.String()}}
 		picture = "https://" + s.config.Hostname + "/xrpc/com.atproto.sync.getBlob?" + q.Encode()
 	}
@@ -296,7 +296,7 @@ type kakunaDIDInput struct {
 }
 
 func (in *kakunaDIDInput) check() error {
-	if _, err := syntax.ParseDID(in.Did); err != nil {
+	if _, err := atmos.ParseDID(in.Did); err != nil {
 		return errors.New("did is not a DID")
 	}
 	return nil

@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/bluesky-social/indigo/util"
+	"github.com/haileyok/cocoon/internal/httpclient"
 	"github.com/labstack/echo/v4"
 )
 
@@ -92,12 +92,12 @@ func (s *Server) kakunaAdminListAccounts(e echo.Context) error {
 
 	accounts := make([]kakunaListedAccount, 0, len(rows))
 	for _, r := range rows {
-		a := kakunaListedAccount{Did: r.Did, Handle: "handle.invalid", Email: r.Email, CreatedAt: r.CreatedAt.UTC().Format(util.ISO8601)}
+		a := kakunaListedAccount{Did: r.Did, Handle: "handle.invalid", Email: r.Email, CreatedAt: r.CreatedAt.UTC().Format(httpclient.ISO8601)}
 		if r.Handle != nil && *r.Handle != "" {
 			a.Handle = *r.Handle
 		}
 		if r.EmailConfirmedAt != nil {
-			t := r.EmailConfirmedAt.UTC().Format(util.ISO8601)
+			t := r.EmailConfirmedAt.UTC().Format(httpclient.ISO8601)
 			a.EmailConfirmedAt = &t
 		}
 		if r.TakedownRef != nil {
@@ -115,7 +115,7 @@ func (s *Server) kakunaAdminListAccounts(e echo.Context) error {
 			a.Status = "active"
 		}
 		if r.Deactivated && r.DeactivatedAt != nil {
-			t := r.DeactivatedAt.UTC().Format(util.ISO8601)
+			t := r.DeactivatedAt.UTC().Format(httpclient.ISO8601)
 			a.DeactivatedAt = &t
 		}
 		accounts = append(accounts, a)

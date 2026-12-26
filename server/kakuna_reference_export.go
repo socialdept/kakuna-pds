@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/haileyok/cocoon/internal/cidutil"
+	"github.com/haileyok/cocoon/internal/lexdata"
 	"github.com/haileyok/cocoon/models"
-	"github.com/ipfs/go-cid"
+	"github.com/jcalabro/atmos/cbor"
 	"gorm.io/gorm"
 )
 
@@ -191,7 +191,7 @@ func (e *kakunaExporter) account_(r *models.RepoActor) error {
 	if !pending {
 		kemState = "published"
 	}
-	root, err := cid.Cast(r.Repo.Root)
+	root, err := cidutil.Cast(r.Repo.Root)
 	if err != nil {
 		return fmt.Errorf("repo root: %w", err)
 	}
@@ -273,7 +273,7 @@ func (e *kakunaExporter) account_(r *models.RepoActor) error {
 
 // store writes the account's actor folder: the key files and store.sqlite with its blocks, records, blobs,
 // preferences and spaces.
-func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
+func (e *kakunaExporter) store(r *models.RepoActor, root cbor.CID) error {
 	did := r.Repo.Did
 	dir := kakunaActorDir(e.x.Out, did)
 	var st *sql.DB
@@ -324,7 +324,7 @@ func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
 			rows.Close()
 			return err
 		}
-		c, err := cid.Cast(b.Cid)
+		c, err := cidutil.Cast(b.Cid)
 		if err != nil {
 			rows.Close()
 			return fmt.Errorf("block cid: %w", err)
@@ -368,11 +368,11 @@ func (e *kakunaExporter) store(r *models.RepoActor, root cid.Cid) error {
 			uri, rec.Cid, rec.Nsid, rec.Rkey, revs[rec.Cid], kakunaRefTime(indexed), takedown); err != nil {
 			return err
 		}
-		value, err := atdata.UnmarshalCBOR(rec.Value)
+		value, err := lexdata.DecodeStoredRecord(rec.Value)
 		if err != nil {
 			continue // a record the reference could not have parsed either keeps no links
 		}
-		for _, b := range atdata.ExtractBlobs(value) {
+		for _, b := range lexdata.ExtractBlobs(value) {
 			c := b.Ref.String()
 			referenced[c] = true
 			if err := exec(`INSERT OR IGNORE INTO record_blob (blobCid, recordUri) VALUES (?, ?)`, c, uri); err != nil {
@@ -410,7 +410,7 @@ func (e *kakunaExporter) storeBlobs(did string, referenced map[string]bool, take
 	}
 	seen := map[string]bool{}
 	for _, b := range blobs {
-		c, err := cid.Cast(b.Cid)
+		c, err := cidutil.Cast(b.Cid)
 		if err != nil {
 			return fmt.Errorf("blob cid: %w", err)
 		}
@@ -463,7 +463,7 @@ func (e *kakunaExporter) storeBlobs(did string, referenced map[string]bool, take
 }
 
 // blobBytes reads a blob. A taken-down blob on S3 is read from its takedown's key, where Cocoon moved it.
-func (e *kakunaExporter) blobBytes(did string, b models.Blob, c cid.Cid, takedownKey string) ([]byte, error) {
+func (e *kakunaExporter) blobBytes(did string, b models.Blob, c cbor.CID, takedownKey string) ([]byte, error) {
 	if b.Storage == "s3" {
 		if e.blobs == nil {
 			return nil, errors.New("the blob is in S3, and the S3 blobstore is not set up")

@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	atcrypto "github.com/bluesky-social/indigo/atproto/atcrypto"
 	"github.com/haileyok/cocoon/internal/helpers"
+	atcrypto "github.com/jcalabro/atmos/crypto"
 )
 
 // Keys as settings. A host that keeps secrets in the environment can give the PLC rotation key and the OAuth JWK as
@@ -46,7 +46,7 @@ func kakunaKey(getenv func(string) string, setting, path string) ([]byte, error)
 		if err != nil {
 			return nil, fmt.Errorf("%s is not hex: %w", setting, err)
 		}
-		if _, err := atcrypto.ParsePrivateBytesK256(b); err != nil {
+		if _, err := atcrypto.ParsePrivateK256(b); err != nil {
 			return nil, fmt.Errorf("%s does not hold a secp256k1 private key: %w", setting, err)
 		}
 		return b, nil

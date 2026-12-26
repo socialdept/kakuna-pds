@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/bluesky-social/indigo/api/atproto"
-	"github.com/bluesky-social/indigo/xrpc"
+	"github.com/haileyok/cocoon/internal/outbound"
+	"github.com/haileyok/cocoon/internal/xrpcclient"
 	"github.com/labstack/echo/v4"
 )
 
@@ -370,8 +370,8 @@ func (s *Server) kakunaAdminUpdateSettings(e echo.Context) error {
 	// A relay added while running is asked to crawl now, as startup asks the ones it starts with.
 	for _, relay := range ch.newRelays {
 		go func(relay string) {
-			cli := xrpc.Client{Host: relay}
-			if err := atproto.SyncRequestCrawl(context.Background(), &cli, &atproto.SyncRequestCrawl_Input{Hostname: hostname}); err != nil {
+			cli := outbound.WrapClient(&http.Client{Timeout: requestCrawlTimeout}, outbound.ServiceRelay, outbound.TrustHosts(relay))
+			if err := xrpcclient.Procedure(context.Background(), cli, relay, "com.atproto.sync.requestCrawl", map[string]string{"hostname": hostname}, nil); err != nil {
 				s.logger.Error("error requesting crawl from a new relay", "relay", relay, "err", err)
 			}
 		}(relay)
