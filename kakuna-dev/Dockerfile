@@ -24,7 +24,7 @@ RUN GIT_VERSION=$(git describe --tags --always || echo "dev-local") && \
 FROM golang:1.27.5-bookworm AS reference-ui
 
 ARG REFERENCE_UI_VERSION=0.11.7
-ARG REFERENCE_UI_INTEGRITY=sha512-dg9NOvQYvB7u/LsSwEu1xpRnp2dYAOaRPPzJLpJg6+vKcfrXHuD8YxzcOFh+5tkj6yGvo2xCcuOg1TyOVgs0xA==
+ARG REFERENCE_UI_INTEGRITY=sha512-lGvv1nJGh/drpsRuRnMExE9WwTT5eGMmronmgooC8HZ2pVyfdsCh5oYeqLrjNxmNmjy/JkG8SkRJ3Ii/HNpYcQ==
 RUN curl -fsSL -o /tmp/ui.tgz "https://registry.npmjs.org/@atproto/oauth-provider-ui/-/oauth-provider-ui-${REFERENCE_UI_VERSION}.tgz" && \
     echo "$(echo "${REFERENCE_UI_INTEGRITY#sha512-}" | base64 -d | od -An -v -tx1 | tr -d ' \n')  /tmp/ui.tgz" | sha512sum -c - && \
     mkdir -p /tmp/ui /out && tar -xzf /tmp/ui.tgz -C /tmp/ui && \
