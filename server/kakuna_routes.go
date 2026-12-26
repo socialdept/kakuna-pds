@@ -5,7 +5,7 @@ package server
 func (s *Server) kakunaRoutes() {
 	s.kakunaModeration()
 	s.echo.GET("/", s.kakunaRoot)
-	lastBackupFile = kakunaStateFile(s.dbName, "last-backup.txt")
+	kakunaSetLastBackupFile(kakunaStateFile(s.dbName, "last-backup.txt"))
 	s.kakunaBackupStatus() // sets the backup metric from the last run
 	if s.dbType != "postgres" {
 		s.kakunaRemoveBackupLeftovers()

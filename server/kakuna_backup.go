@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	cocoondb "github.com/haileyok/cocoon/internal/db"
@@ -287,4 +288,18 @@ func (s *Server) kakunaRemoveBackupLeftovers() {
 			lock.Close()
 		}
 	}
+}
+
+// kakunaBackupStamp is where Cocoon's backup routine records its last success. kakunaRoutes moves it to the data
+// volume. It is atomic because tests start several servers at once.
+var kakunaBackupStamp atomic.Pointer[string]
+
+func kakunaSetLastBackupFile(path string) { kakunaBackupStamp.Store(&path) }
+
+// kakunaLastBackupFile is the file Cocoon's backup routine writes and reads, its lastBackupFile until a server moves it.
+func kakunaLastBackupFile() string {
+	if p := kakunaBackupStamp.Load(); p != nil {
+		return *p
+	}
+	return lastBackupFile
 }

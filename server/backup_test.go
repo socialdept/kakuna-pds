@@ -169,7 +169,7 @@ func TestBackupTimes(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
 				if c.last >= 0 {
-					if err := os.WriteFile(lastBackupFile, []byte(start.Add(-time.Duration(c.last)*time.Minute).Format(time.RFC3339Nano)), 0o644); err != nil {
+					if err := os.WriteFile(kakunaLastBackupFile(), []byte(start.Add(-time.Duration(c.last)*time.Minute).Format(time.RFC3339Nano)), 0o644); err != nil { // kakuna
 						t.Fatal(err)
 					}
 				}

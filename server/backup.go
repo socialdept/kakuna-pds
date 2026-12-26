@@ -84,15 +84,15 @@ func (s *Server) doBackup(ctx context.Context) {
 	metrics.BackupLastSuccess.WithLabelValues().Set(float64(now.Unix()))
 	logger.Info("finished uploading backup to s3", "key", key, "bytes", size, "duration", now.Sub(start).Seconds())
 
-	if err := os.WriteFile(lastBackupFile, []byte(now.Format(time.RFC3339Nano)), 0644); err != nil {
+	if err := os.WriteFile(kakunaLastBackupFile(), []byte(now.Format(time.RFC3339Nano)), 0644); err != nil { // kakuna
 		logger.Error("error recording backup completion", "error", err)
 	}
 }
 
-var lastBackupFile = "last-backup.txt" // kakuna: a variable, kakunaRoutes moves it to the data volume
+const lastBackupFile = "last-backup.txt"
 
 func lastBackup() (time.Time, bool) {
-	stamp, err := os.ReadFile(lastBackupFile)
+	stamp, err := os.ReadFile(kakunaLastBackupFile()) // kakuna
 	if err != nil {
 		return time.Time{}, false
 	}
