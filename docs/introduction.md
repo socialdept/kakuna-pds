@@ -73,3 +73,4 @@ The docs are grouped by area, and each group has an index of its own:
 - **[Matching the reference PDS](compatibility.md)**: The fixes to Cocoon's answers that clients may notice.
 - **[Spaces](spaces.md)**: permissioned data, matching the reference PDS 0.7.1.
 - **[Agents](agents.md)**: Cocoon's agent accounts, which act for a principal account.
+- **[Benchmarks](benchmarks.md)**: kakuna and the reference PDS under the same load, at half a CPU and 1 GB.
