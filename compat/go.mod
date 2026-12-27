@@ -5,7 +5,7 @@ go 1.27.5
 godebug multipathtcp=0
 
 require (
-	github.com/bluesky-social/indigo v0.0.0-20260308004230-c55a189a51a9
+	github.com/bluesky-social/indigo v0.0.0-20260408203037-6ddca0aa02a8
 	github.com/haileyok/cocoon v0.0.0
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/ipfs/go-block-format v0.2.3
