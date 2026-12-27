@@ -1,8 +1,9 @@
 name: kakuna tests
 
-# kakuna runs Cocoon's tests from go-test.yml split across jobs. The server package takes about 45 minutes with the race
-# detector in one job, so its tests are dealt round robin to five jobs, and every other package and the compat module
-# run in a job of their own. The tests job passes when all of them do, and is the check a pull request needs.
+# kakuna runs Cocoon's tests from go-test.yml split across jobs. The server package's tests are spread over eight jobs,
+# balanced by the times in .github/kakuna-test-times.txt, and the other packages, vet and the compat module run in jobs
+# of their own. A pull request that only changes docs skips them. The tests job passes when every job that ran passed,
+# and is the check a pull request needs.
 
 on:
   pull_request:
@@ -10,18 +11,105 @@ on:
     branches:
       - main
 
+# A newer push to a pull request cancels the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CGO_ENABLED: "1"
   COCOON_TEST_POSTGRES_URL: postgres://cocoon:cocoon-test@localhost:5432/cocoon_test?sslmode=disable
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+    steps:
+      - id: diff
+        # Markdown and docs/ are read by no test, so a pull request that changes nothing else skips the Go jobs. A
+        # push to main, or a diff that can't be listed, runs them.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          go=true
+          if [ -n "$PR" ] && files=$(gh pr diff "$PR" --name-only -R "$GITHUB_REPOSITORY") && [ -n "$files" ]; then
+            printf '%s\n' "$files" | grep -qvE '(\.md$|^docs/)' || go=false
+          fi
+          echo "go=$go" | tee -a "$GITHUB_OUTPUT"
+
   server:
-    name: server (${{ matrix.shard }}/5)
+    name: server (${{ matrix.shard }}/8)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: cocoon
+          POSTGRES_PASSWORD: cocoon-test
+          POSTGRES_DB: cocoon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cocoon -d cocoon_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Pick this job's tests
+        # Listing with -race builds the test binary the run below reuses. Fuzz targets and examples are listed too, so
+        # their seed corpora and output checks still run. The slowest tests are placed first, each in the job with the
+        # least time so far. A test missing from the times file counts as 5 seconds.
+        run: |
+          go test -race -list '.*' ./server/ | grep -E '^(Test|Fuzz|Example)' | sort > names.txt
+          awk 'FILENAME == ARGV[1] { t[$1] = $2; next } { print (($1 in t) ? t[$1] : 5), $1 }' .github/kakuna-test-times.txt names.txt |
+            sort -k1,1gr -k2,2 |
+            awk -v k=8 -v i=${{ matrix.shard }} '{ b = 1; for (s = 2; s <= k; s++) if (load[s] < load[b]) b = s; load[b] += $1; if (b == i) print $2 }' > shard.txt
+          echo "$(wc -l < shard.txt) tests in this job"
+
+      - name: Test
+        # The run is recorded as JSON for the times file. The log shows the package summary and the output of every
+        # test that failed.
+        run: |
+          set +e
+          go test -race -json -timeout 40m -run "^($(paste -sd '|' shard.txt))\$" ./server/ > test.json
+          status=$?
+          set -e
+          failed=$(jq -r 'select(.Action == "fail" and .Test != null) | .Test' test.json)
+          jq -j --arg failed "$failed" '($failed | split("\n")) as $f
+            | select(.Action == "build-output" or (.Action == "output" and (.Test == null or (.Test | split("/")[0] | IN($f[])))))
+            | .Output' test.json
+          jq -r 'select((.Action == "pass" or .Action == "fail" or .Action == "skip") and .Test != null and (.Test | contains("/") | not))
+            | "\(.Test) \(.Elapsed)"' test.json > times-${{ matrix.shard }}.txt
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-times-${{ matrix.shard }}
+          path: times-${{ matrix.shard }}.txt
+          if-no-files-found: ignore
+
+  rest:
+    name: other packages
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:15
@@ -45,30 +133,13 @@ jobs:
           cache: true
 
       - name: Test
-        # Listing with -race builds the test binary the run below reuses. Fuzz targets and examples are listed too, so
-        # their seed corpora and output checks still run.
-        run: |
-          names=$(go test -race -list '.*' ./server/ | grep -E '^(Test|Fuzz|Example)' | sort | awk -v k=5 -v i=${{ matrix.shard }} 'NR % k == i % k')
-          echo "$(printf '%s\n' "$names" | wc -l) tests in this shard"
-          go test -race -timeout 40m -run "^($(printf '%s\n' "$names" | paste -sd '|' -))\$" ./server/
+        run: go test -race -timeout 30m $(go list ./... | grep -v '/server$')
 
-  rest:
-    name: other packages
+  vet:
+    name: vet
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_USER: cocoon
-          POSTGRES_PASSWORD: cocoon-test
-          POSTGRES_DB: cocoon_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U cocoon -d cocoon_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -82,9 +153,6 @@ jobs:
 
       - name: Vet
         run: go vet ./...
-
-      - name: Test
-        run: go test -race -timeout 30m $(go list ./... | grep -v '/server$')
 
       - name: Check binary dependencies
         # The same check as go-test.yml: the cocoon module's non-test packages must not link indigo or the
@@ -100,16 +168,50 @@ jobs:
         working-directory: compat
         run: go vet ./...
 
-      - name: Test compat module
+  compat:
+    name: compat module
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: cocoon
+          POSTGRES_PASSWORD: cocoon-test
+          POSTGRES_DB: cocoon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cocoon -d cocoon_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: compat/go.sum
+
+      - name: Test
         working-directory: compat
         run: go test -race -timeout 30m ./...
 
   tests:
-    needs: [server, rest]
+    needs: [changes, server, rest, vet, compat]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
+        # A docs-only pull request skips the Go jobs, and skipped counts as passed only then.
+        env:
+          GO: ${{ needs.changes.outputs.go }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.server.result }} ${{ needs.rest.result }} ${{ needs.vet.result }} ${{ needs.compat.result }}
         run: |
-          echo "server: ${{ needs.server.result }}, other packages: ${{ needs.rest.result }}"
-          test "${{ needs.server.result }}" = success && test "${{ needs.rest.result }}" = success
+          echo "changes, server, other packages, vet, compat: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = success ] || { [ "$r" = skipped ] && [ "$GO" = false ]; } || exit 1
+          done
