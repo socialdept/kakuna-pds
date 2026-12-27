@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/haileyok/cocoon/internal/totp"
-	"github.com/haileyok/cocoon/internal/xrpc"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/provider"
@@ -99,6 +98,10 @@ func (b *kakunaBrowser) headers() map[string]string {
 func (b *kakunaBrowser) call(method, endpoint string, body any) (int, map[string]any) {
 	b.t.Helper()
 	w := b.request(method, kakunaAPIPrefix+endpoint, body, b.headers())
+	// The pages read a body only when its content type is exactly application/json.
+	if ct := w.Header().Get("Content-Type"); w.Code != http.StatusNoContent && ct != "application/json" {
+		b.t.Errorf("%s %s: content type %q", method, endpoint, ct)
+	}
 	var out map[string]any
 	if strings.HasPrefix(strings.TrimSpace(w.Body.String()), "{") {
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
@@ -120,7 +123,6 @@ func (b *kakunaBrowser) signIn(acct *testAccount, remember bool) map[string]any 
 func kakunaAPITestServer(t *testing.T) (*Server, *testAccount) {
 	t.Helper()
 	s, acct := endpointTestServer(t)
-	s.echo.JSONSerializer = xrpc.JSONSerializer{} // as New sets it
 	s.loadTemplates()
 	return s, acct
 }
