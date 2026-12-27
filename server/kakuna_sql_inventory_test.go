@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime"
 	"time"
 
 	"github.com/haileyok/cocoon/internal/totp"
@@ -273,6 +274,9 @@ func init() {
 		"AS bytes FROM blob_parts JOIN blobs":                  "the operator's storage page sums every account's blobs",
 	} {
 		readsWhole[part] = why
+	}
+	if runtime.GOOS == "linux" { // Cocoon's preload runs only on Linux
+		readsWhole["SELECT file FROM pragma_database_list WHERE name = 'main'"] = "Cocoon's preload before a backup finds the database file"
 	}
 }
 
