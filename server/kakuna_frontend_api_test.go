@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/haileyok/cocoon/internal/totp"
+	"github.com/haileyok/cocoon/internal/xrpc"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/provider"
@@ -119,8 +120,26 @@ func (b *kakunaBrowser) signIn(acct *testAccount, remember bool) map[string]any 
 func kakunaAPITestServer(t *testing.T) (*Server, *testAccount) {
 	t.Helper()
 	s, acct := endpointTestServer(t)
+	s.echo.JSONSerializer = xrpc.JSONSerializer{} // as New sets it
 	s.loadTemplates()
 	return s, acct
+}
+
+// The pages read a body only when its content type is exactly application/json, as the reference's do, so a charset
+// after it turns every answer into "Unexpected server response".
+func TestKakunaAPIContentType(t *testing.T) {
+	s, acct := kakunaAPITestServer(t)
+	b := newKakunaBrowser(t, s)
+	in := map[string]any{"locale": "en", "identifier": acct.Handle, "password": "wrong", "remember": false}
+	w := b.request("POST", kakunaAPIPrefix+"/sign-in", in, b.headers())
+	if w.Code == 200 || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("an error: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	in["password"] = acct.Password
+	w = b.request("POST", kakunaAPIPrefix+"/sign-in", in, b.headers())
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("a success: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
 }
 
 func TestKakunaAPIRequestChecks(t *testing.T) {
