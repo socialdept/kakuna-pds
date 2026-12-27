@@ -4,9 +4,7 @@
 	auto_https disable_redirects
 }
 
-# On an address of its own, so nothing answers HTTPS on 127.0.0.1, where the suite's OAuth client gets its redirect.
 pds.conformance.test {
-	bind 127.0.0.2
 	tls internal
-	reverse_proxy 127.0.0.1:8080
+	reverse_proxy kakuna:8080
 }

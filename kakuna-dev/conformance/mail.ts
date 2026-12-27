@@ -6,8 +6,7 @@ const secret = process.env.MAIL_SECRET ?? ''
 const codes: { to: string; code: string; date: number }[] = []
 
 Bun.serve({
-	hostname: '127.0.0.1',
-	port: Number(process.env.MAIL_PORT ?? 2590),
+	port: 2590,
 	async fetch(req) {
 		const url = new URL(req.url)
 		if (req.method === 'POST' && url.pathname === '/mail') {

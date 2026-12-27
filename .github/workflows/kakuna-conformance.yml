@@ -22,12 +22,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Point pds.conformance.test at this machine
-        run: echo "127.0.0.2 pds.conformance.test" | sudo tee -a /etc/hosts
-
       - name: Conformance
         run: kakuna-dev/conformance/conformance.sh "$RUNNER_TEMP/kakuna-frontend"
 
