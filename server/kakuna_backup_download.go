@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/haileyok/cocoon/metrics"
 	"github.com/labstack/echo/v4"
 )
 
@@ -44,7 +45,7 @@ func (s *Server) kakunaAdminGetBackup(e echo.Context) error {
 	lock.Unlock()
 	if err != nil {
 		if ctx.Err() == nil {
-			kakunaBackupFailures.Inc()
+			metrics.BackupFailures.WithLabelValues().Inc()
 			logger.Error("error creating backup archive", "err", err)
 		}
 		return e.JSON(http.StatusInternalServerError, map[string]string{"error": "InternalServerError", "message": "The backup could not be made."})

@@ -1,15 +1,17 @@
 # Backups and restore
 
 Backups are Cocoon's hourly S3 backups, turned on with `COCOON_S3_BACKUPS_ENABLED` and the `COCOON_S3_*` settings as
-[Configuration](../getting-started/configuration.md#cocoons-settings) lists. They cover SQLite and PostgreSQL.
+[Configuration](../getting-started/configuration.md#cocoons-settings) lists. They run on SQLite and on PostgreSQL.
+Cocoon skips PostgreSQL, and kakuna backs it up with `pg_dump`. [`cocoon backup`](#backing-up-to-a-file) and
+[a download](#downloading-a-backup) write the same zip.
 
 ## What a backup holds
 
 Each run uploads `kakuna-backup-<time>.zip`, holding:
 
 - the database: `kakuna.db` for SQLite, copied with `VACUUM INTO`, or `kakuna.dump` for PostgreSQL, made with
-  `pg_dump` in its custom format. Both read the database at one moment, so writes made meanwhile are wholly in or
-  wholly out.
+  `pg_dump` in its custom format. Both read the database at one
+  moment, so writes made meanwhile are wholly in or wholly out.
 - `rotation.key`, read from `COCOON_ROTATION_KEY_PATH`, or `KAKUNA_ROTATION_KEY_HEX` when it is set
 - `jwk.key`, read from `COCOON_JWK_PATH`, or `KAKUNA_JWK` when it is set
 
@@ -17,8 +19,20 @@ The rotation key controls every did:plc the PDS created, so a backup without it 
 file that cannot be read is left out and logged.
 
 The zip is built in a `kakuna-backup-*` folder in the state directory (`KAKUNA_STATE_DIR`, or the database's folder)
-and streamed to S3, and a run that starts while the last one is still going is skipped. The folder needs room for
-one copy of the database. A folder left by a killed process is removed at the next start.
+and streamed to S3. The folder needs room for one copy of the database, and the database's folder needs room for what
+is written meanwhile, since the write-ahead log grows during the copy. See
+[The write-ahead log](sqlite.md#the-write-ahead-log). A folder left by a killed process is removed at the next start.
+
+One backup runs at a time, an hour after the start of the last one. At startup the first one runs at once when the last
+one finished more than an hour ago, or none has. A backup that took more than half an hour is followed by a break at
+least as long as it took, so long backups come less often. Some minutes before each one, the database file is read into
+memory, see [Reading the file into memory](sqlite.md#reading-the-file-into-memory). An upload that makes no progress for
+an hour is stopped.
+
+A zip larger than 5 GB, the most S3 takes in one request, is uploaded in parts. That needs `s3:PutObject`, as a
+smaller one does. Grant `s3:AbortMultipartUpload` on `kakuna-backup-*` as well, so the parts of a failed upload can be
+removed. When the process is killed during such an upload, its parts stay in the bucket, in no list of objects but
+taking up storage like one. A lifecycle rule that aborts incomplete multipart uploads after two days removes them.
 
 The image carries `pg_dump` for PostgreSQL 14 to 19 and dumps with the server's own version. An older `pg_dump`
 refuses to dump a newer server, and a newer one writes settings an older server rejects on restore. A server version
@@ -91,6 +105,7 @@ writes nothing, when:
 - a key path already holds a different key than the backup's. A key that matches is left as it is
 - `KAKUNA_ROTATION_KEY_HEX` or `KAKUNA_JWK` holds a different key than the backup's
 - the database has rows in any table, or, for `kakuna.dump`, any table at all
+- the database was used by a later version that needs something this version does not know
 
 The compose files mount the key files read-only, so the restore writes them to a new folder, `./keys-restored`. The
 old files remain in `./keys` while it runs, since Docker creates an empty directory in place of a mounted key file

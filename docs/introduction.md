@@ -13,6 +13,7 @@ On top of Cocoon, kakuna:
 - deletes blob data left behind by deleted accounts and blobs no record uses
 - versions its own tables, and refuses to start on a database a newer version has upgraded
 - changes some settings while it runs, through two admin methods
+- reports each account's storage and recent writes, lists accounts, and adds invite codes in an operator's own format
 - trusts a moderation service (Ozone) and sends reports to it, with record and blob takedowns
 - has app passwords, with the reference's limits on what a session made with one can do
 - serves the reference PDS's own sign-in, consent and account pages, a starter kit of its own, or any frontend built
@@ -20,7 +21,7 @@ On top of Cocoon, kakuna:
 - refuses the reference's reserved handles
 - has the `com.atproto.admin` account and invite methods
 - applies the reference PDS's rate limits
-- can hand every email to a signed webhook in place of SMTP
+- can hand every email to a signed webhook in place of SMTP, and report account changes to another signed webhook
 - validates records against their lexicons, and refuses records that point at blobs the account does not hold
 - answers with the reference's error names
 
@@ -55,16 +56,21 @@ The docs are grouped by area, and each group has an index of its own:
 - **[Getting started](getting-started/README.md)**: [Installation](getting-started/installation.md),
   [Configuration](getting-started/configuration.md)
 - **[Running a PDS](running/README.md)**: [Startup and shutdown](running/startup-and-shutdown.md),
-  [Monitoring](running/monitoring.md), [Live settings](running/live-settings.md), [Upgrades](running/upgrades.md)
+  [Monitoring](running/monitoring.md), [Live settings](running/live-settings.md), [Usage](running/usage.md),
+  [Upgrades](running/upgrades.md)
 - **[Data](storage/README.md)**: [Backups and restore](storage/backups.md), [Keys and state files](storage/keys.md),
   [Moving between SQLite and PostgreSQL](storage/moving-databases.md),
-  [Moving to and from the reference PDS](storage/reference-pds.md), [Disk space](storage/disk-space.md)
-- **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md)
-- **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md)
+  [Moving to and from the reference PDS](storage/reference-pds.md), [Running on SQLite](storage/sqlite.md),
+  [Disk space](storage/disk-space.md)
+- **[Accounts](accounts/README.md)**: [App passwords](accounts/app-passwords.md), [Handles](accounts/handles.md),
+  [Deleting an account](accounts/deleting.md)
+- **[Records and blobs](records/README.md)**: [Record validation](records/validation.md), [Blobs](records/blobs.md),
+  [Repository imports](records/imports.md)
 - **[Frontends](frontends/README.md)**: [Choosing a frontend](frontends/choosing.md),
   [Writing a frontend](frontends/contract.md)
 - **[Services](services/README.md)**: [Moderation](services/moderation.md), [Rate limits](services/rate-limits.md),
-  [Mail webhook](services/mail-webhook.md)
+  [Mail webhook](services/mail-webhook.md), [Account webhook](services/account-webhook.md)
 - **[Matching the reference PDS](compatibility.md)**: The fixes to Cocoon's answers that clients may notice.
-- **[Spaces](spaces.md)**: permissioned data, matching the reference PDS 0.6.0.
+- **[Spaces](spaces.md)**: permissioned data, matching the reference PDS 0.7.1.
 - **[Agents](agents.md)**: Cocoon's agent accounts, which act for a principal account.
+- **[Benchmarks](benchmarks.md)**: kakuna and the reference PDS under the same load, at half a CPU and 1 GB.

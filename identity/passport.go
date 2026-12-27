@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -10,8 +9,10 @@ import (
 	"time"
 
 	"github.com/bluesky-social/gttp"
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/internal/helpers"
+	"github.com/haileyok/cocoon/internal/outbound"
+	"github.com/haileyok/cocoon/internal/untrusted"
+	"github.com/jcalabro/atmos"
 )
 
 type BackingCache interface {
@@ -57,28 +58,32 @@ func WithTXTLookup(fn func(ctx context.Context, name string) ([]string, error)) 
 
 // NewPassport uses restricted web fetching and a separate client for the
 // configured PLC directory. An explicit client overrides both defaults.
+//
+// The default clients are counted in cocoon's outbound metrics: the PLC
+// client as "plc", with the configured directory as a trusted host, and the
+// web client as "identity", whose did:web and handle hosts are anyone's
+// choice and so always labeled "other".
 func NewPassport(h *http.Client, bc BackingCache, opts ...PassportOption) *Passport {
-	plcHTTP := h
-	if h == nil {
-		h = helpers.NewSafeFetchClient()
-		plcHTTP = gttp.New(
-			gttp.WithNoRedirects(),
-			gttp.WithNoProxy(),
-			gttp.WithMaxResponseBodyBytes(helpers.SafeFetchClientMaxBodyBytes),
-			gttp.WithTimeout(10*time.Second),
-			gttp.WithNoRetries(),
-		)
-	}
-
 	p := &Passport{
 		h:         h,
-		plcHTTP:   plcHTTP,
+		plcHTTP:   h,
 		lookupTXT: net.DefaultResolver.LookupTXT,
 		bc:        bc,
 		plcURL:    DefaultPlcURL,
 	}
 	for _, opt := range opts {
 		opt(p)
+	}
+
+	if h == nil {
+		p.h = outbound.WrapClient(helpers.NewSafeFetchClient(), outbound.ServiceIdentity)
+		p.plcHTTP = outbound.WrapClient(gttp.New(
+			gttp.WithNoRedirects(),
+			gttp.WithNoProxy(),
+			gttp.WithMaxResponseBodyBytes(helpers.SafeFetchClientMaxBodyBytes),
+			gttp.WithTimeout(10*time.Second),
+			gttp.WithNoRetries(),
+		), outbound.ServicePLC, outbound.TrustHosts(p.plcURL))
 	}
 
 	return p
@@ -93,6 +98,8 @@ func (p *Passport) FetchDocLive(ctx context.Context, did string) (*DidDoc, error
 	return FetchDidDoc(ctx, h, p.plcURL, did)
 }
 
+// FetchDoc returns the DID document for did, from the cache when it holds
+// one. Only a document whose id is exactly did is returned or cached.
 func (p *Passport) FetchDoc(ctx context.Context, did string) (*DidDoc, error) {
 	skipCache, _ := ctx.Value("skip-cache").(bool)
 
@@ -101,11 +108,17 @@ func (p *Passport) FetchDoc(ctx context.Context, did string) (*DidDoc, error) {
 		cached, ok := p.bc.GetDoc(did)
 		p.mu.RUnlock()
 
-		if ok {
+		// FetchDocLive never yields a document for another DID, but a
+		// BackingCache may hold entries written some other way; one whose
+		// id doesn't match is a miss.
+		if ok && cached != nil && cached.Id == did {
 			return cached, nil
 		}
 	}
 
+	if err := untrusted.MayFetch(ctx); err != nil {
+		return nil, err
+	}
 	doc, err := p.FetchDocLive(ctx, did)
 	if err != nil {
 		return nil, err
@@ -119,14 +132,11 @@ func (p *Passport) FetchDoc(ctx context.Context, did string) (*DidDoc, error) {
 }
 
 func (p *Passport) ResolveHandle(ctx context.Context, handle string) (string, error) {
-	parsed, err := syntax.ParseHandle(handle)
+	normalized, err := normalizeResolvableHandle(handle)
 	if err != nil {
 		return "", err
 	}
-	if !parsed.AllowedTLD() {
-		return "", fmt.Errorf("handle TLD is invalid or disallowed")
-	}
-	handle = parsed.Normalize().String()
+	handle = normalized
 
 	skipCache, _ := ctx.Value("skip-cache").(bool)
 
@@ -159,7 +169,7 @@ func (p *Passport) BustDoc(ctx context.Context, did string) error {
 }
 
 func (p *Passport) BustDid(ctx context.Context, handle string) error {
-	if parsed, err := syntax.ParseHandle(handle); err == nil {
+	if parsed, err := atmos.ParseHandle(handle); err == nil {
 		handle = parsed.Normalize().String()
 	}
 	p.mu.Lock()

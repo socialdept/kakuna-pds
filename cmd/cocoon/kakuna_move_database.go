@@ -19,6 +19,9 @@ var kakunaMoveDatabase = &cli.Command{
 		&cli.StringSliceFlag{Name: "leave-out", Usage: "a table not to copy, for one the PDS does not create"},
 	},
 	Action: func(cmd *cli.Context) error {
+		if err := kakunaCheckDatabase(cmd); err != nil {
+			return err
+		}
 		from := server.KakunaDatabase{Type: cmd.String("db-type"), Name: cmd.String("db-name"), URL: cmd.String("database-url")}
 		if from.Type == "" {
 			from.Type = "sqlite"

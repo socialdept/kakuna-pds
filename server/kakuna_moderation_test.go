@@ -176,8 +176,8 @@ func TestKakunaModerationProxy(t *testing.T) {
 	s.kakunaUseModeration(mod.config(&kakunaService{url: "https://reports.test", did: "did:web:reports.test"}))
 	route := func(nsid string, headers map[string]string) (string, string, bool) {
 		e, _ := newRequestContext("POST", "/xrpc/"+nsid, "{}", headers)
-		endpoint, _, svc, ok := s.kakunaModerationProxy(e)
-		return endpoint, svc, ok
+		target, ok := s.kakunaModerationProxy(e.Request(), nsid)
+		return target.endpoint, target.audience(), ok
 	}
 	if ep, svc, ok := route("com.atproto.moderation.createReport", nil); !ok || ep != "https://reports.test" || svc != "did:web:reports.test#atproto_labeler" {
 		t.Fatalf("createReport went to %s %s %v", ep, svc, ok)

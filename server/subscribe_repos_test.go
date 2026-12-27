@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,6 +19,9 @@ import (
 	"github.com/bluesky-social/indigo/atproto/repo"
 	"github.com/bluesky-social/indigo/events"
 	"github.com/gorilla/websocket"
+	"github.com/haileyok/cocoon/internal/firehose"
+	acomatproto "github.com/jcalabro/atmos/api/comatproto"
+	"github.com/jcalabro/gt"
 	"github.com/labstack/echo/v4"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -189,7 +193,11 @@ func readWSFrame(t *testing.T, c *websocket.Conn) wsFrame {
 	if err != nil {
 		t.Fatalf("read message: %v", err)
 	}
+	return decodeWSFrame(t, data)
+}
 
+func decodeWSFrame(t *testing.T, data []byte) wsFrame {
+	t.Helper()
 	r := bytes.NewReader(data)
 	var header events.EventHeader
 	if err := header.UnmarshalCBOR(r); err != nil {
@@ -222,10 +230,10 @@ func (f wsFrame) decodeInfo(t *testing.T) comatproto.SyncSubscribeRepos_Info {
 }
 
 func emitAccountEvent(s *Server) {
-	s.evtman.AddEvent(context.Background(), &events.XRPCStreamEvent{
-		RepoAccount: &comatproto.SyncSubscribeRepos_Account{
+	s.evtman.AddEvent(context.Background(), &firehose.Event{
+		RepoAccount: &acomatproto.SyncSubscribeRepos_Account{
 			Active: true,
-			Did:    "did:plc:retire",
+			DID:    "did:plc:retire",
 			Time:   time.Now().Format(time.RFC3339),
 		},
 	})
@@ -237,12 +245,16 @@ func emitAccountEvent(s *Server) {
 // A timed-out read leaves a gorilla connection permanently failed (reading it
 // again panics), so this makes a single read under one deadline while events
 // keep being emitted until it returns.
-func awaitFirstEvent(t *testing.T, s *Server, c *websocket.Conn) {
+func awaitFirstEvent(t *testing.T, s *Server, c *websocket.Conn) wsFrame {
 	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if err := c.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
+	var data []byte
 	read := make(chan error, 1)
 	go func() {
-		_, _, err := c.ReadMessage()
+		var err error
+		_, data, err = c.ReadMessage()
 		read <- err
 	}()
 
@@ -253,9 +265,9 @@ func awaitFirstEvent(t *testing.T, s *Server, c *websocket.Conn) {
 		select {
 		case err := <-read:
 			if err != nil {
-				t.Fatalf("client never received an event; harness broken: %v", err)
+				t.Fatalf("read first subscription frame: %v", err)
 			}
-			return
+			return decodeWSFrame(t, data)
 		case <-tick.C:
 		}
 	}
@@ -300,12 +312,12 @@ func TestSubscribeReposRetiresSubscriberAfterDisconnect(t *testing.T) {
 	}
 
 	// And the retired subscription must not keep absorbing broadcasts.
-	enqueuedBefore := counterTotal(t, "indigo_events_enqueued_for_broadcast_total")
+	enqueuedBefore := counterTotal(t, "cocoon_events_enqueued_for_broadcast_total")
 	for i := 0; i < 500; i++ {
 		emitAccountEvent(s)
 	}
 	time.Sleep(500 * time.Millisecond)
-	enqueuedAfter := counterTotal(t, "indigo_events_enqueued_for_broadcast_total")
+	enqueuedAfter := counterTotal(t, "cocoon_events_enqueued_for_broadcast_total")
 
 	if delta := enqueuedAfter - enqueuedBefore; delta != 0 {
 		t.Errorf("retired subscriber still receiving broadcasts: %.0f events enqueued after disconnect (want 0)", delta)
@@ -441,11 +453,11 @@ func TestSubscribeReposWriteDeadlineUnwindsOnWedgedPeer(t *testing.T) {
 	big := strings.Repeat("x", 256*1024)
 	unpinBy := time.Now().Add(30 * time.Second)
 	for i := 0; i < 20000; i++ {
-		s.evtman.AddEvent(context.Background(), &events.XRPCStreamEvent{
-			RepoAccount: &comatproto.SyncSubscribeRepos_Account{
+		s.evtman.AddEvent(context.Background(), &firehose.Event{
+			RepoAccount: &acomatproto.SyncSubscribeRepos_Account{
 				Active: true,
-				Did:    "did:plc:wedged",
-				Status: &big,
+				DID:    "did:plc:wedged",
+				Status: gt.Some(big),
 				Time:   time.Now().Format(time.RFC3339),
 			},
 		})
@@ -485,7 +497,7 @@ func TestSubscribeReposPingsAnIdleStream(t *testing.T) {
 	var pings atomic.Int32
 	c.SetPingHandler(func(string) error {
 		pings.Add(1)
-		return nil
+		return errors.New("seen") // ends the read below
 	})
 
 	// No events are emitted at all: the ping must arrive on its own.
@@ -743,6 +755,33 @@ func TestSubscribeReposFutureCursorStaysLive(t *testing.T) {
 	}
 }
 
+// TestSubscribeReposFutureCursorKeepsFirstEvent: the first event broadcast
+// after such a consumer joins must reach it. The event manager replays up to
+// that event rather than forwarding it, and a replay from a cursor above the
+// tip finds nothing, so the event was dropped: after a database restore every
+// reconnect cost the relay one event, and that account a resync.
+func TestSubscribeReposFutureCursorKeepsFirstEvent(t *testing.T) {
+	s := newSubscribeTestServer(t)
+	_, newest := seedEvents(t, s, 3)
+
+	ahead := newest + 1_000_000
+	c := dialSubscribeRepos(t, startSubscribeReposServer(t, s), &ahead)
+	defer c.Close()
+	time.Sleep(200 * time.Millisecond) // let it join the live stream
+	emitAccountEvent(s)
+	emitAccountEvent(s)
+
+	for want := newest + 1; want <= newest+2; want++ {
+		var evt comatproto.SyncSubscribeRepos_Account
+		if err := evt.UnmarshalCBOR(bytes.NewReader(readWSFrame(t, c).body)); err != nil {
+			t.Fatal(err)
+		}
+		if evt.Seq != want {
+			t.Fatalf("got seq %d, want %d", evt.Seq, want)
+		}
+	}
+}
+
 // TestSubscribeReposCursorAtNewestIsServed asserts the ordinary caught-up case
 // stays silent. The relay sits here most of the time — its cursor equals the
 // newest seq — so warning on it would spam every healthy reconnect.
@@ -779,9 +818,9 @@ func TestSubscribeReposNoCursorIsSilent(t *testing.T) {
 	c := dialSubscribeRepos(t, url, nil)
 	defer c.Close()
 
-	emitAccountEvent(s)
-
-	f := readWSFrame(t, c)
+	// The handshake can finish before the subscription starts. Without a
+	// cursor there's no replay, so a single early event can be missed.
+	f := awaitFirstEvent(t, s, c)
 	if f.header.Op == events.EvtKindErrorFrame {
 		t.Fatalf("cursorless consumer was refused: %+v", f.decodeError(t))
 	}
@@ -804,11 +843,27 @@ func TestSubscribeReposEmptyStoreServesNoCursorNotice(t *testing.T) {
 	c := dialSubscribeRepos(t, url, &cursor)
 	defer c.Close()
 
+	// Emit only once the handler has checked the cursor against the store,
+	// which it does before counting the relay as connected. An event stored
+	// earlier would make the store non-empty, and the notice would be correct.
+	deadline := time.Now().Add(10 * time.Second)
+	for gaugeRelaysConnected(t) != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("handler never started streaming")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	emitAccountEvent(s)
 
 	f := readWSFrame(t, c)
 	if f.header.Op == events.EvtKindErrorFrame {
 		t.Fatalf("first-ever consumer was refused on an empty store: %+v", f.decodeError(t))
+	}
+	if f.header.Op == events.EvtKindMessage && f.header.MsgType == "#info" {
+		t.Fatalf("first-ever consumer was sent #info %q on an empty store", f.decodeInfo(t).Name)
+	}
+	if f.header.Op != events.EvtKindMessage || f.header.MsgType != "#account" {
+		t.Fatalf("frame = {op:%d t:%q}, want the live #account event", f.header.Op, f.header.MsgType)
 	}
 }
 
@@ -856,7 +911,7 @@ func TestCommitUpdateOpCarriesPrev(t *testing.T) {
 		t.Fatalf("getRepoActorByDid: %v", err)
 	}
 
-	evts, cancel, err := s.evtman.Subscribe(ctx, "test", func(*events.XRPCStreamEvent) bool { return true }, nil)
+	evts, cancel, err := s.evtman.Subscribe(ctx, "test", func(*firehose.Event) bool { return true }, nil)
 	if err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}
@@ -868,7 +923,7 @@ func TestCommitUpdateOpCarriesPrev(t *testing.T) {
 			select {
 			case e := <-evts:
 				if e.RepoCommit != nil {
-					return e.RepoCommit
+					return toIndigoCommit(t, e.RepoCommit)
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatal("timed out waiting for #commit")
@@ -938,5 +993,40 @@ func TestCommitUpdateOpCarriesPrev(t *testing.T) {
 	}
 	if _, err := repo.VerifyCommitMessage(ctx, msg); err != nil {
 		t.Fatalf("relay-style verification of the update commit failed: %v", err)
+	}
+}
+
+// TestSubscribeReposRejectsNonIntegerCursor asserts a cursor that is not an
+// integer is refused with an InvalidRequest error frame and the stream
+// closed, as the reference's xrpc-server does for invalid params, rather
+// than silently served live from the tip.
+func TestSubscribeReposRejectsNonIntegerCursor(t *testing.T) {
+	s := newSubscribeTestServer(t)
+	seedEvents(t, s, 3)
+	url := startSubscribeReposServer(t, s)
+
+	for _, cursor := range []string{"abc", "1.5", "99999999999999999999"} {
+		hdr := http.Header{}
+		hdr.Set("User-Agent", "relay/cursor-test")
+		c, _, err := websocket.DefaultDialer.Dial(url+"?cursor="+cursor, hdr)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		f := awaitFirstEvent(t, s, c)
+		if f.header.Op != events.EvtKindErrorFrame {
+			t.Fatalf("cursor=%s: frame {op:%d t:%q}, want an error frame", cursor, f.header.Op, f.header.MsgType)
+		}
+		if ef := f.decodeError(t); ef.Error != "InvalidRequest" {
+			t.Fatalf("cursor=%s: error %q, want InvalidRequest", cursor, ef.Error)
+		}
+		if err := c.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = c.ReadMessage()
+		var ce *websocket.CloseError
+		if !errors.As(err, &ce) || ce.Code != websocket.ClosePolicyViolation || ce.Text != "InvalidRequest" {
+			t.Fatalf("cursor=%s: after the error frame got %v, want close 1008 InvalidRequest", cursor, err)
+		}
+		c.Close()
 	}
 }

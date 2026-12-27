@@ -7,10 +7,11 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/cidutil"
 	"github.com/haileyok/cocoon/internal/db"
 	"github.com/haileyok/cocoon/models"
-	"github.com/ipfs/go-cid"
+	"github.com/jcalabro/atmos"
+	"github.com/jcalabro/atmos/cbor"
 )
 
 // Cocoon leaves three kinds of blob data behind: the bytes of a deleted account's blobs (its blobs rows go, its
@@ -100,7 +101,8 @@ func (s *Server) kakunaSweepOrphanParts(ctx context.Context) (int64, error) {
 }
 
 // kakunaSweepUnusedBlobs deletes blobs no record or space record uses, once they are older than the grace period.
-// The counts are checked against the account's records first, since older versions left some inaccurate.
+// The counts are checked against Cocoon's index of the blobs records use first, since older versions left some
+// inaccurate.
 func (s *Server) kakunaSweepUnusedBlobs(ctx context.Context, now time.Time) (int64, error) {
 	var rows []models.Blob
 	if err := s.db.Raw(ctx, "SELECT id, did, cid, created_at FROM blobs WHERE ref_count <= 0", nil).Scan(&rows).Error; err != nil {
@@ -108,7 +110,7 @@ func (s *Server) kakunaSweepUnusedBlobs(ctx context.Context, now time.Time) (int
 	}
 	byDid := map[string][]models.Blob{}
 	for _, b := range rows {
-		tid, err := syntax.ParseTID(b.CreatedAt)
+		tid, err := atmos.ParseTID(b.CreatedAt)
 		if err != nil || now.Sub(tid.Time()) < kakunaUnusedBlobGrace {
 			continue
 		}
@@ -130,21 +132,26 @@ func (s *Server) kakunaDeleteUnusedBlobs(ctx context.Context, did string, blobs 
 	defer unlock()
 	var total int64
 	err := s.db.Transaction(ctx, func(tx *db.DB) error {
-		var records []models.Record
-		if err := tx.Client().WithContext(ctx).Select("value").Where("did = ?", did).Find(&records).Error; err != nil {
+		// Cocoon's index of the blobs records use. Until it has reached every record, as after an upgrade from a
+		// version without it, nothing of the account's is deleted.
+		var complete []bool
+		if err := tx.Raw(ctx, "SELECT complete FROM public_blob_indices WHERE did = ?", nil, did).Scan(&complete).Error; err != nil {
 			return err
 		}
-		refs, err := countBlobRefs(records)
-		if err != nil {
-			return err
+		if len(complete) == 0 || !complete[0] {
+			return nil
 		}
 		for _, b := range blobs {
-			c, err := cid.Cast(b.Cid)
+			c, err := cidutil.Cast(b.Cid)
 			if err != nil {
 				continue
 			}
-			if refs[c] > 0 {
-				if err := tx.Exec(ctx, "UPDATE blobs SET ref_count = ? WHERE id = ?", nil, refs[c], b.ID).Error; err != nil {
+			var refs int64
+			if err := tx.Raw(ctx, "SELECT COUNT(*) FROM public_blob_refs WHERE did = ? AND blob_cid = ?", nil, did, c.String()).Scan(&refs).Error; err != nil {
+				return err
+			}
+			if refs > 0 {
+				if err := tx.Exec(ctx, "UPDATE blobs SET ref_count = ? WHERE id = ?", nil, refs, b.ID).Error; err != nil {
 					return err
 				}
 				continue
@@ -213,24 +220,24 @@ func (s *Server) kakunaSweepS3(ctx context.Context, conf *S3Config, now time.Tim
 }
 
 // kakunaParseS3BlobKey reads blobs/{did}/{cid}, or blobs/{did}/{cid}/{name}, the older layout getS3Blob still reads.
-func kakunaParseS3BlobKey(key string) (string, cid.Cid, bool) {
+func kakunaParseS3BlobKey(key string) (string, cbor.CID, bool) {
 	parts := strings.Split(strings.TrimPrefix(key, "blobs/"), "/")
 	if len(parts) < 2 || len(parts) > 3 {
-		return "", cid.Undef, false
+		return "", cbor.CID{}, false
 	}
-	if _, err := syntax.ParseDID(parts[0]); err != nil {
-		return "", cid.Undef, false
+	if _, err := atmos.ParseDID(parts[0]); err != nil {
+		return "", cbor.CID{}, false
 	}
-	c, err := cid.Decode(parts[1])
+	c, err := cidutil.Decode(parts[1])
 	if err != nil {
-		return "", cid.Undef, false
+		return "", cbor.CID{}, false
 	}
 	return parts[0], c, true
 }
 
 // kakunaDeleteS3Orphan deletes the object when no blobs row names it, under the account's write lock, which an upload
 // holds from writing the object to writing its row.
-func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.Client, bucket, key, did string, c cid.Cid) (bool, error) {
+func (s *Server) kakunaDeleteS3Orphan(ctx context.Context, svc *s3.Client, bucket, key, did string, c cbor.CID) (bool, error) {
 	unlock := s.lockRepoWrite(did)
 	defer unlock()
 	var n int64

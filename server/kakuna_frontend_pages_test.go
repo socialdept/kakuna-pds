@@ -117,7 +117,7 @@ func insertLoopbackRequest(t *testing.T, s *Server, id string, hint *string) {
 		RequestId: id,
 		ClientId:  kakunaLoopbackClient,
 		Parameters: provider.ParRequest{
-			ResponseType: "code", RedirectURI: "http://127.0.0.1/callback", State: "state-9", Scope: "atproto", LoginHint: hint,
+			ResponseType: "code", RedirectURI: "http://127.0.0.1/callback", State: strPtr("state-9"), Scope: "atproto", LoginHint: hint,
 		},
 		ExpiresAt: time.Now().Add(time.Minute),
 	}
@@ -378,7 +378,7 @@ func TestKakunaReferenceAuthorizeLoginHint(t *testing.T) {
 
 	// A request for more than the app was approved for needs consent again.
 	wider := provider.OauthAuthorizationRequest{RequestId: "req-hint-wider", ClientId: kakunaLoopbackClient, ExpiresAt: time.Now().Add(time.Minute),
-		Parameters: provider.ParRequest{ResponseType: "code", RedirectURI: "http://127.0.0.1/callback", State: "s", Scope: "atproto transition:generic", LoginHint: &did}}
+		Parameters: provider.ParRequest{ResponseType: "code", RedirectURI: "http://127.0.0.1/callback", State: strPtr("s"), Scope: "atproto transition:generic", LoginHint: &did}}
 	if err := s.db.Create(ctx, &wider, nil).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func TestKakunaReferenceAuthorizeUiLocales(t *testing.T) {
 		RequestId: "req-locales",
 		ClientId:  kakunaLoopbackClient,
 		Parameters: provider.ParRequest{
-			ResponseType: "code", RedirectURI: "http://127.0.0.1/callback", State: "state-9", Scope: "atproto",
+			ResponseType: "code", RedirectURI: "http://127.0.0.1/callback", State: strPtr("state-9"), Scope: "atproto",
 			UiLocales: &locales,
 		},
 		ExpiresAt: time.Now().Add(time.Minute),
@@ -571,8 +571,8 @@ func TestKakunaPromptValuesFollowTheFrontend(t *testing.T) {
 	}
 	cocoon := newTestServer(t)
 	attachOauthProvider(t, cocoon)
-	if _, listed := metadata(cocoon)["prompt_values_supported"]; listed {
-		t.Fatal("Cocoon's pages ignore prompt, but the metadata lists prompt values")
+	if got, _ := metadata(cocoon)["prompt_values_supported"].([]any); len(got) != 4 {
+		t.Fatalf("Cocoon's pages: prompt_values_supported = %v", got)
 	}
 	reference, _ := kakunaReferenceTestServer(t, nil)
 	if got, _ := metadata(reference)["prompt_values_supported"].([]any); len(got) != 5 {

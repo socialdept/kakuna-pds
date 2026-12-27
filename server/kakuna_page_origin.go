@@ -36,8 +36,11 @@ func (s *Server) kakunaPageOriginMiddleware(next echo.HandlerFunc) echo.HandlerF
 			return next(e)
 		}
 		if !s.kakunaPageFromOwnPages(r, e) {
-			return s.renderMessage(e, http.StatusForbidden, "Request refused",
-				"The request did not come from this server's own pages, so it was not accepted. Open the page again and retry.")
+			// With the pages' security headers, whichever middleware runs first.
+			return browserSecurityHeaders(func(e echo.Context) error {
+				return s.renderMessage(e, http.StatusForbidden, "Request refused",
+					"The request did not come from this server's own pages, so it was not accepted. Open the page again and retry.")
+			})(e)
 		}
 		return next(e)
 	}

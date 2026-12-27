@@ -13,7 +13,7 @@ import (
 // shows the writes from it. A type with its own collections is shown without it when it cannot be resolved.
 func (s *Server) kakunaConsentSpaces(ctx context.Context, scope string) (map[string]any, map[string]any, error) {
 	spaces, handles := map[string]any{}, map[string]any{}
-	parsed, err := scopes.ParseList(scope)
+	parsed, err := kakunaParseScopes(scope)
 	if err != nil {
 		return nil, nil, err
 	}

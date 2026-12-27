@@ -168,7 +168,8 @@ func TestKakunaAccountHandle(t *testing.T) {
 		acct.Handle:             "taken",
 		"someone.elsewhere.com": "unsupported",
 		"ab.pds.test":           "syntax",
-		testHostname:            "reserved",
+		testHostname:            "unsupported",
+		"admin.pds.test":        "reserved",
 	} {
 		code, out := b.call("POST", "/verify-handle-availability", map[string]any{"handle": handle})
 		kakunaWant(t, handle, code, out, 400, "handle_unavailable")

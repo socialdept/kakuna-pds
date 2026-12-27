@@ -19,6 +19,10 @@ On SIGTERM or SIGINT, which `docker stop` and systemd send, kakuna:
 Whatever is still running after `KAKUNA_SHUTDOWN_TIMEOUT` seconds (8 by default) is closed. A second signal stops the
 process at once.
 
+A repository import that is being stored and the background part of account deletions are stopped first. The next
+start cleans up after the import and carries on with the deletions. See
+[Repository imports](../records/imports.md) and [Deleting an account](../accounts/deleting.md).
+
 A sweep stopped partway has deleted whole batches or none of a batch, and the next run carries on. A backup stopped
 partway uploads nothing, removes the copy it was building, and the next one runs on schedule.
 

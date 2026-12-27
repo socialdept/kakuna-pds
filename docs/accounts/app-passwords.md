@@ -1,8 +1,8 @@
 # App passwords
 
 An app password lets a person sign in to an app without giving it their account password. App passwords are
-deprecated in atproto, and Cocoon does not add them for that reason. The reference PDS still serves them, so kakuna
-has them too, with the same methods, password format and rules.
+deprecated in atproto, and the reference PDS still serves them. kakuna serves Cocoon's, with the same methods, password
+format and rules as the reference.
 
 | Method | What it does |
 | --- | --- |
@@ -33,6 +33,7 @@ password, with these differences:
   - `com.atproto.identity.signPlcOperation`
   - `com.atproto.identity.requestPlcOperationSignature`
   - `com.atproto.server.updateEmail`
+  - Cocoon's `at.hailey.cocoon.createAgent`, which the reference does not have
   - Every `com.atproto.space.*` and `com.atproto.memberspace.*` method except `listWriters`, `authorizeSpaceSync`,
     `notifyRepoUpdate` and `notifyCredentialsRevoked`
 - `app.bsky.actor.getPreferences` leaves out `personalDetailsPref`, and `putPreferences` refuses it with
@@ -43,5 +44,10 @@ password, with these differences:
 
 ## Storage
 
-App passwords are kept in `kakuna_app_passwords`, hashed with scrypt the way the reference PDS hashes them. Deleting an
-account deletes its app passwords and their sessions.
+App passwords are kept in Cocoon's `app_passwords`, hashed with bcrypt. kakuna also keeps the reference PDS's scrypt
+hash of each new one in `kakuna_app_password_scrypts`, made when the password is created, so an export to the reference
+PDS carries it. Deleting an account deletes its app passwords and their sessions.
+
+Before 2026-12 kakuna kept app passwords in its own table. The upgrade copies them into `app_passwords` with their
+scrypt hash, and they keep working. Sessions made with them end at the upgrade, so their apps sign in again with the
+same app password.

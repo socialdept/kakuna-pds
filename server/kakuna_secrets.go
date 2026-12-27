@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -85,10 +86,16 @@ func (s *Server) kakunaAdminPasswordOK(password string) bool {
 	if password == "" {
 		return false
 	}
-	if current != "" && subtle.ConstantTimeCompare([]byte(password), []byte(current)) == 1 {
+	// Digests, so that the password's length doesn't show in the time either.
+	got := sha256.Sum256([]byte(password))
+	same := func(want string) bool {
+		w := sha256.Sum256([]byte(want))
+		return want != "" && subtle.ConstantTimeCompare(got[:], w[:]) == 1
+	}
+	if same(current) {
 		return true
 	}
-	return previous != "" && time.Now().Before(until) && subtle.ConstantTimeCompare([]byte(password), []byte(previous)) == 1
+	return time.Now().Before(until) && same(previous)
 }
 
 // kakunaRememberSessionStore keeps the cookie store the session middleware put on the request, which New does not

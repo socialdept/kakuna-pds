@@ -1,22 +1,27 @@
 package server
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 )
 
-// Cocoon's own tests write app.bsky.feed.post records at record keys such as "existing" and "new", which the post
-// lexicon refuses, since a post's key is a TID. They test how writes are applied, not lexicons, so record validation
-// is off for them, and the kakuna tests that need it switch it on with kakunaValidateRecordsIn. The account webhook's
-// background look at accounts is off too, and its tests run each look themselves.
+// The account webhook's background look at accounts is off for the tests, and its tests run each look themselves.
 func TestMain(m *testing.M) {
-	kakunaRecordValidation.Store(false)
 	kakunaAccountWatching.Store(false)
 	os.Exit(m.Run())
 }
 
-// kakunaValidateRecordsIn switches record validation on for one test. The test must not call t.Parallel.
-func kakunaValidateRecordsIn(t *testing.T) {
-	kakunaRecordValidation.Store(true)
-	t.Cleanup(func() { kakunaRecordValidation.Store(false) })
+func kakunaAdminCall(t *testing.T, s *Server, method, target, body string) (int, map[string]any) {
+	t.Helper()
+	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.SetBasicAuth("admin", s.config.AdminPassword)
+	w := httptest.NewRecorder()
+	s.echo.ServeHTTP(w, r)
+	out := map[string]any{}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
 }

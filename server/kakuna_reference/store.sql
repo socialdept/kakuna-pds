@@ -1,4 +1,4 @@
--- The reference PDS 0.6.0 (ghcr.io/bluesky-social/pds:0.4.600) store database, as its own migrations leave it.
+-- The reference PDS 0.7.1 (ghcr.io/bluesky-social/pds:0.4.7001) store database, as its own migrations leave it.
 CREATE TABLE IF NOT EXISTS "kysely_migration" ("name" varchar(255) not null primary key, "timestamp" varchar(255) not null);
 INSERT INTO kysely_migration VALUES('001','2026-12-14T06:33:50.629Z');
 INSERT INTO kysely_migration VALUES('002','2026-12-14T06:33:50.637Z');

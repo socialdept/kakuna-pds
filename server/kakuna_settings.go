@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/bluesky-social/indigo/api/atproto"
-	"github.com/bluesky-social/indigo/xrpc"
+	"github.com/haileyok/cocoon/internal/outbound"
+	"github.com/haileyok/cocoon/internal/xrpcclient"
 	"github.com/labstack/echo/v4"
 )
 
@@ -99,9 +99,25 @@ func (s *Server) kakunaLiveIPExtractor() echo.IPExtractor {
 	kakunaIPExtractors.Store(s, s.kakunaIPExtractor())
 	return func(r *http.Request) string {
 		ex, _ := kakunaIPExtractors.Load(s)
-		return ex.(echo.IPExtractor)(r)
+		if !viaUnixSocket(r) {
+			return ex.(echo.IPExtractor)(r)
+		}
+		// A Unix socket peer has no address, and only processes the socket's permissions admit can connect, so it is
+		// trusted as a proxy, as in Cocoon's extractor. It stands in as an address the extractor always trusts, and
+		// where echo would answer with the peer's address, for no header or an entry that does not parse, there is no
+		// client IP.
+		peer := *r
+		peer.RemoteAddr = "[" + kakunaUnixPeer + "]:0"
+		if ip := ex.(echo.IPExtractor)(&peer); ip != kakunaUnixPeer {
+			return ip
+		}
+		return ""
 	}
 }
+
+// kakunaUnixPeer stands in for a Unix socket's peer. It is in 100::/64, the IPv6 range for traffic to be dropped, so no
+// client has it.
+const kakunaUnixPeer = "100::1"
 
 // kakunaCurrentSettings answers every setting by its environment name, and the names of the secrets that are set. The
 // caller holds the read lock, as every request does, or the update mutex, so nothing changes while it reads.
@@ -354,8 +370,8 @@ func (s *Server) kakunaAdminUpdateSettings(e echo.Context) error {
 	// A relay added while running is asked to crawl now, as startup asks the ones it starts with.
 	for _, relay := range ch.newRelays {
 		go func(relay string) {
-			cli := xrpc.Client{Host: relay}
-			if err := atproto.SyncRequestCrawl(context.Background(), &cli, &atproto.SyncRequestCrawl_Input{Hostname: hostname}); err != nil {
+			cli := outbound.WrapClient(&http.Client{Timeout: requestCrawlTimeout}, outbound.ServiceRelay, outbound.TrustHosts(relay))
+			if err := xrpcclient.Procedure(context.Background(), cli, relay, "com.atproto.sync.requestCrawl", map[string]string{"hostname": hostname}, nil); err != nil {
 				s.logger.Error("error requesting crawl from a new relay", "relay", relay, "err", err)
 			}
 		}(relay)

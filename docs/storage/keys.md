@@ -33,12 +33,12 @@ A rotation key given as a setting cannot be changed while the PDS runs. Set the 
 
 ## State files
 
-The PDS keeps two small files:
+The PDS keeps one small file, `last-backup.txt`, which records when the last S3 backup finished.
 
-- `nonce.secret`, which signs OAuth DPoP nonces, written readable by its owner only
-- `last-backup.txt`, when the last S3 backup finished
-
-Cocoon keeps them in its working directory, the container's root in its image, so a recreated container loses both.
-kakuna keeps them in `KAKUNA_STATE_DIR`, by default the directory holding the SQLite database, which the compose files
+Cocoon keeps it in its working directory, the container's root in its image, so a recreated container loses it.
+kakuna keeps it in `KAKUNA_STATE_DIR`, by default the directory holding the SQLite database, which the compose files
 keep on a volume. A copy left in the working directory by an older version is moved there at startup. With
-PostgreSQL, set `KAKUNA_STATE_DIR` to a directory on a volume.
+PostgreSQL, set `KAKUNA_STATE_DIR` to a directory on a volume. Backups also build their zip in that directory.
+
+The secret that signs OAuth DPoP nonces is made anew at each start and kept in memory only. A `nonce.secret` file
+left by an older version is no longer read and can be deleted.

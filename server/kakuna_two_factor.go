@@ -195,7 +195,7 @@ func (in *kakunaTwoFactorChangeInput) check() error {
 
 // kakunaAuthorizeChange runs Cocoon's authorizeTwoFactorChange and names its refusal the way the lexicons do.
 func (s *Server) kakunaAuthorizeChange(r *kakunaAPIRequest, repo *models.RepoActor, creds []models.TwoFactorCredential, in kakunaTwoFactorChangeInput) error {
-	msg, err := s.authorizeTwoFactorChange(r.e.Request().Context(), repo, creds, in.Password, in.CurrentCode)
+	msg, err := s.authorizeTwoFactorChange(r.e.Request().Context(), clientAddressKey(r.e.RealIP()), repo, creds, in.Password, in.CurrentCode)
 	if err != nil {
 		return err
 	}

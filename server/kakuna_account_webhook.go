@@ -259,7 +259,7 @@ func (s *Server) kakunaWatchAccounts(ctx context.Context, queue bool) (int, erro
 				ev.PreviousEmail = before.Email
 			case kakunaAccountCreated:
 				var code string
-				tx.Raw("SELECT code FROM kakuna_invite_code_uses WHERE used_by = ? LIMIT 1", cur.Did).Scan(&code)
+				tx.Raw("SELECT code FROM invite_code_uses WHERE used_by = ? ORDER BY used_at DESC LIMIT 1", cur.Did).Scan(&code)
 				ev.InviteCode = code
 			}
 			body, err := json.Marshal(ev)

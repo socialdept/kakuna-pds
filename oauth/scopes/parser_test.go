@@ -43,6 +43,14 @@ func TestParseValid(t *testing.T) {
 			&Scope{Raw: "include:site.standard.authFull?aud=did:web:api.bsky.app%23svc", Resource: ResourceInclude, Nsid: "site.standard.authFull", Aud: "did:web:api.bsky.app#svc"},
 		},
 		{
+			"include?nsid=site.standard.authFull",
+			&Scope{Raw: "include?nsid=site.standard.authFull", Resource: ResourceInclude, Nsid: "site.standard.authFull"},
+		},
+		{
+			"include?nsid=site.standard.authFull&aud=did:web:api.bsky.app%23svc",
+			&Scope{Raw: "include?nsid=site.standard.authFull&aud=did:web:api.bsky.app%23svc", Resource: ResourceInclude, Nsid: "site.standard.authFull", Aud: "did:web:api.bsky.app#svc"},
+		},
+		{
 			"blob:image/*",
 			&Scope{Raw: "blob:image/*", Resource: ResourceBlob, Accept: []string{"image/*"}},
 		},
@@ -61,6 +69,23 @@ func TestParseValid(t *testing.T) {
 		{
 			"account:email?action=manage",
 			&Scope{Raw: "account:email?action=manage", Resource: ResourceAccount, Attr: "email", Action: "manage"},
+		},
+		{
+			"account:status?action=manage",
+			&Scope{Raw: "account:status?action=manage", Resource: ResourceAccount, Attr: "status", Action: "manage"},
+		},
+		{
+			"account:email?action=read&action=manage",
+			&Scope{Raw: "account:email?action=read&action=manage", Resource: ResourceAccount, Attr: "email", Action: "manage"},
+		},
+		// Either part of a scope may be percent-encoded.
+		{
+			"repo:app.bsky.feed%2Epost",
+			&Scope{Raw: "repo:app.bsky.feed%2Epost", Resource: ResourceRepo, Collections: []string{"app.bsky.feed.post"}, Actions: []string{"create", "update", "delete"}},
+		},
+		{
+			"include?nsid=site.standard.authFull",
+			&Scope{Raw: "include?nsid=site.standard.authFull", Resource: ResourceInclude, Nsid: "site.standard.authFull"},
 		},
 		{
 			"identity:*",
@@ -116,16 +141,28 @@ func TestParseInvalid(t *testing.T) {
 		"rpc:app.bsky.feed.getFeed", // missing aud
 		"rpc:*?aud=*",
 		"rpc:not a nsid?aud=did:web:x",
+		"include",
 		"include:not_a_valid_nsid",
 		"include:",
+		"include?nsid=",
+		"include?nsid=not_a_valid_nsid",
+		"include?aud=did:web:api.bsky.app%23svc",
+		"include:?nsid=site.standard.authFull",
+		"include:site.standard.authFull?nsid=site.standard.authFull",
+		"include?nsid=site.standard.authFull&nsid=com.example.other",
 		"account:bogus",
+		"account:email?action=read&action=bogus",
+		"repo:%zz",
+		"include:site.standard.authFull?nsid=site.standard.authFull",
 		"identity:bogus",
 		"account",
 		"account?action=read",
 		"account?attr=bogus",
+		"account:?attr=email",
 		"account:email?attr=repo",
 		"identity",
 		"identity?attr=bogus",
+		"identity:?attr=handle",
 		"identity:handle?attr=*",
 		"blob:image/p*",
 		"blob:im*age/*",
@@ -140,19 +177,6 @@ func TestParseInvalid(t *testing.T) {
 				t.Fatalf("Parse(%q) expected error, got nil", raw)
 			}
 		})
-	}
-}
-
-func TestParseListRejectsBadToken(t *testing.T) {
-	if _, err := ParseList("atproto repo:app.bsky.feed.post include:not_a_valid_nsid"); err == nil {
-		t.Fatal("expected ParseList to fail on an invalid token")
-	}
-	got, err := ParseList("atproto transition:generic repo:app.bsky.feed.post")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(got) != 3 {
-		t.Fatalf("expected 3 parsed scopes, got %d", len(got))
 	}
 }
 

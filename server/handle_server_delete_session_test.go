@@ -9,10 +9,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// TestDeleteSession takes the refresh token, as the reference PDS does, and the access token, as before. Either one
-// ends the session, so the refresh token stops working.
+// TestDeleteSession takes the refresh token, as the reference PDS does, and ends the session, so the refresh token
+// stops working and the access token is no longer stored.
 func TestDeleteSession(t *testing.T) {
-	for _, with := range []string{"refresh", "access"} {
+	for _, with := range []string{"refresh"} {
 		t.Run(with, func(t *testing.T) {
 			s := newTestServer(t)
 			account := s.createTestAccount(t, "signout.pds.test")

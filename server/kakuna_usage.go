@@ -8,8 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/httpclient"
 	"github.com/haileyok/cocoon/models"
+	"github.com/jcalabro/atmos"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -59,7 +60,7 @@ func (s *Server) kakunaAdminGetStorage(e echo.Context) error {
 	out := kakunaStorageOutput{Bytes: total, Accounts: map[string]int64{}, Repos: map[string]int64{}}
 
 	var dids []string
-	if err := s.db.Raw(ctx, "SELECT did FROM repos", nil).Scan(&dids).Error; err != nil {
+	if err := s.db.Raw(ctx, "SELECT did FROM repos ORDER BY did", nil).Scan(&dids).Error; err != nil {
 		logger.Error("error listing accounts", "error", err)
 		return kakunaUsageServerError(e)
 	}
@@ -137,7 +138,7 @@ func (s *Server) kakunaAdminGetAccountActivity(e echo.Context) error {
 	logger := s.logger.With("name", "kakunaAdminGetAccountActivity")
 
 	did := e.QueryParam("did")
-	if _, err := syntax.ParseDID(did); err != nil {
+	if _, err := atmos.ParseDID(did); err != nil {
 		return kakunaUsageInvalid(e, "did must be a DID")
 	}
 	limit := 5
@@ -216,18 +217,15 @@ func (s *Server) kakunaAdminAddInviteCodes(e echo.Context) error {
 	}
 
 	created := []string{}
-	now := time.Now().UTC()
+	now := httpclient.FormatISO8601(time.Now())
 	err := s.db.Client().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, code := range in.Codes {
-			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.InviteCode{Code: code, Did: "admin", RemainingUseCount: in.UseCount})
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.InviteCode{Code: code, Did: adminInviteOwner, RemainingUseCount: in.UseCount, CreatedBy: adminInviteOwner, CreatedAt: now})
 			if res.Error != nil {
 				return res.Error
 			}
 			if res.RowsAffected == 0 {
 				continue
-			}
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.KakunaInviteCode{Code: code, AvailableUses: in.UseCount, CreatedBy: "admin", CreatedAt: now}).Error; err != nil {
-				return err
 			}
 			created = append(created, code)
 		}

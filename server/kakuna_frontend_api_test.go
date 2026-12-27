@@ -26,10 +26,16 @@ type kakunaBrowser struct {
 	cookies map[string]string
 	referer string
 	bearer  string
+	host    string
 }
 
 func newKakunaBrowser(t *testing.T, s *Server) *kakunaBrowser {
-	b := &kakunaBrowser{t: t, s: s, cookies: map[string]string{}, referer: "https://" + testHostname + "/account"}
+	return newKakunaBrowserAt(t, s, testHostname)
+}
+
+// newKakunaBrowserAt is a browser for a server whose hostname is not testHostname.
+func newKakunaBrowserAt(t *testing.T, s *Server, host string) *kakunaBrowser {
+	b := &kakunaBrowser{t: t, s: s, cookies: map[string]string{}, referer: "https://" + host + "/account", host: host}
 	// Loading a page sets the CSRF cookie. The first checked call then sets the device cookies.
 	b.call("GET", "/device-sessions", nil)
 	b.call("GET", "/device-sessions", nil)
@@ -49,7 +55,7 @@ func (b *kakunaBrowser) request(method, target string, body any, headers map[str
 		reader = bytes.NewReader(nil)
 	}
 	r := httptest.NewRequest(method, target, reader)
-	r.Host = testHostname
+	r.Host = b.host
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -79,7 +85,7 @@ func (b *kakunaBrowser) headers() map[string]string {
 	h := map[string]string{
 		"Sec-Fetch-Mode": "same-origin",
 		"Sec-Fetch-Site": "same-origin",
-		"Origin":         "https://" + testHostname,
+		"Origin":         "https://" + b.host,
 		"Referer":        b.referer,
 		"X-Csrf-Token":   b.cookies[kakunaCSRFCookie],
 	}
@@ -155,7 +161,7 @@ func TestKakunaAPIRequestChecks(t *testing.T) {
 		})
 	}
 	code, out := b.call("GET", "/device-sessions", nil)
-	if code != 200 || string(out["list"].(json.RawMessage)) != "[]\n" {
+	if code != 200 || strings.TrimSpace(string(out["list"].(json.RawMessage))) != "[]" {
 		t.Fatalf("a checked call should pass: %d %v", code, out)
 	}
 	if code, out := b.call("POST", "/sign-out", map[string]any{"did": "did:plc:x", "extra": 1}); code != 400 || !strings.Contains(out["error_description"].(string), "unknown field") {
@@ -195,7 +201,7 @@ func TestKakunaAPISignInRemembered(t *testing.T) {
 		t.Fatal("sign-out failed")
 	}
 	_, sessions = b.call("GET", "/device-sessions", nil)
-	if string(sessions["list"].(json.RawMessage)) != "[]\n" {
+	if strings.TrimSpace(string(sessions["list"].(json.RawMessage))) != "[]" {
 		t.Fatalf("signed out, the device should have no sessions: %s", sessions["list"])
 	}
 }
@@ -210,7 +216,7 @@ func TestKakunaAPIDeviceCookies(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, sessions := b.call("GET", "/device-sessions", nil)
-	if string(sessions["list"].(json.RawMessage)) != "[]\n" || b.cookies["ses-id"] == first {
+	if strings.TrimSpace(string(sessions["list"].(json.RawMessage))) != "[]" || b.cookies["ses-id"] == first {
 		t.Fatalf("a stale session id should start a new device: %s", sessions["list"])
 	}
 }
@@ -227,7 +233,7 @@ func TestKakunaAPIEphemeralSignIn(t *testing.T) {
 		t.Fatalf("a sign-in without remember should return an ephemeral token: %v", out)
 	}
 	_, sessions := b.call("GET", "/device-sessions", nil)
-	if string(sessions["list"].(json.RawMessage)) != "[]\n" {
+	if strings.TrimSpace(string(sessions["list"].(json.RawMessage))) != "[]" {
 		t.Fatal("a sign-in without remember must not be kept on the device")
 	}
 	// Without the token there is no session to consent with.
@@ -338,7 +344,7 @@ func TestKakunaAPIConsent(t *testing.T) {
 		RequestId: "req-consent",
 		ClientId:  "https://app.example/client-metadata.json",
 		Parameters: provider.ParRequest{
-			ResponseType: "code", RedirectURI: "https://app.example/callback", State: "state-123",
+			ResponseType: "code", RedirectURI: "https://app.example/callback", State: strPtr("state-123"),
 			Scope: "atproto transition:generic",
 		},
 		ExpiresAt: time.Now().Add(time.Minute),
@@ -440,5 +446,38 @@ func TestKakunaAPISignInTakenDown(t *testing.T) {
 	code, out := b.call("POST", "/sign-in", map[string]any{"locale": "en", "identifier": acct.Handle, "password": acct.Password})
 	if code != 400 || out["error_description"] != "Account was taken down" {
 		t.Fatalf("a taken-down account: %d %v", code, out)
+	}
+}
+
+// The consent screen of @atproto/oauth-provider-ui 0.11.4 and later loads the terms to agree to, and sends the ticked
+// ones back with the consent. The reference PDS lists none.
+func TestKakunaAPIConsentTerms(t *testing.T) {
+	s, acct := kakunaAPITestServer(t)
+	insertAuthRequest(t, s, "req-terms")
+	insertAuthRequest(t, s, "req-expired", func(r *provider.OauthAuthorizationRequest) { r.ExpiresAt = time.Now().Add(-time.Minute) })
+	b := newKakunaBrowser(t, s)
+	b.referer = kakunaAuthorizeReferer("req-terms")
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did}); code != 401 && code != 400 {
+		t.Fatalf("terms without a session: %d %v", code, out)
+	}
+	b.signIn(acct, true)
+	code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did})
+	if terms, ok := out["terms"].([]any); code != 200 || !ok || len(terms) != 0 {
+		t.Fatalf("terms: %d %v", code, out)
+	}
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did, "extra": 1}); code != 400 {
+		t.Fatalf("an unknown field should be refused: %d %v", code, out)
+	}
+	b.referer = "https://" + testHostname + "/account"
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did}); code != 400 || out["error"] != "invalid_request" {
+		t.Fatalf("terms outside an OAuth request: %d %v", code, out)
+	}
+	b.referer = kakunaAuthorizeReferer("req-expired")
+	if code, out := b.call("POST", "/consent-terms", map[string]any{"did": acct.Did}); code != 400 || out["error"] != "access_denied" {
+		t.Fatalf("terms of an expired request: %d %v", code, out)
+	}
+	b.referer = kakunaAuthorizeReferer("req-terms")
+	if code, out := b.call("POST", "/consent", map[string]any{"did": acct.Did, "acceptedTerms": []string{}}); code != 200 || !strings.Contains(out["url"].(string), "code=") {
+		t.Fatalf("consent with acceptedTerms: %d %v", code, out)
 	}
 }

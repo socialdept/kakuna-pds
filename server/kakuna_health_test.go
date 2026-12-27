@@ -38,6 +38,12 @@ func TestKakunaHealthChecksTheDatabase(t *testing.T) {
 	if _, body := health(); body["version"] != "kakuna "+s.config.Version {
 		t.Fatalf("version: %v", body["version"])
 	}
+	// A client that hangs up does not make the database look down.
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if s.kakunaDatabaseDown(gone) {
+		t.Fatal("a request whose client is gone reads as the database being down")
+	}
 	kakunaCloseDB(t, s)
 	if code, body := health(); code != http.StatusServiceUnavailable || body["error"] != "Service Unavailable" || body["version"] != "kakuna "+s.config.Version {
 		t.Fatalf("without a database: %d %v", code, body)

@@ -24,7 +24,7 @@ services:
     depends_on: { plc-db: { condition: service_healthy } }
 
   reference:
-    image: ghcr.io/bluesky-social/pds:0.4.600@sha256:56a265473c54e76aa69902f73a6ec6eb44d90b49a40526a725bcf69ec3e22f93
+    image: ghcr.io/bluesky-social/pds:0.4.7001@sha256:3d8625e1294ccd4642fdc9a1e23eb6f502847e582f9599262761beaac57dbdfa
     profiles: [reference]
     init: true
     # Runs as the user running the script, so kakuna can open the databases it writes. On Linux they would be root's.

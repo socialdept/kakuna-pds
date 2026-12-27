@@ -14,8 +14,7 @@ import (
 )
 
 // Account details the reference PDS stores and Cocoon does not, kept so a kakuna PDS can be exported in the
-// reference's shape (KAKUNA.md rule 10): the scrypt password hash, the deactivation time and the time email sign-in
-// codes were turned on.
+// reference's shape (KAKUNA.md rule 10): the scrypt password hash and the time email sign-in codes were turned on.
 
 // kakunaHashPassword hashes as the reference's genSaltAndHash: scrypt with Node's defaults (N 16384, r 8, p 1, 64
 // bytes), salted with the hex of 16 random bytes, stored as salt and hash in hex, joined by a colon.
@@ -37,10 +36,10 @@ func kakunaHashPasswordWithSalt(password, salt string) (string, error) {
 
 // kakunaRememberPassword keeps the reference's hash of an account password that was just set or checked. bcryptHash
 // is the account's repos.password that the password matches. Sign-in calls it on every success, so it only hashes
-// when the account has no row or the row was made for another password. A sign-in with an app password is skipped.
+// when the account has no row or the row was made for another password.
 // Failures are logged and never fail the request.
 func (s *Server) kakunaRememberPassword(ctx context.Context, did, bcryptHash, password string) {
-	if kakunaAppPasswordFrom(ctx) != nil || did == "" || bcryptHash == "" || bcryptHash == kakunaImportedPassword {
+	if did == "" || bcryptHash == "" || bcryptHash == kakunaImportedPassword {
 		return
 	}
 	var current models.KakunaAccountPassword
@@ -50,7 +49,7 @@ func (s *Server) kakunaRememberPassword(ctx context.Context, did, bcryptHash, pa
 	}
 	hash, err := kakunaHashPassword(password)
 	if err == nil {
-		err = s.db.Client().WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).
+		err = s.db.Client().WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Clauses(clause.OnConflict{UpdateAll: true}).
 			Create(&models.KakunaAccountPassword{Did: did, PasswordScrypt: hash, BcryptHash: bcryptHash}).Error
 	}
 	if err != nil {
@@ -58,33 +57,11 @@ func (s *Server) kakunaRememberPassword(ctx context.Context, did, bcryptHash, pa
 	}
 }
 
-// kakunaAccountCreated runs once a new account is stored.
-func (s *Server) kakunaAccountCreated(ctx context.Context, inviteCode, did, bcryptHash, password string) {
-	s.kakunaRecordInviteUse(ctx, inviteCode, did)
-	s.kakunaRememberPassword(ctx, did, bcryptHash, password)
-}
-
-// kakunaNoteDeactivation keeps the time an account was deactivated, called after repos.deactivated is written. A
-// second deactivation keeps the first time, as the reference does not change deactivatedAt on an account that is
-// already deactivated.
-func (s *Server) kakunaNoteDeactivation(ctx context.Context, did string, deactivated bool) {
-	tx := s.db.Client().WithContext(ctx)
-	var err error
-	if deactivated {
-		err = tx.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&models.KakunaAccountDeactivation{Did: did, DeactivatedAt: time.Now().UTC()}).Error
-	} else {
-		err = tx.Where("did = ?", did).Delete(&models.KakunaAccountDeactivation{}).Error
-	}
-	if err != nil {
-		s.logger.Error("error keeping the deactivation time", "did", did, "error", err)
-	}
-}
-
 // kakunaNoteEmailAuthFactor keeps the time email sign-in codes were turned on, called after updateEmail writes
 // repos.two_factor_type.
 func (s *Server) kakunaNoteEmailAuthFactor(ctx context.Context, did string, factor any) {
-	tx := s.db.Client().WithContext(ctx)
+	// One statement needs no transaction of its own.
+	tx := s.db.Client().WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true})
 	var err error
 	if factor == models.TwoFactorTypeEmail {
 		err = tx.Clauses(clause.OnConflict{DoNothing: true}).
@@ -97,12 +74,14 @@ func (s *Server) kakunaNoteEmailAuthFactor(ctx context.Context, did string, fact
 	}
 }
 
-// kakunaDeleteAccountRows clears kakuna's rows for an account when the account is deleted.
+// kakunaDeleteAccountRows clears kakuna's rows for an account when the account is deleted. It runs in Cocoon's
+// transaction for the deletion (deleteAccountState), so an admin's deletion clears them too. A table that is missing,
+// as in Cocoon's own tests, which do not run kakuna's migrations, is skipped.
 func kakunaDeleteAccountRows(tx *gorm.DB, did string) error {
-	if err := kakunaDeleteAppPasswords(tx, did); err != nil {
-		return err
-	}
-	for _, table := range []string{"kakuna_account_passwords", "kakuna_account_deactivations", "kakuna_email_auth_factors"} {
+	for _, table := range []string{"kakuna_account_passwords", "kakuna_email_auth_factors", "kakuna_app_password_scrypts"} {
+		if !tx.Migrator().HasTable(table) {
+			continue
+		}
 		if err := tx.Exec("DELETE FROM "+table+" WHERE did = ?", did).Error; err != nil {
 			return err
 		}

@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/jcalabro/atmos"
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// The reference PDS version the export writes and the import reads: 0.6.0, published as
-// ghcr.io/bluesky-social/pds:0.4.600. The SQL files are its account, sequencer and actor store databases as its own
-// migrations leave them, dumped from that image.
-const kakunaReferenceVersion = "0.6.0 (ghcr.io/bluesky-social/pds:0.4.600)"
+// The reference PDS version the export writes and the import reads: 0.7.1, published as
+// ghcr.io/bluesky-social/pds:0.4.7001. The SQL files are its account, sequencer and actor store databases as its own
+// migrations leave them. Its migrations are the same as 0.6.0's (pds:0.4.600), so data directories of both are read.
+const kakunaReferenceVersion = "0.7.1 (ghcr.io/bluesky-social/pds:0.4.7001)"
 
 //go:embed kakuna_reference/*.sql
 var kakunaReferenceSchemas embed.FS
@@ -38,7 +38,7 @@ func kakunaParseRefTime(s string) (time.Time, error) {
 // kakunaTIDTime is the time in a TID, which Cocoon keeps as the creation time of records and blobs. Anything else is
 // read as a timestamp, and the zero time is returned when neither works.
 func kakunaTIDTime(s string) time.Time {
-	if tid, err := syntax.ParseTID(s); err == nil {
+	if tid, err := atmos.ParseTID(s); err == nil {
 		return tid.Time()
 	}
 	if t, err := kakunaParseRefTime(s); err == nil {
@@ -130,14 +130,14 @@ func kakunaBacklinks(rec map[string]any) []kakunaBacklink {
 	switch rec["$type"] {
 	case "app.bsky.graph.follow", "app.bsky.graph.block":
 		subject, _ := rec["subject"].(string)
-		if _, err := syntax.ParseDID(subject); err != nil {
+		if _, err := atmos.ParseDID(subject); err != nil {
 			return nil
 		}
 		return []kakunaBacklink{{"subject", subject}}
 	case "app.bsky.feed.like", "app.bsky.feed.repost":
 		subject, _ := rec["subject"].(map[string]any)
 		uri, _ := subject["uri"].(string)
-		if _, err := syntax.ParseATURI(uri); err != nil {
+		if _, err := atmos.ParseATURI(uri); err != nil {
 			return nil
 		}
 		return []kakunaBacklink{{"subject.uri", uri}}

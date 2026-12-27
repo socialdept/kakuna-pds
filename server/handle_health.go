@@ -10,11 +10,11 @@ func (s *Server) handleHealth(e echo.Context) error {
 		"version": "kakuna " + s.config.Version, // kakuna: kakuna and its release tag
 	}
 	if s.config.SpacesMigration.State != spacesMigrationComplete {
-		sum, err := s.spacesMigrationSummary(e.Request().Context())
+		progress, err := s.spacesMigrationProgress(e.Request().Context())
 		if err != nil {
 			s.logger.Error("error summarizing spaces migration", "error", err)
 		} else {
-			body["spacesMigration"] = sum
+			body["spacesMigration"] = progress
 		}
 	}
 	s.kakunaHealthBody(body) // kakuna: when the last backup finished

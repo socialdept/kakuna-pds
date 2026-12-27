@@ -25,6 +25,33 @@ type kakunaMigration struct {
 var kakunaMigrations = []kakunaMigration{
 	{1, "fill deactivation and email sign-in code times", kakunaFillAccountDates},
 	{2, "record existing accounts for the account webhook", kakunaSeedAccountStates},
+	{3, "move invites, takedowns, app passwords and deactivation times to Cocoon's tables", kakunaMoveToCocoonTables},
+}
+
+// kakunaMigrate runs kakuna's migrations after Cocoon's, unless the server stopped during those.
+func (s *Server) kakunaMigrate(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := kakunaMigrateDB(s.db); err != nil {
+		return err
+	}
+	go s.kakunaFinishTakedownMoves(context.Background())
+	return nil
+}
+
+func kakunaMigrateDB(d *db.DB) error {
+	ctx := context.Background()
+	if err := kakunaCheckSchema(ctx, d, kakunaMigrations); err != nil {
+		return err
+	}
+	if err := d.AutoMigrate(&models.KakunaAccountPassword{}, &models.KakunaEmailAuthFactor{}, &models.KakunaDevice{}, &models.KakunaAccountDevice{}, &models.KakunaAuthorizedClient{}, &models.KakunaAccountState{}, &models.KakunaAccountEvent{}, &models.KakunaAppPasswordScrypt{}); err != nil {
+		return err
+	}
+	if err := kakunaCreateRetiredTables(ctx, d); err != nil {
+		return err
+	}
+	return kakunaApplyMigrations(ctx, d, kakunaMigrations)
 }
 
 // kakunaSchemaVersion is the highest migration applied, or 0 when none has been.

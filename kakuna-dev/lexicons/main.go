@@ -4,7 +4,7 @@
 // each one, checks it hashes to that CID, and writes it, along with server/kakuna_lexicons.lock.json, which records the
 // reference tag and every lexicon's source and CID.
 //
-//	go run ./kakuna-dev/lexicons --ref @atproto/pds@0.6.0   write the set for that reference
+//	go run ./kakuna-dev/lexicons --ref @atproto/pds@0.7.1   write the set for that reference
 //	go run ./kakuna-dev/lexicons --check                    fetch the set for the locked reference and compare
 //	go run ./kakuna-dev/lexicons --check --published        also list published lexicons that changed since
 //
@@ -31,9 +31,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
-	"github.com/ipfs/go-cid"
-	"github.com/multiformats/go-multihash"
+	"github.com/haileyok/cocoon/internal/lexdata"
+	"github.com/jcalabro/atmos/cbor"
 )
 
 const (
@@ -55,7 +54,7 @@ type lock struct {
 var client = &http.Client{Timeout: 30 * time.Second}
 
 func main() {
-	ref := flag.String("ref", "", "the reference's git tag, such as @atproto/pds@0.6.0. Defaults to the one in the lock file")
+	ref := flag.String("ref", "", "the reference's git tag, such as @atproto/pds@0.7.1. Defaults to the one in the lock file")
 	check := flag.Bool("check", false, "compare the committed set with a fresh fetch instead of writing it")
 	pub := flag.Bool("published", false, "also list the lexicons whose published record changed since the reference pinned it")
 	flag.Parse()
@@ -183,7 +182,7 @@ func fetchLexicon(ctx context.Context, ref, nsid string, r resolution) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	doc, err := atdata.UnmarshalJSON(b)
+	doc, err := lexdata.ParseJSON(b)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
@@ -212,15 +211,11 @@ func MatchesCID(doc map[string]any, want string) (bool, error) {
 		if typed {
 			rec["$type"] = "com.atproto.lexicon.schema"
 		}
-		b, err := atdata.MarshalCBOR(rec)
+		b, err := lexdata.EncodeCBOR(rec)
 		if err != nil {
 			return false, err
 		}
-		c, err := cid.NewPrefixV1(cid.DagCBOR, multihash.SHA2_256).Sum(b)
-		if err != nil {
-			return false, err
-		}
-		if c.String() == want {
+		if cbor.ComputeCID(cbor.CodecDagCBOR, b).String() == want {
 			return true, nil
 		}
 	}
@@ -289,7 +284,7 @@ func fetchRecord(ctx context.Context, uri string) (map[string]any, error) {
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil, err
 	}
-	return atdata.UnmarshalJSON(out.Value)
+	return lexdata.ParseJSON(out.Value)
 }
 
 var (

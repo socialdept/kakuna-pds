@@ -8,7 +8,7 @@ while the PDS runs. See [Live settings](../running/live-settings.md).
 | --- | --- |
 | `KAKUNA_ROTATION_KEY_HEX`, `KAKUNA_JWK` | The rotation key as hex and the JWK as JSON, in place of the key files. See [Keys as settings](../storage/keys.md#keys-as-settings). |
 | `KAKUNA_BACKUP_PASSWORD` | Encrypts each S3 backup with this password (AES-256). Unset, backups are not encrypted. See [Backups and restore](../storage/backups.md). |
-| `KAKUNA_STATE_DIR` | Where the PDS keeps `nonce.secret` and `last-backup.txt`. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See [Keys and state files](../storage/keys.md). |
+| `KAKUNA_STATE_DIR` | Where the PDS keeps `last-backup.txt` and builds backup zips. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See [Keys and state files](../storage/keys.md). |
 | `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See [Startup and shutdown](../running/startup-and-shutdown.md). |
 | `KAKUNA_MOD_SERVICE_URL` | The moderation service (Ozone) the PDS trusts, like the reference's `PDS_MOD_SERVICE_URL`. Needs `KAKUNA_MOD_SERVICE_DID`. See [Moderation](../services/moderation.md). |
 | `KAKUNA_MOD_SERVICE_DID` | The moderation service's DID. Its tokens can call the moderator admin methods, and `tools.ozone.*` calls go to it. |
@@ -41,32 +41,77 @@ paths and the database for the container. See [Installation](installation.md).
 | `COCOON_ADMIN_PASSWORD` | The password of the admin methods, sent as the `admin` user with HTTP basic auth. |
 | `COCOON_SESSION_SECRET` | Signs the sessions of the sign-in and account pages. |
 | `COCOON_ROTATION_KEY_PATH`, `COCOON_JWK_PATH` | The PLC rotation key and the JWK files. `KAKUNA_ROTATION_KEY_HEX` and `KAKUNA_JWK` can take their place. See [Keys and state files](../storage/keys.md). |
-| `COCOON_ADDR` | Where the PDS listens. Defaults to `:8080`. A value starting with `unix:` listens on that Unix socket in place of TCP. |
+| `COCOON_ADDR` | Where the PDS listens. Defaults to `:8080`. A value starting with `unix:` listens on that Unix socket in place of TCP, and whatever connects to it is trusted as a reverse proxy. See [Client addresses](../services/rate-limits.md#client-addresses). |
 | `METRICS_LISTEN_ADDRESS` | Where the metrics and the pprof profiler listen. Defaults to `0.0.0.0:6009`. See [Monitoring](../running/monitoring.md#metrics). |
 | `COCOON_DB_TYPE` | `sqlite`, the default, or `postgres`. |
 | `COCOON_DB_NAME` | The SQLite database file. Defaults to `cocoon.db`. |
+| `COCOON_SQLITE_SYNCHRONOUS_FULL` | Syncs the disk on every SQLite commit, like the reference's `PDS_SQLITE_SYNCHRONOUS_FULL`. Off by default. See [Running on SQLite](../storage/sqlite.md#durability). |
+| `COCOON_SQLITE_MMAP` | Reads the SQLite database through a memory mapping. Defaults to `true`. See [Memory mapping](../storage/sqlite.md#memory-mapping). |
 | `COCOON_DATABASE_URL` | The PostgreSQL connection string, required with `postgres`. `DATABASE_URL` works too. |
 | `COCOON_HANDLE_DOMAINS` | Comma-separated domains handles live under, each starting with a dot. Defaults to `.<hostname>`. |
 | `COCOON_REQUIRE_INVITE` | Sign-up needs an invite code. Defaults to `true`. |
 | `COCOON_RELAYS` | Comma-separated relays asked to crawl the PDS. The compose files default it to `https://bsky.network`. |
-| `COCOON_FALLBACK_PROXY` | The service, as `<did>#<id>`, that calls without an `atproto-proxy` header go to. |
+| `COCOON_FALLBACK_PROXY`, `COCOON_MOD_PROXY`, `COCOON_REPORT_PROXY` | Where calls without an `atproto-proxy` header go. See [Default services](#default-services). |
+| `COCOON_APPVIEW_CDN_URL_PATTERN` | Where the AppView's CDN has an account's images. See [Reading your own writes](#reading-your-own-writes). |
 | `COCOON_PLC_URL` | The PLC directory. Defaults to `https://plc.directory`. |
 | `COCOON_BLOB_UPLOAD_LIMIT` | The largest blob upload, in bytes. Defaults to 314572800 (300 MiB). |
 | `COCOON_SMTP_HOST`, `COCOON_SMTP_PORT`, `COCOON_SMTP_USER`, `COCOON_SMTP_PASS`, `COCOON_SMTP_EMAIL`, `COCOON_SMTP_NAME` | The mail server and sender. With any of them missing, SMTP is off. [Mail webhook](../services/mail-webhook.md) sends email without SMTP. |
 | `COCOON_S3_BACKUPS_ENABLED` | Hourly backups to S3. See [Backups and restore](../storage/backups.md). |
 | `COCOON_S3_BLOBSTORE_ENABLED` | Stores blobs in S3 in place of the database. |
 | `COCOON_S3_REGION`, `COCOON_S3_BUCKET`, `COCOON_S3_ENDPOINT`, `COCOON_S3_ACCESS_KEY`, `COCOON_S3_SECRET_KEY` | The S3 bucket and its credentials. |
-| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there, and the CDN keeps serving a file after kakuna stops. See [Blobs](../records/blobs.md#downloads). |
+| `COCOON_S3_CDN_URL` | A public URL for the blob bucket. When set, `getBlob` redirects there, and the CDN can keep serving a file after kakuna stops serving it. See [Blobs](../records/blobs.md#downloads). |
 | `COCOON_SESSION_COOKIE_KEY` | The name of the session cookie. Defaults to `session`. |
+| `COCOON_SESSION_HS256` | Signs new session tokens with HS256, as the reference PDS does. Off by default. See [Session tokens](#session-tokens). |
 | `COCOON_YUBICO_CLIENT_ID`, `COCOON_YUBICO_API_KEY` | Yubico API credentials, so a YubiKey can be added by touching it. |
 | `COCOON_AGENT_PRINCIPALS`, `COCOON_AGENTS_PER_HOUR` | The accounts that may create agent accounts, and how many each may create an hour (120 by default). See [Agents](../agents.md). |
 | `COCOON_SPACES_MIGRATION` | Publishing existing accounts' Spaces keys: `enabled`, the default, `disabled` or `complete`. The other `COCOON_SPACES_MIGRATION_*` settings are in [Spaces](../spaces.md#spaces-migration). |
-| `COCOON_LOG_LEVEL` | `debug`, `info`, the default, `warn` or `error`. `LOG_LEVEL` works too. |
+| `COCOON_SPACE_WRITE_LIMITS` | Limits each account's space writes to 5,000 points an hour and 35,000 a day. Off by default. See [Spaces](../spaces.md). |
+| `COCOON_LOG_LEVEL` | `debug`, `info`, the default, `warn` or `error`. `LOG_LEVEL` works too, and `DEBUG=true` sets `debug`. |
+| `COCOON_BLOCKSTORE_VARIANT` | Where repository blocks are kept. `sqlite`, the default, is the only value, and it works with PostgreSQL too. Any other value stops the PDS at startup. |
+
+## Default services
+
+A call that kakuna does not answer itself is proxied to the service its `atproto-proxy` header names. Without the
+header it goes to one of these, each a DID and a service ID, with the address taken from the service's DID document:
+
+| Variable | Calls |
+| --- | --- |
+| `COCOON_FALLBACK_PROXY` | Almost every call, to the AppView. Bluesky's is `did:web:api.bsky.app#bsky_appview`. |
+| `COCOON_MOD_PROXY` | `tools.ozone.*`, to the moderation service. |
+| `COCOON_REPORT_PROXY` | `com.atproto.moderation.createReport`. Defaults to `COCOON_MOD_PROXY`. |
+
+`KAKUNA_MOD_SERVICE_URL` and `KAKUNA_REPORT_SERVICE_URL` take precedence over the two moderation settings when they
+are set, since they also make the PDS trust the service. See [Moderation](../services/moderation.md). A call with no
+service configured is answered 400 `No service configured for <method>`.
+
+## Reading your own writes
+
+An AppView takes a moment to pick up what an account writes. Until it has, kakuna adds the account's newest posts and
+profile to its own timeline, author feed, threads and profile. Their images are served by this PDS unless
+`COCOON_APPVIEW_CDN_URL_PATTERN` says where the AppView's CDN has them. For Bluesky's:
+
+```sh
+COCOON_APPVIEW_CDN_URL_PATTERN="https://cdn.bsky.app/img/%s/plain/%s/%s@jpeg"
+```
+
+The three `%s` stand for the preset (`avatar`, `banner`, `feed_thumbnail` or `feed_fullsize`), the DID and the CID.
+
+## Session tokens
+
+An app that signs in with a password or an app password gets tokens signed with ES256. With
+`COCOON_SESSION_HS256=true` they are signed with HS256, as the reference PDS does, which takes much less work each time
+an app renews them. Both kinds are accepted either way, so the setting can be turned on and off without anyone signing
+in again. The HS256 key is derived from `jwk.key`, so that file is still all a backup needs besides the database.
+Tokens of OAuth apps do not change.
+
+Versions without this setting do not accept HS256 tokens. Before restoring an older kakuna, turn the setting off and
+let the PDS run for some days: an app gets ES256 tokens again when it is used and its last ones are more than two hours
+old. Anyone who has not used theirs by then has to sign in again.
 
 ## Branding the reference pages
 
 With `KAKUNA_FRONTEND=reference`, the sign-in, consent and account pages are the reference PDS's own
-(`@atproto/oauth-provider-ui` 0.11.3, the version in `ghcr.io/bluesky-social/pds:0.4.600`). They read the reference's
+(`@atproto/oauth-provider-ui` 0.11.7, the version in `ghcr.io/bluesky-social/pds:0.4.7001`). They read the reference's
 branding settings, so a host that brands a reference PDS brands kakuna with the same values. Every other frontend
 reads the same settings.
 

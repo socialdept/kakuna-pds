@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -78,9 +79,10 @@ func TestKakunaMailWebhookSendsEveryEmail(t *testing.T) {
 			t.Errorf("%s: expires_at set without a code", c.kind)
 		}
 		if c.code != "" {
-			lifetime := 10 * time.Minute
-			if c.kind == "account_delete" {
-				lifetime = 15 * time.Minute
+			// The codes upstream stores last 15 minutes, createSession's sign-in code 10.
+			lifetime := 15 * time.Minute
+			if c.kind == "two_factor" {
+				lifetime = 10 * time.Minute
 			}
 			if ev.ExpiresAt == nil || ev.ExpiresAt.Before(before.Add(lifetime-time.Second)) || ev.ExpiresAt.After(time.Now().Add(lifetime)) {
 				t.Errorf("%s: expires_at %v, want about %v from now", c.kind, ev.ExpiresAt, lifetime)
@@ -167,18 +169,47 @@ func TestKakunaMailWebhookFromEnv(t *testing.T) {
 // webhook when a mail goes to the address in another case.
 func TestKakunaMailWebhookFindsTheAccountInAnyCase(t *testing.T) {
 	s := newTestServer(t)
+	// Cocoon stores addresses in lower case, so a mail to the address in another case finds the account.
 	acct := s.createTestAccount(t, "alice.pds.test")
-	if err := s.db.Exec(t.Context(), "UPDATE repos SET email = ? WHERE did = ?", nil, "Alice@Example.com", acct.Did).Error; err != nil {
+	if err := s.db.Exec(t.Context(), "UPDATE repos SET email = ? WHERE did = ?", nil, "alice@example.com", acct.Did).Error; err != nil {
 		t.Fatal(err)
 	}
 	srv, got := newMailWebhookServer(t, http.StatusNoContent)
 	s.kakunaUseMailWebhook(&kakunaMailWebhook{url: srv.URL, secret: []byte("x"), client: srv.Client()})
 	t.Cleanup(func() { s.kakunaUseMailWebhook(nil) })
 
-	if err := s.sendWelcomeMail("alice@example.com", acct.Handle); err != nil {
+	if err := s.sendWelcomeMail("Alice@Example.com", acct.Handle); err != nil {
 		t.Fatal(err)
 	}
 	if len(*got) != 1 || (*got)[0].event.Did != acct.Did {
 		t.Fatalf("the webhook did not name the account: %+v", *got)
+	}
+}
+
+func TestKakunaAdminSendEmail(t *testing.T) {
+	s, a := endpointTestServer(t)
+	var mu sync.Mutex
+	var got kakunaMailEvent
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		json.Unmarshal(body, &got)
+		mu.Unlock()
+	}))
+	t.Cleanup(srv.Close)
+	s.kakunaUseMailWebhook(&kakunaMailWebhook{url: srv.URL, secret: []byte("x"), client: srv.Client()})
+	t.Cleanup(func() { s.kakunaUseMailWebhook(nil) })
+
+	code, res := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.sendEmail", `{"recipientDid":"`+a.Did+`","senderDid":"`+a.Did+`","content":"Hello.","subject":"A note"}`)
+	if code != http.StatusOK || res["sent"] != true {
+		t.Fatalf("sendEmail: %d %v", code, res)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got.Type != kakunaMailAdminMessage || got.To != a.Email || got.Subject != "A note" || got.Content != "Hello." {
+		t.Fatalf("webhook got %+v", got)
+	}
+	if code, _ := kakunaAdminCall(t, s, http.MethodPost, "/xrpc/com.atproto.admin.sendEmail", `{"recipientDid":"did:plc:aaaaaaaaaaaaaaaaaaaaaaaa","senderDid":"`+a.Did+`","content":"x"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unknown recipient: got %d, want 400", code)
 	}
 }

@@ -6,7 +6,7 @@ The routes, the API behind the pages and their safety checks stay the same which
 | Value | Pages |
 | --- | --- |
 | `kakuna` | The [starter kit](https://github.com/socialdept/kakuna-frontend), which looks and reads like the reference PDS's pages and adds authenticator app, YubiKey and backup code settings. The image ships its build and sets this value. |
-| `reference` | The reference PDS's own pages, `@atproto/oauth-provider-ui` 0.11.3. See [The reference pages](#the-reference-pages) for the two things they do not cover. |
+| `reference` | The reference PDS's own pages, `@atproto/oauth-provider-ui` 0.11.7. See [The reference pages](#the-reference-pages) for the two things they do not cover. |
 | An absolute path | Any other frontend, built into that folder. See [Writing a frontend](contract.md). |
 | `cocoon` | Cocoon's server-rendered pages. The default for a binary built without the image, since it has no other pages. |
 
@@ -67,7 +67,7 @@ the folder is replaced. kakuna follows the symlink again on every reload.
 # /frontends is mounted into the container, and KAKUNA_FRONTEND=/frontends/current
 cp -r dist /frontends/3f9a2c
 ln -sfn 3f9a2c /frontends/current.new && mv -T /frontends/current.new /frontends/current
-docker kill --signal HUP kakuna
+docker kill --signal HUP kakuna-pds
 ```
 
 Renaming a new link over the old one changes it in one step, so a page load never finds the link missing. The signal

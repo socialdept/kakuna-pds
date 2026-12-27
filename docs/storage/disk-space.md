@@ -2,7 +2,8 @@
 
 ## What kakuna deletes
 
-Deleting an account deletes its blobs' bytes along with the rows. Once a day, starting 10 minutes after startup, a
+Deleting an account deletes its blobs' bytes along with the rows, in the background. See
+[Deleting an account](../accounts/deleting.md). Once a day, starting 10 minutes after startup, a
 sweep deletes:
 
 - blob bytes whose blob is gone, which older versions left behind when an account was deleted
@@ -20,8 +21,10 @@ by age, since old blobs may still be in use.
 
 ## Old repo blocks
 
-Repo blocks that no longer belong to a repo's current state are not swept. Cocoon's `gc-repos` command deletes them.
-It has to run with the PDS stopped, and it is a dry run unless given `--confirm`:
+A commit deletes the blocks it replaces. Blocks that older versions left behind, which no longer belong to a repo's
+current state, are not swept. Cocoon's `gc-repos` command deletes them. It is a dry run unless given `--confirm`, and is
+best run with the PDS stopped, since it leaves alone any repo the PDS changes while it runs. It names those, and exits
+with an error when there are any:
 
 ```sh
 docker compose stop kakuna

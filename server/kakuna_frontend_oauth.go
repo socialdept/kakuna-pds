@@ -11,14 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atdata"
-	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/haileyok/cocoon/internal/lexdata"
 	"github.com/haileyok/cocoon/models"
 	"github.com/haileyok/cocoon/oauth"
 	"github.com/haileyok/cocoon/oauth/constants"
 	"github.com/haileyok/cocoon/oauth/provider"
+	"github.com/jcalabro/atmos"
 	"github.com/labstack/echo/v4"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -30,6 +29,7 @@ func (s *Server) kakunaFrontendRoutes() {
 	s.kakunaAPIRoute(http.MethodPost, "/sign-in", true, s.kakunaAPISignIn)
 	s.kakunaAPIRoute(http.MethodPost, "/sign-out", true, s.kakunaAPISignOut)
 	s.kakunaAPIRoute(http.MethodGet, "/device-sessions", false, s.kakunaAPIDeviceSessions)
+	s.kakunaAPIRoute(http.MethodPost, "/consent-terms", false, s.kakunaAPIConsentTerms)
 	s.kakunaAPIRoute(http.MethodPost, "/consent", false, s.kakunaAPIConsent)
 	s.kakunaAPIRoute(http.MethodPost, "/reject", true, s.kakunaAPIReject)
 	s.echo.GET("/oauth/authorize/redirect", s.kakunaAuthorizeRedirect)
@@ -75,13 +75,13 @@ func (s *Server) kakunaProfileNameAndPicture(ctx context.Context, did string) (s
 	if err := s.db.Raw(ctx, "SELECT * FROM records WHERE did = ? AND nsid = ? AND rkey = ?", nil, did, "app.bsky.actor.profile", "self").Scan(&rec).Error; err != nil || len(rec.Value) == 0 {
 		return "", ""
 	}
-	val, err := atdata.UnmarshalCBOR(rec.Value)
+	val, err := lexdata.DecodeStoredRecord(rec.Value)
 	if err != nil {
 		return "", ""
 	}
 	name, _ := val["displayName"].(string)
 	var picture string
-	if blob, ok := val["avatar"].(atdata.Blob); ok {
+	if blob, ok := val["avatar"].(lexdata.Blob); ok {
 		q := url.Values{"did": {did}, "cid": {blob.Ref.String()}}
 		picture = "https://" + s.config.Hostname + "/xrpc/com.atproto.sync.getBlob?" + q.Encode()
 	}
@@ -149,7 +149,7 @@ func (s *Server) kakunaAPISignIn(r *kakunaAPIRequest) (any, error) {
 		return nil, err
 	}
 	if err := s.kakunaComparePassword(ctx, repo.Repo.Did, repo.Password, in.Password); err != nil {
-		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		if errors.Is(err, errKakunaWrongPassword) {
 			return nil, errKakunaInvalidCredentials
 		}
 		return nil, err
@@ -296,7 +296,7 @@ type kakunaDIDInput struct {
 }
 
 func (in *kakunaDIDInput) check() error {
-	if _, err := syntax.ParseDID(in.Did); err != nil {
+	if _, err := atmos.ParseDID(in.Did); err != nil {
 		return errors.New("did is not a DID")
 	}
 	return nil
@@ -352,6 +352,8 @@ func (s *Server) kakunaAPIDeviceSessions(r *kakunaAPIRequest) (any, error) {
 type kakunaConsentInput struct {
 	Did   string  `json:"did"`
 	Scope *string `json:"scope"`
+	// AcceptedTerms are the ids of the terms the person ticked. The reference PDS lists no terms, so none are kept.
+	AcceptedTerms []string `json:"acceptedTerms"`
 }
 
 func (in *kakunaConsentInput) check() error {
@@ -375,6 +377,39 @@ func (s *Server) kakunaLoadAuthorizeRequest(r *kakunaAPIRequest) (*provider.Oaut
 		return nil, kakunaInvalidRequest("Unknown request_uri")
 	}
 	return &req, nil
+}
+
+// kakunaAPIConsentTerms lists the terms an account must agree to before it authorizes the request. The reference PDS
+// sets no getAuthorizationTerms hook, so the list is empty, after the same checks.
+func (s *Server) kakunaAPIConsentTerms(r *kakunaAPIRequest) (any, error) {
+	var in kakunaDIDInput
+	if err := r.decode(&in); err != nil {
+		return nil, err
+	}
+	req, err := s.kakunaLoadAuthorizeRequest(r)
+	if err != nil {
+		return nil, err
+	}
+	denied := ""
+	switch {
+	case req.Sub != nil || req.Code != nil:
+		denied = "This request was already authorized"
+	case time.Now().After(req.ExpiresAt):
+		denied = "This request has expired"
+	case req.DeviceId != nil && *req.DeviceId != "" && *req.DeviceId != r.device.ID:
+		denied = "This request was initiated from another device"
+	}
+	if denied != "" {
+		// The reference deletes a request it refuses here, as on consent.
+		if err := s.db.Exec(r.e.Request().Context(), "DELETE FROM oauth_authorization_requests WHERE request_id = ?", nil, req.RequestId).Error; err != nil {
+			s.logger.Error("deleting a refused authorization request", "error", err)
+		}
+		return nil, kakunaAPIFail(http.StatusBadRequest, "access_denied", denied)
+	}
+	if _, err := r.authenticate(in.Did); err != nil {
+		return nil, err
+	}
+	return map[string]any{"terms": []any{}}, nil
 }
 
 func (s *Server) kakunaAPIConsent(r *kakunaAPIRequest) (any, error) {
@@ -448,7 +483,7 @@ func (s *Server) kakunaSetAuthorized(ctx context.Context, req *provider.OauthAut
 		if scope != req.Parameters.Scope {
 			params := req.Parameters
 			params.Scope = scope
-			if err := tx.Model(&provider.OauthAuthorizationRequest{}).Where("request_id = ?", req.RequestId).Update("parameters", params).Error; err != nil {
+			if err := tx.Exec("UPDATE oauth_authorization_requests SET parameters = ? WHERE request_id = ? AND sub IS NULL AND code IS NULL", params, req.RequestId).Error; err != nil {
 				return err
 			}
 		}
@@ -535,8 +570,8 @@ func (s *Server) kakunaRedirectHop(req *provider.OauthAuthorizationRequest, resu
 	q.Set("redirect_mode", kakunaRedirectMode(req))
 	q.Set("redirect_uri", req.Parameters.RedirectURI)
 	q.Set("iss", "https://"+s.config.Hostname)
-	if req.Parameters.State != "" {
-		q.Set("state", req.Parameters.State)
+	if req.Parameters.State != nil && *req.Parameters.State != "" {
+		q.Set("state", *req.Parameters.State)
 	}
 	for k, v := range result {
 		q[k] = v

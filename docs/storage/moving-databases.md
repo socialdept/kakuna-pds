@@ -26,6 +26,8 @@ The move refuses to run when:
 
 - the target has rows in any table
 - a SQLite source file does not exist
+- the source was used by a later version that needs something this version does not know, listed in its
+  `database_needs` table. The error names it.
 - the source has rows in a table the PDS does not create, such as one left by an old migration. Name it with
   `--leave-out` to move without it.
 

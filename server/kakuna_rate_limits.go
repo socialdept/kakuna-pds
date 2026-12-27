@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/haileyok/cocoon/internal/helpers"
 	"github.com/haileyok/cocoon/oauth/provider"
 	"github.com/labstack/echo/v4"
 )
@@ -134,8 +135,9 @@ func (s *Server) kakunaRateLimits() *kakunaRateLimiter {
 // KAKUNA_TRUSTED_PROXIES list, which takes addresses, CIDR ranges and the loopback, linklocal and uniquelocal presets.
 func (s *Server) kakunaIPExtractor() echo.IPExtractor {
 	c := *s.kakunaRateLimits().config()
+	unixPeer := kakunaTrustRanges([]string{kakunaUnixPeer})
 	if len(c.trustedProxies) == 0 {
-		opts := []echo.TrustOption{}
+		opts := unixPeer
 		if c.enabled {
 			opts = append(opts, kakunaTrustRanges(c.bypassIPs)...)
 		}
@@ -155,7 +157,7 @@ func (s *Server) kakunaIPExtractor() echo.IPExtractor {
 			addrs = append(addrs, p)
 		}
 	}
-	return echo.ExtractIPFromXFFHeader(append(opts, kakunaTrustRanges(addrs)...)...)
+	return echo.ExtractIPFromXFFHeader(append(append(opts, unixPeer...), kakunaTrustRanges(addrs)...)...)
 }
 
 func kakunaTrustRanges(addrs []string) []echo.TrustOption {
@@ -305,7 +307,8 @@ func (l *kakunaRateLimiter) apply(e echo.Context, statuses []kakunaLimitStatus) 
 		if st.remaining < tightest.remaining {
 			tightest = st
 		}
-		if st.exceeded() && (over == nil || st.remaining < over.remaining) {
+		// Of the windows that refuse, the one that ends last says when a retry can succeed.
+		if st.exceeded() && (over == nil || st.ends.After(over.ends)) {
 			over = &statuses[i]
 		}
 	}
@@ -316,11 +319,14 @@ func (l *kakunaRateLimiter) apply(e echo.Context, statuses []kakunaLimitStatus) 
 	e.Set("kakunaRateLimitStatus", shown)
 	h := e.Response().Header()
 	remaining := max(shown.remaining, 0)
+	// A request checked before and after authentication lists the names once.
+	if h.Get("RateLimit-Limit") == "" {
+		h.Add("Access-Control-Expose-Headers", "RateLimit-Limit, RateLimit-Reset, RateLimit-Remaining, RateLimit-Policy")
+	}
 	h.Set("RateLimit-Limit", strconv.Itoa(shown.limit.points))
 	h.Set("RateLimit-Reset", strconv.FormatInt(shown.ends.Unix(), 10))
 	h.Set("RateLimit-Remaining", strconv.Itoa(remaining))
 	h.Set("RateLimit-Policy", strconv.Itoa(shown.limit.points)+";w="+strconv.Itoa(int(shown.limit.window.Seconds())))
-	h.Add("Access-Control-Expose-Headers", "RateLimit-Limit, RateLimit-Reset, RateLimit-Remaining, RateLimit-Policy")
 	if over == nil {
 		return true, nil
 	}
@@ -407,6 +413,20 @@ var kakunaSigninLimits = struct{ identifierIP, ip []kakunaLimit }{
 	ip:           []kakunaLimit{{"oauth-sign-in-block-2", 5 * kakunaMinute, 100}},
 }
 
+// kakunaLiftsOAuthLimits reports whether Cocoon's per-address OAuth limits (PARs, renewed requests and client document
+// fetches) are lifted, which they are in development mode only. The reference has no such limits with
+// PDS_RATE_LIMITS_ENABLED off, and ditto makes every request from one address.
+func kakunaLiftsOAuthLimits() bool { return helpers.DevMode() }
+
+// kakunaPortsMethodLimit reports whether kakuna's port of the reference's limits covers nsid, so Cocoon's limitMethod
+// leaves the method to it. kakuna's limits apply with KAKUNA_RATE_LIMITS_ENABLED and honor the bypass key and addresses.
+// With them off the method has no limit, as in the reference PDS with PDS_RATE_LIMITS_ENABLED off.
+func kakunaPortsMethodLimit(nsid string) bool {
+	_, byIP := kakunaIPLimits[nsid]
+	_, byAccount := kakunaAccountLimits[nsid]
+	return byIP || byAccount
+}
+
 // kakunaLoginAllowed applies Cocoon's loginLimits to createSession while kakuna's limits are off. With them on,
 // kakunaSessionLimits count createSession per identifier with the reference's numbers, and Cocoon's count is left out
 // so an attempt is not counted twice.
@@ -414,14 +434,14 @@ func (s *Server) kakunaLoginAllowed(e echo.Context, identifier string) bool {
 	if s.kakunaRateLimits().config().enabled {
 		return true
 	}
-	return s.loginLimits.allow(e, identifier)
+	return s.loginLimits.allow(e, identifier, s.limitNow())
 }
 
 // kakunaSigninLimited counts a sign-in attempt and gives the message to show when it is over a limit.
 func (s *Server) kakunaSigninLimited(e echo.Context, identifier string) string {
 	l := s.kakunaRateLimits()
 	if !l.config().enabled {
-		if !s.loginLimits.allow(e, identifier) { // Cocoon's limit, while kakuna's are off
+		if !s.loginLimits.allow(e, identifier, s.limitNow()) { // Cocoon's limit, while kakuna's are off
 			return "Too many sign-in attempts. Try again in a few minutes."
 		}
 		return ""

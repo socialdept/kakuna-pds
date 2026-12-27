@@ -6,9 +6,10 @@ import (
 )
 
 // kakunaDatabaseDown runs `select 1`, as the reference's health check does, so a PDS that has lost its database
-// answers 503 and its supervisor can see it.
+// answers 503 and its supervisor can see it. A caller that hangs up does not end the check, so it never reads as the
+// database's failure.
 func (s *Server) kakunaDatabaseDown(ctx context.Context) bool {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if err := s.db.Client().WithContext(ctx).Exec("select 1").Error; err != nil {
 		s.logger.Error("failed health check", "err", err)

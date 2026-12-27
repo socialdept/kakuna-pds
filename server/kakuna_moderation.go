@@ -6,15 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atcrypto"
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/identity"
+	"github.com/jcalabro/atmos"
+	atcrypto "github.com/jcalabro/atmos/crypto"
 	"github.com/labstack/echo/v4"
 )
 
@@ -212,22 +213,22 @@ func (s *Server) kakunaModServiceAuth(e echo.Context, next echo.HandlerFunc) err
 // kakunaModerationProxy picks the service for a call with no atproto-proxy header, as the reference's
 // defaultService does: createReport goes to the report service and tools.ozone.* to the moderation service, both as
 // #atproto_labeler at their configured URL. ok is false for every other call, or when the service is not configured.
-func (s *Server) kakunaModerationProxy(e echo.Context) (endpoint, svcDid, svc string, ok bool) {
-	if e.Request().Header.Get("atproto-proxy") != "" {
-		return "", "", "", false
+func (s *Server) kakunaModerationProxy(r *http.Request, method string) (proxyTarget, bool) {
+	if r.Header.Get("atproto-proxy") != "" {
+		return proxyTarget{}, false
 	}
 	c := s.kakunaModeration()
 	var target *kakunaService
-	switch nsid := kakunaNsid(e); {
-	case nsid == "com.atproto.moderation.createReport":
+	switch {
+	case method == "com.atproto.moderation.createReport":
 		target = c.report
-	case strings.HasPrefix(nsid, "tools.ozone."):
+	case strings.HasPrefix(method, "tools.ozone."):
 		target = c.mod
 	}
 	if target == nil {
-		return "", "", "", false
+		return proxyTarget{}, false
 	}
-	return target.url, target.did, target.did + "#atproto_labeler", true
+	return proxyTarget{did: target.did, serviceID: "atproto_labeler", endpoint: target.url}, true
 }
 
 // kakunaGetPreferences is app.bsky.actor.getPreferences with the reference's authorizationOrModService: the moderation
@@ -246,7 +247,7 @@ func (s *Server) kakunaGetPreferences(e echo.Context) error {
 		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Moderator requests cannot be proxied to other app views"})
 	}
 	did := e.QueryParam("did")
-	if _, err := syntax.ParseDID(did); err != nil {
+	if _, err := atmos.ParseDID(did); err != nil {
 		return e.JSON(400, map[string]string{"error": "InvalidRequest", "message": "Invalid or missing did parameter"})
 	}
 	repo, err := s.getRepoActorByDid(e.Request().Context(), did)
