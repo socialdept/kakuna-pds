@@ -109,6 +109,7 @@ func (p *kakunaPreview) apiRoutes() {
 	p.api(http.MethodPost, "/sign-in", kakunaPreviewSignIn)
 	p.api(http.MethodPost, "/sign-out", kakunaPreviewSignOut)
 	p.api(http.MethodGet, "/device-sessions", kakunaPreviewDeviceSessions)
+	p.api(http.MethodPost, "/consent-terms", kakunaPreviewConsentTerms)
 	p.api(http.MethodPost, "/consent", kakunaPreviewConsent)
 	p.api(http.MethodPost, "/reject", kakunaPreviewReject)
 	p.api(http.MethodPost, "/verify-handle-availability", kakunaPreviewVerifyHandle)
@@ -256,6 +257,18 @@ func (r *kakunaPreviewRequest) scenario() (kakunaPreviewScenario, error) {
 		return kakunaPreviewScenario{}, kakunaInvalidRequest("Unknown request_uri")
 	}
 	return sc, nil
+}
+
+// kakunaPreviewConsentTerms answers as the server does for an account with no terms left to accept.
+func kakunaPreviewConsentTerms(r *kakunaPreviewRequest) (any, error) {
+	var in kakunaDIDInput
+	if err := r.decode(&in); err != nil {
+		return nil, err
+	}
+	if _, err := r.authenticate(in.Did); err != nil {
+		return nil, err
+	}
+	return map[string]any{"terms": []any{}}, nil
 }
 
 func kakunaPreviewConsent(r *kakunaPreviewRequest) (any, error) {
