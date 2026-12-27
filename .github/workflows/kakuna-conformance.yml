@@ -1,0 +1,40 @@
+name: Frontend conformance
+
+# Runs kakuna-frontend's conformance suite against kakuna's image, with the starter kit at the tag the image builds it
+# from (kakuna-dev/conformance/conformance.sh). It catches a server change that breaks the account and OAuth pages,
+# which the Go tests only see through their own requests.
+
+on:
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Point pds.conformance.test at this machine
+        run: echo "127.0.0.1 pds.conformance.test" | sudo tee -a /etc/hosts
+
+      - name: Conformance
+        run: kakuna-dev/conformance/conformance.sh "$RUNNER_TEMP/kakuna-frontend"
+
+      - name: Keep the traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-traces
+          path: ${{ runner.temp }}/kakuna-frontend/conformance/.results
+          if-no-files-found: ignore
