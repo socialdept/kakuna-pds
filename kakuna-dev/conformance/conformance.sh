@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs kakuna-frontend's conformance suite against kakuna's image: the starter kit's pages, at the tag the image builds
 # them from, through every flow the suite has. Needs Docker with host networking (Linux), Bun, and
-# pds.conformance.test pointing at 127.0.0.1.
+# pds.conformance.test pointing at 127.0.0.2.
 #
 #   kakuna-dev/conformance/conformance.sh [frontend checkout]
 set -euo pipefail
