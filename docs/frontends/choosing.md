@@ -3,6 +3,10 @@
 The pages that answer `/oauth/authorize` and `/account` are a frontend kakuna serves, picked with `KAKUNA_FRONTEND`.
 The routes, the API behind the pages and their safety checks stay the same whichever one is set.
 
+Every frontend reads the reference PDS's branding settings, such as `PDS_SERVICE_NAME`, `PDS_LOGO_URL` and
+`PDS_PRIMARY_COLOR`, so a name, a logo and colors need no frontend of your own. See
+[Branding](../getting-started/configuration.md#branding).
+
 | Value | Pages |
 | --- | --- |
 | `kakuna` | The [starter kit](https://github.com/socialdept/kakuna-frontend), which looks and reads like the reference PDS's pages and adds authenticator app, YubiKey and backup code settings. The image ships its build and sets this value. |
@@ -34,7 +38,7 @@ frontend](contract.md#kakunas-additions).
 Fork the starter kit or write a frontend from scratch, build it, and put the output in an image built from kakuna's:
 
 ```dockerfile
-FROM ghcr.io/socialdept/kakuna-pds:0.1
+FROM ghcr.io/socialdept/kakuna-pds:0.3
 COPY dist /opt/my-frontend
 ENV KAKUNA_FRONTEND=/opt/my-frontend
 ```
@@ -76,6 +80,3 @@ also works, as `vite build --watch` does, and a build that is only half written 
 
 A fork of the starter kit can also replace the one the image builds. Build `kakuna.Dockerfile` with
 `--build-context frontend-src=<folder of the fork>`, and `KAKUNA_FRONTEND=kakuna` serves it.
-
-Branding comes from the reference's `PDS_*` settings in [Configuration](../getting-started/configuration.md#branding-the-reference-pages)
-whichever frontend is set.

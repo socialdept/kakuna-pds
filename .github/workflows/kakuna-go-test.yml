@@ -40,6 +40,31 @@ jobs:
           fi
           echo "go=$go" | tee -a "$GITHUB_OUTPUT"
 
+  versions:
+    name: image versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the image versions
+        # The compose files run the newest release's minor version, or the next one while its release is prepared, and
+        # every image tag or KAKUNA_VERSION in the docs names that version.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          want=$(grep -ohE 'KAKUNA_VERSION:-[0-9]+\.[0-9]+' compose.yaml compose.postgres.yaml | sort -u | sed 's/.*:-//')
+          [ "$(printf '%s\n' "$want" | grep -c .)" -eq 1 ] || { echo "the compose files run different versions: $want" >&2; exit 1; }
+          latest=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName | sed -E 's/^v([0-9]+)\.([0-9]+).*/\1 \2/')
+          read -r major minor <<< "$latest"
+          case "$want" in
+            "$major.$minor" | "$major.$((minor + 1))" | "$((major + 1)).0") ;;
+            *) echo "the compose files run $want, the newest release is $major.$minor" >&2; exit 1 ;;
+          esac
+          stale=$(grep -rnoE 'kakuna-pds:[0-9]+\.[0-9]+(\.[0-9]+)?|KAKUNA_VERSION=[0-9]+\.[0-9]+(\.[0-9]+)?' docs README.md |
+            grep -vE "[:=]$want(\.[0-9]+)?\$" || true)
+          [ -z "$stale" ] || { echo "these name another version than $want:" >&2; echo "$stale" >&2; exit 1; }
+          echo "compose files and docs run $want, the newest release is $major.$minor"
+
   server:
     name: server (${{ matrix.shard }}/8)
     needs: changes
@@ -201,7 +226,7 @@ jobs:
         run: go test -race -timeout 30m ./...
 
   tests:
-    needs: [changes, server, rest, vet, compat]
+    needs: [changes, versions, server, rest, vet, compat]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -209,9 +234,9 @@ jobs:
         # A docs-only pull request skips the Go jobs, and skipped counts as passed only then.
         env:
           GO: ${{ needs.changes.outputs.go }}
-          RESULTS: ${{ needs.changes.result }} ${{ needs.server.result }} ${{ needs.rest.result }} ${{ needs.vet.result }} ${{ needs.compat.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.versions.result }} ${{ needs.server.result }} ${{ needs.rest.result }} ${{ needs.vet.result }} ${{ needs.compat.result }}
         run: |
-          echo "changes, server, other packages, vet, compat: $RESULTS"
+          echo "changes, image versions, server, other packages, vet, compat: $RESULTS"
           for r in $RESULTS; do
             [ "$r" = success ] || { [ "$r" = skipped ] && [ "$GO" = false ]; } || exit 1
           done
