@@ -4,12 +4,12 @@ name: kakuna tests
 # balanced by the times in .github/kakuna-test-times.txt, and the other packages, vet and the compat module run in jobs
 # of their own. A pull request that only changes docs skips them. The tests job passes when every job that ran passed,
 # and is the check a pull request needs.
+#
+# It runs on pull requests only. The ruleset needs a branch to be up to date with main before it merges, and a pull
+# request is tested merged into main, so main gets the tree that was tested.
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
 
 # A newer push to a pull request cancels the run it replaces.
 concurrency:
@@ -29,7 +29,7 @@ jobs:
     steps:
       - id: diff
         # Markdown and docs/ are read by no test, so a pull request that changes nothing else skips the Go jobs. A
-        # push to main, or a diff that can't be listed, runs them.
+        # diff that can't be listed runs them.
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
