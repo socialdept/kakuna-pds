@@ -23,7 +23,7 @@ while the PDS runs. See [Live settings](../running/live-settings.md).
 | `KAKUNA_MAIL_WEBHOOK_SECRET` | Signs each webhook request. Required when the URL is set. |
 | `KAKUNA_ACCOUNT_WEBHOOK_URL` | Sends a request to this URL whenever an account changes. See [Account webhook](../services/account-webhook.md). |
 | `KAKUNA_ACCOUNT_WEBHOOK_SECRET` | Signs each account webhook request. Required when the URL is set. |
-| `KAKUNA_FRONTEND` | Which pages answer `/oauth/authorize` and `/account`: `kakuna`, the starter kit the image ships, `reference`, the reference PDS's own pages, `cocoon`, Cocoon's server-rendered pages, or the absolute path of any other frontend's built files, which may be a symlink. The image sets `kakuna`. The server reads the frontend again on `SIGHUP` and when its files change, see [Swapping a frontend on a running server](../frontends/choosing.md#swapping-a-frontend-on-a-running-server). A binary built without the image has no pages of its own, so it defaults to `cocoon`. See [Frontends](../frontends/README.md) and [Branding the reference pages](#branding-the-reference-pages). |
+| `KAKUNA_FRONTEND` | Which pages answer `/oauth/authorize` and `/account`: `kakuna`, the starter kit the image ships, `reference`, the reference PDS's own pages, `cocoon`, Cocoon's server-rendered pages, or the absolute path of any other frontend's built files, which may be a symlink. The image sets `kakuna`. The server reads the frontend again on `SIGHUP` and when its files change, see [Swapping a frontend on a running server](../frontends/choosing.md#swapping-a-frontend-on-a-running-server). A binary built without the image has no pages of its own, so it defaults to `cocoon`. See [Frontends](../frontends/README.md) and [Branding](#branding). |
 | `KAKUNA_REFERENCE_UI_DIR` | Where the reference pages' files are. Defaults to `/opt/kakuna/oauth-provider-ui`, where the image puts them. |
 | `KAKUNA_DEV_MODE` | Development mode for local and test networks, like the reference's `PDS_DEV_MODE`. Never in production. |
 | `KAKUNA_CLOCK_FILE` | A file holding `+<seconds>` to move the wall clock forward by. Only in the development image, and only with `KAKUNA_DEV_MODE` on. |
@@ -108,12 +108,12 @@ Versions without this setting do not accept HS256 tokens. Before restoring an ol
 let the PDS run for some days: an app gets ES256 tokens again when it is used and its last ones are more than two hours
 old. Anyone who has not used theirs by then has to sign in again.
 
-## Branding the reference pages
+## Branding
 
-With `KAKUNA_FRONTEND=reference`, the sign-in, consent and account pages are the reference PDS's own
-(`@atproto/oauth-provider-ui` 0.11.7, the version in `ghcr.io/bluesky-social/pds:0.4.7001`). They read the reference's
-branding settings, so a host that brands a reference PDS brands kakuna with the same values. Every other frontend
-reads the same settings.
+The sign-in, consent and account pages read the reference PDS's branding settings, whichever frontend
+`KAKUNA_FRONTEND` picks: the starter kit, the reference pages or your own. The values that brand a reference PDS brand
+kakuna the same way. They are read at startup, so a change takes effect when the container is recreated with
+`docker compose up -d`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -125,8 +125,9 @@ reads the same settings.
 
 A value the pages cannot use stops the PDS at startup with the setting's name.
 
-The reference pages sign in, sign up, approve apps, reset passwords, and manage the account: email and its
-verification, emailed sign-in codes, handle, devices, apps, deactivation and deletion. Each change runs the same checks
+With `KAKUNA_FRONTEND=reference`, the pages are the reference PDS's own (`@atproto/oauth-provider-ui` 0.11.7, the
+version in `ghcr.io/bluesky-social/pds:0.4.7001`). They sign in, sign up, approve apps, reset passwords, and manage the
+account: email and its verification, emailed sign-in codes, handle, devices, apps, deactivation and deletion. Each change runs the same checks
 as the XRPC method an app would call. Accounts with an authenticator app or a security key enter its code in the field
 the pages label as the emailed code. The reference pages have no screens to set up an authenticator app or a security
 key, so only accounts that set one up before the switch have one. The `kakuna` pages set them up through kakuna's own
