@@ -2,12 +2,12 @@ name: Reference round trip
 
 # Moves a reference PDS's data into kakuna and back with the import and export commands, and checks that ditto's
 # snapshot of every account is the same after each move (kakuna-dev/roundtrip/roundtrip.sh).
+#
+# It runs on pull requests only. The ruleset needs a branch to be up to date with main before it merges, and a pull
+# request is tested merged into main, so main gets the tree that was tested.
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
 
 jobs:
   roundtrip:
