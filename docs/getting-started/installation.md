@@ -14,12 +14,12 @@ database goes in `./data`. A first invite code is written to `./keys/initial-inv
 
 ## Choosing the image
 
-Each release tag publishes the image for amd64 and arm64. A release such as `v0.1.2` is published as `0.1.2`, `0.1`
-and `latest`. A prerelease such as `v0.2.0-beta.1` is published only as `0.2.0-beta.1`. The compose files run `0.1`
-by default, the newest 0.1 release. Set `KAKUNA_VERSION` in `.env` to run another:
+Each release tag publishes the image for amd64 and arm64. A release such as `v0.3.0` is published as `0.3.0`, `0.3`
+and `latest`. A prerelease such as `v0.4.0-beta.1` is published only as `0.4.0-beta.1`. The compose files run `0.3`
+by default, the newest 0.3 release. Set `KAKUNA_VERSION` in `.env` to run another:
 
 ```sh
-KAKUNA_VERSION=0.1.0
+KAKUNA_VERSION=0.3.0
 ```
 
 To run a build of the checkout instead, such as a branch with an unreleased fix, build it in place of the published
