@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/haileyok/cocoon/oauth/scopes"
+	"github.com/jcalabro/atmos"
 )
 
 type kakunaPreviewBrowser struct {
@@ -164,8 +164,10 @@ func TestKakunaPreviewScenariosCoverTheContract(t *testing.T) {
 			for k := range authz {
 				authorizeKeys[k] = true
 			}
-			if _, err := scopes.ParseList(authz["scope"].(string)); err != nil {
-				t.Errorf("%s: the scope does not parse: %v", sc.id, err)
+			for _, raw := range strings.Fields(authz["scope"].(string)) {
+				if _, err := scopes.Parse(raw); err != nil {
+					t.Errorf("%s: the scope %q does not parse: %v", sc.id, raw, err)
+				}
 			}
 		}
 	}
@@ -185,7 +187,7 @@ func TestKakunaPreviewScenariosCoverTheContract(t *testing.T) {
 		}
 	}
 	for _, a := range kakunaPreviewAccounts(time.Now()) {
-		if _, err := syntax.ParseDID(a.account.Did); err != nil {
+		if _, err := atmos.ParseDID(a.account.Did); err != nil {
 			t.Errorf("%s: %v", a.account.Did, err)
 		}
 	}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/lexicon"
+	"github.com/haileyok/cocoon/internal/lexschema"
 	"github.com/haileyok/cocoon/internal/totp"
 	"github.com/haileyok/cocoon/oauth"
 )
@@ -167,16 +167,16 @@ func kakunaPreviewClientMetadata() map[string]any {
 	}
 }
 
-func kakunaPreviewPermissionSets() map[string]*lexicon.SchemaPermissionSet {
+func kakunaPreviewPermissionSets() map[string]*lexschema.SchemaPermissionSet {
 	title, detail := "Basic access", "Read and write your posts, likes and follows on Example App."
-	return map[string]*lexicon.SchemaPermissionSet{
+	return map[string]*lexschema.SchemaPermissionSet{
 		"com.example.basic": {
 			Type:       "permission-set",
 			Title:      &title,
 			TitleLang:  map[string]string{"es": "Acceso básico"},
 			Detail:     &detail,
 			DetailLang: map[string]string{"es": "Leer y escribir tus publicaciones, me gusta y seguidos en Example App."},
-			Permissions: []lexicon.SchemaPermission{
+			Permissions: []lexschema.SchemaPermission{
 				{Type: "permission", Resource: "repo", Collection: []string{"com.example.feed.post", "com.example.feed.like", "com.example.graph.follow"}},
 				{Type: "permission", Resource: "rpc", LXM: []string{"com.example.feed.getTimeline"}, InheritAud: true},
 			},
