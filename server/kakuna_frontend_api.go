@@ -89,8 +89,20 @@ func (s *Server) kakunaAPIRoute(method, endpoint string, rotate bool, handler ka
 		if err != nil {
 			return s.kakunaAPIWriteError(e, err)
 		}
-		return e.JSON(http.StatusOK, out)
+		return kakunaAPIJSON(e, http.StatusOK, out)
 	})
+}
+
+// kakunaAPIJSON writes v as the reference's oauth-provider does, with a content type of exactly application/json. The
+// pages refuse any other, a charset included, and the server's JSON serializer adds one for XRPC.
+func kakunaAPIJSON(e echo.Context, status int, v any) error {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	return e.Blob(status, echo.MIMEApplicationJSON, bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
 }
 
 func (s *Server) kakunaAPICheck(e echo.Context, rotate bool) (*kakunaAPIRequest, error) {
@@ -256,7 +268,7 @@ func (s *Server) kakunaAPIWriteError(e echo.Context, err error) error {
 	for k, v := range apiErr.extra {
 		payload[k] = v
 	}
-	return e.JSON(apiErr.status, payload)
+	return kakunaAPIJSON(e, apiErr.status, payload)
 }
 
 // kakunaAuthenticationMaxAge is how long a remembered sign-in lasts before the account has to sign in again, the

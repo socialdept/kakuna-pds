@@ -98,6 +98,10 @@ func (b *kakunaBrowser) headers() map[string]string {
 func (b *kakunaBrowser) call(method, endpoint string, body any) (int, map[string]any) {
 	b.t.Helper()
 	w := b.request(method, kakunaAPIPrefix+endpoint, body, b.headers())
+	// The pages read a body only when its content type is exactly application/json.
+	if ct := w.Header().Get("Content-Type"); w.Code != http.StatusNoContent && ct != "application/json" {
+		b.t.Errorf("%s %s: content type %q", method, endpoint, ct)
+	}
 	var out map[string]any
 	if strings.HasPrefix(strings.TrimSpace(w.Body.String()), "{") {
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
@@ -121,6 +125,23 @@ func kakunaAPITestServer(t *testing.T) (*Server, *testAccount) {
 	s, acct := endpointTestServer(t)
 	s.loadTemplates()
 	return s, acct
+}
+
+// The pages read a body only when its content type is exactly application/json, as the reference's do, so a charset
+// after it turns every answer into "Unexpected server response".
+func TestKakunaAPIContentType(t *testing.T) {
+	s, acct := kakunaAPITestServer(t)
+	b := newKakunaBrowser(t, s)
+	in := map[string]any{"locale": "en", "identifier": acct.Handle, "password": "wrong", "remember": false}
+	w := b.request("POST", kakunaAPIPrefix+"/sign-in", in, b.headers())
+	if w.Code == 200 || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("an error: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	in["password"] = acct.Password
+	w = b.request("POST", kakunaAPIPrefix+"/sign-in", in, b.headers())
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("a success: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
 }
 
 func TestKakunaAPIRequestChecks(t *testing.T) {
