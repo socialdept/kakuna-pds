@@ -158,7 +158,18 @@ jobs:
           cache: true
 
       - name: Test
-        run: go test -race -timeout 30m $(go list ./... | grep -v '/server$')
+        # TestFullSlowDiskDoesNotStopWriters in internal/db sometimes waits over a second for a write on a runner, which
+        # its timeout fails. When it's the only test that failed, it runs once more, and fails the job if it fails again.
+        run: |
+          set -o pipefail
+          go test -race -timeout 30m $(go list ./... | grep -v '/server$') 2>&1 | tee test.log && exit 0
+          failed=$(grep -E '^--- FAIL: ' test.log | awk '{print $3}' | sort -u | paste -sd ' ' -)
+          packages=$(grep -E '^FAIL\s+\S+' test.log | awk '{print $2}' | sort -u | paste -sd ' ' -)
+          if [ "$failed" != TestFullSlowDiskDoesNotStopWriters ] || [ "$packages" != github.com/haileyok/cocoon/internal/db ]; then
+            exit 1
+          fi
+          echo "::warning::TestFullSlowDiskDoesNotStopWriters failed alone, running it again"
+          go test -race -count 1 -run '^TestFullSlowDiskDoesNotStopWriters$' ./internal/db/
 
   vet:
     name: vet

@@ -195,12 +195,14 @@ func TestKakunaUpdateSettingsDoesNotRaceRequests(t *testing.T) {
 			}
 		}()
 	}
+	// The settings call and the goroutines' requests all come from httptest's address and share its global limit, which
+	// a slow machine used up. The address is let through, and every request still reads the limits as they change.
 	for i := range 50 {
 		v := "true"
 		if i%2 == 0 {
 			v = "false"
 		}
-		if code, res := kakunaUpdateSettings(t, s, `{"settings":{"COCOON_REQUIRE_INVITE":"`+v+`","KAKUNA_RATE_LIMITS_ENABLED":"`+v+`","COCOON_HANDLE_DOMAINS":""}}`); code != http.StatusOK {
+		if code, res := kakunaUpdateSettings(t, s, `{"settings":{"COCOON_REQUIRE_INVITE":"`+v+`","KAKUNA_RATE_LIMITS_ENABLED":"`+v+`","KAKUNA_RATE_LIMIT_BYPASS_IPS":"192.0.2.1","COCOON_HANDLE_DOMAINS":""}}`); code != http.StatusOK {
 			close(stop)
 			wg.Wait()
 			t.Fatalf("updateSettings: %d %v", code, res)
