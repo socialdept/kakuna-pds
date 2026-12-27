@@ -4,7 +4,7 @@
 # cocoon for both, so set them to cocoon in .env to keep using it.
 
 x-kakuna: &kakuna
-  image: ghcr.io/socialdept/kakuna-pds:${KAKUNA_VERSION:-0.1}
+  image: ghcr.io/socialdept/kakuna-pds:${KAKUNA_VERSION:-0.3}
   build:
     context: .
     dockerfile: kakuna.Dockerfile
