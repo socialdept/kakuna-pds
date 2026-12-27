@@ -94,7 +94,7 @@ jobs:
           jq -j --arg failed "$failed" '($failed | split("\n")) as $f
             | select(.Action == "build-output" or (.Action == "output" and (.Test == null or (.Test | split("/")[0] | IN($f[])))))
             | .Output' test.json
-          jq -r 'select((.Action == "pass" or .Action == "fail") and .Test != null and (.Test | contains("/") | not))
+          jq -r 'select((.Action == "pass" or .Action == "fail" or .Action == "skip") and .Test != null and (.Test | contains("/") | not))
             | "\(.Test) \(.Elapsed)"' test.json > times-${{ matrix.shard }}.txt
           exit $status
 
