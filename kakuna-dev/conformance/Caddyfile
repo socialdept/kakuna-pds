@@ -1,0 +1,10 @@
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+pds.conformance.test {
+	tls internal
+	reverse_proxy kakuna:8080
+}

@@ -1,0 +1,84 @@
+name: kakuna-conformance
+
+# The server kakuna-frontend's conformance suite runs against (conformance.sh): kakuna from its image, with the starter
+# kit built in, behind Caddy for HTTPS at pds.conformance.test, a PLC directory, and a catcher that takes kakuna's mail
+# webhook and hands out the codes the way the suite reads them. The suite runs in the suite service, on the same
+# network, so nothing on the machine running it is in the way.
+
+services:
+  plc-db:
+    image: postgres:16.15-alpine3.24
+    environment: { POSTGRES_USER: plc, POSTGRES_DB: plc, POSTGRES_PASSWORD: plc }
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: { test: [CMD, pg_isready, -U, plc], interval: 2s, retries: 30 }
+
+  plc:
+    image: ghcr.io/ashex/atproto-containers/plc@sha256:81fbb967c6f703f21683589d74f230695282c22179c58424783d188402c61033
+    init: true
+    environment:
+      PORT: '2582'
+      ENABLE_MIGRATIONS: 'true'
+      DB_CREDS_JSON: '{"username":"plc","password":"plc","host":"plc-db","port":5432,"database":"plc"}'
+      DB_MIGRATE_CREDS_JSON: '{"username":"plc","password":"plc","host":"plc-db","port":5432,"database":"plc"}'
+    depends_on: { plc-db: { condition: service_healthy } }
+
+  mail:
+    image: oven/bun:1-alpine
+    volumes: ['./mail.ts:/mail.ts:ro']
+    environment: { MAIL_SECRET: conformance-mail }
+    command: [bun, /mail.ts]
+    healthcheck: { test: [CMD, wget, -qO-, 'http://127.0.0.1:2590/codes?to=x'], interval: 2s, retries: 30 }
+
+  kakuna:
+    build: { context: ../.., dockerfile: kakuna.Dockerfile }
+    entrypoint:
+      - /bin/sh
+      - -c
+      - /cocoon create-rotation-key --out /tmp/rotation.key && /cocoon create-private-jwk --out /tmp/jwk.key && exec /cocoon run
+    environment:
+      COCOON_ADDR: 0.0.0.0:8080
+      COCOON_HOSTNAME: pds.conformance.test
+      COCOON_DID: did:web:pds.conformance.test
+      COCOON_DB_NAME: /tmp/kakuna.db
+      COCOON_ROTATION_KEY_PATH: /tmp/rotation.key
+      COCOON_JWK_PATH: /tmp/jwk.key
+      COCOON_PLC_URL: http://plc:2582
+      COCOON_ADMIN_PASSWORD: conformance-admin
+      COCOON_REQUIRE_INVITE: 'false'
+      COCOON_SESSION_SECRET: conformance-session-secret-0123456789
+      COCOON_CONTACT_EMAIL: admin@conformance.invalid
+      COCOON_RELAYS: ''
+      KAKUNA_DEV_MODE: 'true'
+      KAKUNA_MAIL_WEBHOOK_URL: http://mail:2590/mail
+      KAKUNA_MAIL_WEBHOOK_SECRET: conformance-mail
+    healthcheck: { test: [CMD, curl, -sf, 'http://127.0.0.1:8080/xrpc/_health'], interval: 2s, retries: 60 }
+    depends_on:
+      plc: { condition: service_started }
+      mail: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro']
+    networks: { default: { aliases: [pds.conformance.test] } }
+    depends_on: { kakuna: { condition: service_healthy } }
+
+  # The suite, from a kakuna-frontend checkout at CONFORMANCE_FRONTEND. "goes straight back to an app allowed before" is
+  # left out: its client is a public one, which kakuna asks for consent every time, as the reference PDS does.
+  # Its OAuth client is redirected to
+  # http://127.0.0.1/conformance/callback, which the suite answers in the browser but a redirect that leaves the page
+  # reaches for real, so the container answers it too.
+  suite:
+    image: mcr.microsoft.com/playwright:v1.65.0-noble
+    profiles: [suite]
+    working_dir: /frontend
+    volumes: ['${CONFORMANCE_FRONTEND:?}:/frontend', './callback.mjs:/callback.mjs:ro']
+    environment:
+      KAKUNA_E2E_URL: https://pds.conformance.test
+      KAKUNA_CONFORMANCE_MAIL: http://mail:2590/codes
+      KAKUNA_CONFORMANCE_ADMIN_PASSWORD: conformance-admin
+      CI: 'true'
+    entrypoint:
+      - /bin/sh
+      - -c
+      - npm install -g --silent bun@1 && bun install --frozen-lockfile && bunx playwright install chromium-headless-shell && (node /callback.mjs &) && bunx playwright test -c conformance/playwright.config.ts --grep-invert 'goes straight back to an app allowed before'
+    depends_on: { caddy: { condition: service_started } }
