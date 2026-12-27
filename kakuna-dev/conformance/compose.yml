@@ -62,9 +62,7 @@ services:
     networks: { default: { aliases: [pds.conformance.test] } }
     depends_on: { kakuna: { condition: service_healthy } }
 
-  # The suite, from a kakuna-frontend checkout at CONFORMANCE_FRONTEND. "goes straight back to an app allowed before" is
-  # left out: its client is a public one, which kakuna asks for consent every time, as the reference PDS does.
-  # Its OAuth client is redirected to
+  # The suite, from a kakuna-frontend checkout at CONFORMANCE_FRONTEND. Its OAuth client is redirected to
   # http://127.0.0.1/conformance/callback, which the suite answers in the browser but a redirect that leaves the page
   # reaches for real, so the container answers it too.
   suite:
@@ -80,5 +78,5 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - npm install -g --silent bun@1 && bun install --frozen-lockfile && bunx playwright install chromium-headless-shell && (node /callback.mjs &) && bunx playwright test -c conformance/playwright.config.ts --grep-invert 'goes straight back to an app allowed before'
+      - npm install -g --silent bun@1 && bun install --frozen-lockfile && bunx playwright install chromium-headless-shell && (node /callback.mjs &) && bunx playwright test -c conformance/playwright.config.ts
     depends_on: { caddy: { condition: service_started } }
