@@ -53,6 +53,9 @@ and `cocoon_events_broadcast_total`.
   more if uploads take longer.
 - **Admin password:** each request it was accepted for is logged as `admin password used`. See
   [Limits that always apply](../services/rate-limits.md#limits-that-always-apply).
+- **Refused requests:** a request answered with an XRPC error logs it under `xrpcError`, as its `error` name and
+  `message`, so refusals with the same status, such as two kinds of 401, can be told apart. A 5xx logs only the name.
+  Each request line also has the client's `user-agent`, when it sent one.
 - **Unix socket:** warnings that requests reached the socket without a client address. See
   [Over a Unix socket](../services/rate-limits.md#over-a-unix-socket).
 - **Disk:** the size of the data directory and the S3 buckets. The daily blob sweep logs `swept blobs` with what it

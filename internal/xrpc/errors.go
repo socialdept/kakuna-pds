@@ -176,6 +176,7 @@ func Write(e echo.Context, err error) error {
 			e.Logger().Errorf("%s %s: %v", e.Request().Method, e.Request().URL.Path, xe.cause)
 		}
 	}
+	rememberError(e, status, xe) // kakuna
 	h := e.Response().Header()
 	if xe.Headers != nil {
 		xe.Headers(h)
