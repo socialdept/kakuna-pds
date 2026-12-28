@@ -87,6 +87,7 @@ func requestLines(logger *slog.Logger, lines *logging.Lines) echo.MiddlewareFunc
 			}
 			b = append(b, `,"length":`...)
 			b = strconv.AppendInt(b, in.bytes, 10)
+			b = appendUserAgent(b, req) // kakuna
 			b = append(b, `},"response":{"time":`...)
 			b = appendLogTime(b, end.UTC())
 			b = append(b, `,"latency":`...)
@@ -112,6 +113,7 @@ func requestLines(logger *slog.Logger, lines *logging.Lines) echo.MiddlewareFunc
 					b = appendLogString(b, httpErr.Internal.Error())
 				}
 			}
+			b = appendXrpcError(b, c) // kakuna
 			b = append(b, '}', '\n')
 			_, _ = lines.Write(b)
 			if level >= slog.LevelError {
