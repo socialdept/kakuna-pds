@@ -479,6 +479,7 @@ func (iv *inventory) spaceWrites(a *actor, sp string, n int) {
 
 // settle waits for background work a request started.
 func (iv *inventory) settle() {
+	kakunaWaitForHashes(iv.t, iv.s) // kakuna
 	iv.net.waitSpaceJobs()
 	for range 3 {
 		time.Sleep(time.Millisecond)

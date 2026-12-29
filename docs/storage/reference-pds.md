@@ -20,7 +20,7 @@ rest. The PDS has to be stopped while they run. The same `import` command also r
 | Data | How |
 | --- | --- |
 | Accounts | Handle, email, when it was confirmed, the account's creation time, deactivation and its time, takedowns |
-| Passwords | The reference's scrypt hash. kakuna keeps one beside its own bcrypt hash, so passwords work on both sides |
+| Passwords | The reference's scrypt hash. kakuna keeps one beside its own bcrypt hash, so passwords work on both sides. See [Passwords](#passwords) |
 | App passwords | As they are, privileged or not |
 | Email sign-in codes | Turned on or off, with the time they were turned on |
 | Repos | Every block, the root and the rev, so the repo and its commits stay the same |
@@ -40,6 +40,25 @@ What does not move:
   firehose carries on above the old one's last seq, so a relay's cursor is never ahead of it.
 - **Settings the reference has no match for,** such as agent principals and most `KAKUNA_*` settings. The
   moderation and report services are written to `pds.env`.
+
+## Passwords
+
+kakuna checks passwords with bcrypt, and keeps the reference's scrypt hash of each one in `kakuna_account_passwords`
+for the export. Each hash takes about as much CPU as the other, so a new account's scrypt hash is made after sign-up
+answers, by one background worker:
+
+- It works only while the PDS is using less than `KAKUNA_REFERENCE_HASH_LOAD` percent of its CPU limit (50 by
+  default), and it pauses after each hash for as long as the hash took. A burst of sign-ups is answered first, and the
+  hashes are made once it is over.
+- It makes at least one hash every 30 seconds, so a PDS that stays busy still works through them.
+- It reads the limit and the use from the container's cgroup. Where it cannot, it pauses 9 times as long as each hash
+  took.
+- At shutdown it makes the hashes still waiting, within `KAKUNA_SHUTDOWN_TIMEOUT`, and logs the accounts it did not
+  get to.
+
+Every password sign-in makes the hash for an account that has none, on the sign-in page, through OAuth or with
+`createSession`. A device the account signed in on before asks for the password again when the account has no hash,
+so the hash is made then. An account imported from the reference already has its scrypt hash.
 
 ## From kakuna to the reference
 

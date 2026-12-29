@@ -45,6 +45,7 @@ func (s *Server) kakunaRememberPassword(ctx context.Context, did, bcryptHash, pa
 	var current models.KakunaAccountPassword
 	err := s.db.Client().WithContext(ctx).Where("did = ?", did).Limit(1).Find(&current).Error
 	if err == nil && current.BcryptHash == bcryptHash {
+		s.kakunaHashQueue().made(did, bcryptHash)
 		return
 	}
 	hash, err := kakunaHashPassword(password)
@@ -54,7 +55,9 @@ func (s *Server) kakunaRememberPassword(ctx context.Context, did, bcryptHash, pa
 	}
 	if err != nil {
 		s.logger.Error("error keeping the reference password hash", "did", did, "error", err)
+		return
 	}
+	s.kakunaHashQueue().made(did, bcryptHash)
 }
 
 // kakunaNoteEmailAuthFactor keeps the time email sign-in codes were turned on, called after updateEmail writes
