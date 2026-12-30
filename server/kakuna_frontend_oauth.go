@@ -337,7 +337,7 @@ func (s *Server) kakunaDeviceSessions(ctx context.Context, deviceID string) ([]k
 		if repo.Repo.TakedownRef != nil && *repo.Repo.TakedownRef != "" {
 			continue
 		}
-		out = append(out, kakunaSession{Account: s.kakunaAccountJSON(ctx, repo), LoginRequired: kakunaLoginRequired(&rows[i])})
+		out = append(out, kakunaSession{Account: s.kakunaAccountJSON(ctx, repo), LoginRequired: s.kakunaLoginRequired(ctx, &rows[i], repo.Password)})
 	}
 	return out, nil
 }

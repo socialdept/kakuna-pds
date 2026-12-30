@@ -582,6 +582,7 @@ TestKakunaBackupZipHoldsTheDatabaseAndKeys 0.2
 TestKakunaBlobSweepStopsAtShutdown 0.1
 TestKakunaBlobTakedown 0.2
 TestKakunaBypass 0.1
+TestKakunaCgroupLoad 0.2
 TestKakunaCocoonPagesByDefault 0.1
 TestKakunaConsentPageSpaces 0.5
 TestKakunaCookieTestFailsWhenCookiesAreDropped 0.2
@@ -612,6 +613,8 @@ TestKakunaGetRepoStatusRevOnlyWhenActive 0.2
 TestKakunaGetSettingsAnswersValuesAndHidesSecrets 0.1
 TestKakunaGlobalLimit 0.3
 TestKakunaHashAppPassword 0.3
+TestKakunaHashLoadLimit 0.0
+TestKakunaHashPacer 0.5
 TestKakunaHashPasswordMatchesTheReference 0.3
 TestKakunaHealthChecksTheDatabase 0.1
 TestKakunaHealthReportsTheLastBackup 0.1
@@ -664,6 +667,8 @@ TestKakunaReferenceAuthorizePrompt 0.5
 TestKakunaReferenceAuthorizeUiLocales 0.2
 TestKakunaReferenceExportAndImport 1.8
 TestKakunaReferenceFrontendSettings 0.0
+TestKakunaReferenceHashesAreMadeAtShutdown 0.4
+TestKakunaReferenceHashRemembered 0.1
 TestKakunaRemovesBackupLeftovers 0.1
 TestKakunaRepoWriteLimit 0.1
 TestKakunaResolveHandleBadParamIsInvalidRequest 0.2
@@ -687,6 +692,7 @@ TestKakunaShutdownClosesAfterTheTimeout 0.8
 TestKakunaShutdownFinishesRequestsInFlight 0.9
 TestKakunaShutdownSendsSubscribersACloseFrame 0.3
 TestKakunaShutdownTimeoutSetting 0.0
+TestKakunaSignInAgainWithoutReferenceHash 0.2
 TestKakunaSigninLimit 0.1
 TestKakunaSpaceRequestsTakeHTTPInDevelopmentMode 0.0
 TestKakunaStartsWithKeysFromSettings 0.0

@@ -15,6 +15,8 @@ On SIGTERM or SIGINT, which `docker stop` and systemd send, kakuna:
 3. sends every firehose subscriber a close frame (1001, going away)
 4. stops a backup or blob sweep that is running, and waits for it to clean up
 5. waits for the Spaces background workers
+6. makes the new accounts' reference password hashes that are still waiting, see
+   [Passwords](../storage/reference-pds.md#passwords)
 
 Whatever is still running after `KAKUNA_SHUTDOWN_TIMEOUT` seconds (8 by default) is closed. A second signal stops the
 process at once.

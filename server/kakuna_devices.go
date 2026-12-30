@@ -199,8 +199,10 @@ func (s *Server) kakunaDeviceAccount(ctx context.Context, deviceID, did string) 
 	return &row, nil
 }
 
-func kakunaLoginRequired(row *models.KakunaAccountDevice) bool {
-	return time.Since(row.UpdatedAt) > kakunaAuthenticationMaxAge
+// kakunaLoginRequired reports whether a remembered sign-in needs the password again: when it is too old, and when the
+// account, whose repos.password is bcryptHash, has no reference hash, so that the sign-in makes one.
+func (s *Server) kakunaLoginRequired(ctx context.Context, row *models.KakunaAccountDevice, bcryptHash string) bool {
+	return time.Since(row.UpdatedAt) > kakunaAuthenticationMaxAge || s.kakunaMissingReferenceHash(ctx, row.Did, bcryptHash)
 }
 
 // authenticate checks that the call may act for did: an ephemeral token from a sign-in without "remember me", bound
@@ -227,7 +229,7 @@ func (r *kakunaAPIRequest) authenticate(did string) (*models.RepoActor, error) {
 	if err != nil {
 		return nil, err
 	}
-	if row == nil || kakunaLoginRequired(row) {
+	if row == nil {
 		return nil, kakunaUnauthorized("User " + did + " not authenticated on this device")
 	}
 	account, err := r.s.getRepoActorByDid(ctx, did)
@@ -235,6 +237,9 @@ func (r *kakunaAPIRequest) authenticate(did string) (*models.RepoActor, error) {
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
+		return nil, kakunaUnauthorized("User " + did + " not authenticated on this device")
+	}
+	if r.s.kakunaLoginRequired(ctx, row, account.Password) {
 		return nil, kakunaUnauthorized("User " + did + " not authenticated on this device")
 	}
 	return account, nil

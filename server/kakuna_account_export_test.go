@@ -213,7 +213,12 @@ func TestKakunaAccountPasswordFromSignupAndSigninPage(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	if row := kakunaStoredPassword(t, s, res.Did); row == nil || !kakunaScryptMatches(t, row.PasswordScrypt, "signup-password") || row.BcryptHash != kakunaBcryptOf(t, s, res.Did) {
+	// The background worker makes it soon after.
+	row := kakunaStoredPassword(t, s, res.Did)
+	for deadline := time.Now().Add(5 * time.Second); row == nil && time.Now().Before(deadline); row = kakunaStoredPassword(t, s, res.Did) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if row == nil || !kakunaScryptMatches(t, row.PasswordScrypt, "signup-password") || row.BcryptHash != kakunaBcryptOf(t, s, res.Did) {
 		t.Fatalf("after createAccount: %+v", row)
 	}
 

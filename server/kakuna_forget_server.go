@@ -6,7 +6,7 @@ import "sync"
 var kakunaServerStates = []*sync.Map{
 	&kakunaBackupLocks, &kakunaAccountWebhookConfigs, &kakunaFrontendStates, &kakunaEphemeralKeys,
 	&kakunaModerationConfigs, &kakunaRateLimiters, &kakunaShutdownStates, &kakunaMailConfigs, &kakunaSecretsStates,
-	&kakunaSettingsStates, &kakunaIPExtractors,
+	&kakunaSettingsStates, &kakunaIPExtractors, &kakunaHashQueues,
 }
 
 // kakunaForgetServer drops a server from kakuna's per-server state, so it can be freed. A PDS runs one server for the

@@ -10,6 +10,7 @@ while the PDS runs. See [Live settings](../running/live-settings.md).
 | `KAKUNA_BACKUP_PASSWORD` | Encrypts each S3 backup with this password (AES-256). Unset, backups are not encrypted. See [Backups and restore](../storage/backups.md). |
 | `KAKUNA_STATE_DIR` | Where the PDS keeps `last-backup.txt` and builds backup zips. Defaults to the directory holding the SQLite database. Set it to a path on a volume with PostgreSQL. See [Keys and state files](../storage/keys.md). |
 | `KAKUNA_SHUTDOWN_TIMEOUT` | Seconds a stop may take before what is left is closed. Defaults to 8, inside Docker's default 10 seconds before it kills the process. See [Startup and shutdown](../running/startup-and-shutdown.md). |
+| `KAKUNA_REFERENCE_HASH_LOAD` | New accounts' reference password hashes are made in the background while the PDS uses less than this percent of its CPU limit. Defaults to 50. See [Passwords](../storage/reference-pds.md#passwords). |
 | `KAKUNA_MOD_SERVICE_URL` | The moderation service (Ozone) the PDS trusts, like the reference's `PDS_MOD_SERVICE_URL`. Needs `KAKUNA_MOD_SERVICE_DID`. See [Moderation](../services/moderation.md). |
 | `KAKUNA_MOD_SERVICE_DID` | The moderation service's DID. Its tokens can call the moderator admin methods, and `tools.ozone.*` calls go to it. |
 | `KAKUNA_REPORT_SERVICE_URL` | Where `com.atproto.moderation.createReport` goes, like `PDS_REPORT_SERVICE_URL`. Defaults to the moderation service. Needs `KAKUNA_REPORT_SERVICE_DID`. |

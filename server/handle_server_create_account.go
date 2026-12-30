@@ -255,7 +255,7 @@ func (s *Server) createAccount(e echo.Context) (*ComAtprotoServerCreateAccountRe
 	case err != nil:
 		return nil, fmt.Errorf("creating the account: %w", err)
 	}
-	s.kakunaRememberPassword(ctx, urepo.Did, urepo.Password, pw) // kakuna
+	s.kakunaRememberPasswordLater(urepo.Did, urepo.Password, pw) // kakuna
 
 	go func() {
 		if err := s.sendEmailVerification(urepo.Email, handle, in.verificationCode); err != nil {
